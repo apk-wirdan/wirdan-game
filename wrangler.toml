@@ -17,7 +17,7 @@ ALLOWED_ORIGINS = "*"
 [[d1_databases]]
 binding = "DB"
 database_name = "wirdan-db"
-database_id = "ad849b00-6d23-40dc-b0de-ca27f4575e79"
+database_id = "GANTI_DENGAN_DATABASE_ID_D1_ANDA"
 
 # ---- Bucket R2 (opsional: aset .glb/audio + cadangan save harian) ----
 # Jika R2 belum diaktifkan di akun Anda, hapus 3 baris di bawah ini.

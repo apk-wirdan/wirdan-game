@@ -3,6 +3,7 @@ import { WorldBuilder, GEO, trs } from '../engine/builder';
 import { sharedMaterials } from '../engine/materials';
 import type { SignAtlas } from './signs';
 import type { BOpts, MapRect, Spot } from './city';
+import { parkVehicle, type Kind } from './vehicles';
 
 /**
  * SISI BARAT KOTA (x -152…-100), dibangun seperti Kampung & Taman Ria di timur:
@@ -40,6 +41,58 @@ export function buildWestSide(ctx: WestCtx): { update: (t: number) => void } {
   const { b, group, signs, spots, rect, road, building, stairs, tree, lamp, bench } = ctx;
   const updates: ((t: number) => void)[] = [];
   const X0 = -152, X1 = -100;
+
+  // ---------- perabot: meja + 4 kursi (opsional payung) ----------
+  const tableSet = (x: number, z: number, ry = 0, top = '#a8774e', chair = '#e76f51', umbrella?: string) => {
+    const R = (lx: number, lz: number): [number, number] => [x + lx * Math.cos(ry) + lz * Math.sin(ry), z - lx * Math.sin(ry) + lz * Math.cos(ry)];
+    b.box(x, 0, z, 0.12, 0.72, 0.12, '#5c5a55', { outline: false });
+    b.box(x, 0.72, z, 1.5, 0.08, 0.9, top, { ry, collide: true });
+    b.addCollider(GEO.box, trs(x, 0.4, z, ry, 1.5, 0.8, 0.9));
+    for (const [lx, lz] of [[-0.42, -0.85], [0.42, -0.85], [-0.42, 0.85], [0.42, 0.85]]) {
+      const [cx, cz] = R(lx, lz);
+      const back = lz > 0 ? 1 : -1;
+      b.box(cx, 0, cz, 0.42, 0.45, 0.42, chair, { ry });
+      const [bx, bz] = R(lx, lz + back * 0.19);
+      b.box(bx, 0.45, bz, 0.42, 0.45, 0.06, chair, { ry, outline: false });
+    }
+    if (umbrella) {
+      b.cyl(x, 0.8, z, 0.04, 1.6, '#5c5a55', { seg: 6, outline: false });
+      b.cone(x, 2.2, z, 1.4, 0.5, umbrella, 8);
+    }
+  };
+  // ---------- parkir: garis petak + kendaraan ----------
+  const CAR_COLS = ['#e63946', '#457b9d', '#f6f3ea', '#2a9d8f', '#6d597a', '#3d405b', '#f4a261', '#9aa3ab'];
+  let carK = 0;
+  const parkRow = (x0: number, z: number, n: number, step: number, ry: number, kinds: (Kind | null)[]) => {
+    for (let i = 0; i < n; i++) {
+      const x = x0 + i * step;
+      b.slab(x - step / 2 - 0.05, x - step / 2 + 0.05, z - 2.4, z + 2.4, 0.03, 0.045, W.line, { outline: false });
+      if (i === n - 1) b.slab(x + step / 2 - 0.05, x + step / 2 + 0.05, z - 2.4, z + 2.4, 0.03, 0.045, W.line, { outline: false });
+      const k = kinds[i % kinds.length];
+      if (k) parkVehicle(b, k, k === 'taxi' ? '#ffd166' : k === 'angkot' ? '#4361ee' : CAR_COLS[carK++ % CAR_COLS.length], x, z, ry);
+    }
+  };
+  const motoRow = (x0: number, z: number, n: number, ry: number) => {
+    b.slab(x0 - 0.8, x0 + (n - 1) * 1.1 + 0.8, z - 1.1, z + 1.1, 0.03, 0.04, '#c9c3b5', { outline: false });
+    for (let i = 0; i < n; i++) if (i % 4 !== 2) parkVehicle(b, 'moto', CAR_COLS[(i * 3 + 1) % CAR_COLS.length], x0 + i * 1.1, z, ry);
+  };
+  // ---------- pagar besi (dengan celah) ----------
+  const fenceX = (x: number, z0: number, z1: number, col = '#3d405b', h = 1.5) => {
+    const n = Math.max(1, Math.round((z1 - z0) / 2));
+    for (let i = 0; i <= n; i++) b.box(x, 0, z0 + ((z1 - z0) * i) / n, 0.14, h, 0.14, col, { outline: false });
+    for (const y of [0.25, h - 0.15]) b.slab(x - 0.04, x + 0.04, z0, z1, y, y + 0.08, col, { outline: false });
+    for (let z = z0 + 0.25; z < z1; z += 0.25) b.slab(x - 0.02, x + 0.02, z - 0.02, z + 0.02, 0.25, h - 0.1, col, { outline: false, castShadow: false });
+    b.addCollider(GEO.box, trs(x, h / 2, (z0 + z1) / 2, 0, 0.2, h, z1 - z0));
+  };
+  const gateArch = (x: number, zc: number, half: number, text: string, col: string) => {
+    for (const s of [-1, 1]) {
+      b.box(x, 0, zc + s * half, 0.9, 4.2, 0.9, col, { collide: true });
+      b.box(x, 4.2, zc + s * half, 1.2, 0.3, 1.2, '#e9c46a');
+    }
+    b.box(x, 3.5, zc, 0.5, 0.8, half * 2, col);
+    signs.add(text, trs(x + 0.27, 3.9, zc, Math.PI / 2), Math.min(half * 2 - 1, 6), col);
+    signs.add(text, trs(x - 0.27, 3.9, zc, -Math.PI / 2), Math.min(half * 2 - 1, 6), col);
+  };
 
   // ================================================================
   // SEKOLAH (School & Sports)
@@ -121,8 +174,30 @@ export function buildWestSide(ctx: WestCtx): { update: (t: number) => void } {
     signs.add('SCHOOL', trs(-126, 3.55, -42.78), 3.2, '#1d4e89');
     signs.add('SCHOOL', trs(-126, 3.55, -43.22, Math.PI), 3.2, '#1d4e89');
     // pohon & lampu
+    // ---- dinding batas Sekolah–Taman Bukit (gerbang + jembatan kayu di z -84…-76) ----
+    for (const [z0, z1] of [[-100, -84.4], [-75.6, -42.4]]) {
+      b.slab(-100.9, -100.2, z0, z1, 0, 2.2, '#e9d8a6', { collide: true });
+      b.slab(-101.0, -100.1, z0, z1, 2.2, 2.4, '#c8553d');
+      for (let z = z0 + 4; z < z1 - 1; z += 4) b.box(-100.55, 0, z, 0.9, 2.5, 0.9, '#d4a373');
+    }
+    gateArch(-100.55, -80, 4.4, 'SUNRISE SCHOOL', '#1d4e89');
+    // ---- parkir guru & sepeda motor ----
+    b.slab(-148.5, -136.5, -85.6, -74.4, 0.03, 0.035, '#c9c3b5', { outline: false });
+    rect(-148.5, -85.6, -136.5, -74.4, '#c9c3b5', 'plaza', 'Teachers\' Parking');
+    for (const [x, kinds] of [[-145.5, ['car', 'car', null, 'car']], [-139.5, ['car', 'moto', 'car', 'angkot']]] as [number, (Kind | null)[]][]) {
+      for (let i = 0; i < 4; i++) {
+        const z = -84 + i * 2.7;
+        b.slab(x - 2.4, x + 2.4, z - 1.4, z - 1.3, 0.035, 0.045, W.line, { outline: false });
+        const k = kinds[i];
+        if (k) parkVehicle(b, k, k === 'angkot' ? '#2a9d8f' : CAR_COLS[carK++ % CAR_COLS.length], x, z, x < -142 ? Math.PI / 2 : -Math.PI / 2);
+      }
+    }
+    motoRow(-121.5, -46.6, 10, Math.PI);
+    // ---- taman belajar (meja & kursi) di sisi barat gedung ----
+    for (const [x, z] of [[-147.5, -89.5], [-147.5, -94.5]]) tableSet(x, z, Math.PI / 2, '#f6f3ea', '#1d4e89', '#e9c46a');
+    for (const [x, z] of [[-116, -49.6], [-110, -49.6]]) tableSet(x, z, 0, '#a8774e', '#2a9d8f');
     for (let x = -148; x < -100; x += 7) tree(x, -98.6, 1.0, 'round');
-    for (const [x, z] of [[-150, -80], [-150, -74], [-104, -48], [-118, -46], [-131.5, -45], [-104, -72]]) tree(x, z, 0.9);
+    for (const [x, z] of [[-150, -80], [-150, -74], [-104, -48], [-131.5, -45], [-104, -72]]) tree(x, z, 0.9);
     for (const [x, z] of [[-130, -74], [-122, -74], [-110, -86], [-140, -74]]) lamp(x, z);
     spots.school_gate = { id: 'school_gate', x: -126, y: 0, z: -45, r: 3, label: 'School gate' };
   }
@@ -220,8 +295,27 @@ export function buildWestSide(ctx: WestCtx): { update: (t: number) => void } {
     for (let z = -34; z < 66; z += 2.2) b.box(-148.8, 0, z, 0.1, 1.1, 0.1, W.dark, { outline: false });
     b.slab(-148.85, -148.75, -34, 66, 0.9, 0.98, W.dark, { outline: false });
     for (let z = -30; z < 66; z += 9) tree(-150.6, z, 0.9, 'pine');
-    for (const [x, z] of [[-104, -18], [-104, 18], [-112, 24], [-112, -24], [-106, 54], [-120, 58]]) tree(x, z, 0.95);
-    for (const [x, z] of [[-114, -8], [-114, 8], [-118, 22], [-118, -22], [-110, 46]]) lamp(x, z);
+    for (const [x, z] of [[-104, -18], [-104, 18], [-124, 44], [-103, 66]]) tree(x, z, 0.95);
+    for (const [x, z] of [[-114, -8], [-114, 8], [-118, 22], [-118, -22], [-103, 45]]) lamp(x, z);
+    // ---- pagar batas & gerbang masuk stasiun (Main Street & Sea Road) ----
+    for (const [z0, z1] of [[-42, -5.2], [5.2, 32.8], [43.2, 67.4]]) fenceX(-100.5, z0, z1);
+    gateArch(-100.5, 0, 5.2, 'TRAIN STATION', '#1d3557');
+    gateArch(-100.5, 38, 5.2, 'STATION PARKING', '#6d597a');
+    // ---- parkir mobil (selatan) ----
+    b.slab(-127, -103, 45.5, 65, 0.03, 0.035, '#bdb6a6', { outline: false });
+    rect(-127, 45.5, -103, 65, '#bdb6a6', 'plaza', 'Parking');
+    parkRow(-124.4, 50, 8, 2.8, 0, ['car', 'taxi', 'car', null, 'car', 'angkot', 'car', 'taxi']);
+    parkRow(-124.4, 60.5, 8, 2.8, Math.PI, ['car', 'car', 'taxi', 'car', null, 'car', 'angkot', 'car']);
+    signs.add('P', trs(-103.4, 2.2, 46, Math.PI / 2), 1.0, '#1d4e89');
+    b.box(-103.4, 0, 46.8, 0.1, 2.0, 0.1, W.dark, { outline: false });
+    // ---- parkir motor beratap (utara) ----
+    motoRow(-124, -36, 16, 0);
+    for (const x of [-124.5, -116, -107.5]) for (const z of [-37.6, -34.4]) b.cyl(x, 0, z, 0.08, 2.6, W.metal, { seg: 6, collide: true });
+    b.slab(-125.2, -106.8, -38.2, -33.8, 2.6, 2.75, '#3d5a80');
+    rect(-125.2, -38.2, -106.8, -33.8, '#3d5a80', 'building', 'Motorbike Parking');
+    // ---- ruang tunggu terbuka & kafe dekat kios (meja + kursi) ----
+    for (const [x, z, u] of [[-111, -27, '#e63946'], [-105, -27, '#2a9d8f'], [-111, -21.5, '#ffd166'], [-105, -21.5, '#9b5de5']] as [number, number, string][]) tableSet(x, z, 0, '#f6f3ea', '#3d405b', u);
+    for (const [x, z] of [[-111, 25], [-106, 25], [-111, 31], [-106, 31]]) tableSet(x, z, Math.PI / 2, '#a8774e', '#f4a261', '#f6f3ea');
     for (const [x, z, r] of [[-112, -6.5, Math.PI / 2], [-112, 6.5, Math.PI / 2]] as number[][]) bench(x, z, r);
     // kios kecil
     building({ x: -118, z: 30, w: 5, d: 4, h: 3.0, color: '#f6bd60', face: 'e', sign: 'KIOSK', signBg: '#2a9d8f', awning: ['#2a9d8f', '#fdf6e3'], label: 'Kiosk' });

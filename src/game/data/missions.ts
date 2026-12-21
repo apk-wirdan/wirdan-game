@@ -545,7 +545,7 @@ export const MISSIONS: Mission[] = [
         ['Practice tests for my class! Thank you, Wira.', 'Soal latihan untuk kelasku! Terima kasih, Wira.'],
         ['Oh no, look! The students left three footballs all over the school. Can you find them?', 'Aduh, lihat! Murid-murid meninggalkan tiga bola di seluruh sekolah. Bisa kamu temukan?'],
       ] },
-      { type: 'collect', items: [[-145, -65], [-112, -60], [-140, -80]], what: 'footballs', one: 'a football', color: '#f6f3ea', size: [0.55, 0.55, 0.55], lift: 0.3, obj: 'Find 3 footballs around the school' },
+      { type: 'collect', items: [[-145, -65], [-112, -60], [-133.5, -78]], what: 'footballs', one: 'a football', color: '#f6f3ea', size: [0.55, 0.55, 0.55], lift: 0.3, obj: 'Find 3 footballs around the school' },
       { type: 'choice', npc: 'raka', obj: 'Bring the balls to Raka on the football field', intro: [['My balls! Thanks, Wira. But I always miss the goal...', 'Bolaku! Makasih, Wira. Tapi aku selalu gagal mencetak gol...']],
         q: ['How can I become a better player?', 'Bagaimana caranya jadi pemain yang lebih baik?'], options: [
           { t: 'Keep practicing every day. Practice makes perfect!', ok: true, r: ["You're right! I'll practice after school every day.", 'Kamu benar! Aku akan latihan setiap hari sepulang sekolah.'] },

@@ -77,6 +77,23 @@ const PATH: [number, number][] = [
 
 function smooth(t: number) { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); }
 
+/**
+ * SUNGAI HUTAN: ujung barat kanal berbelok ke utara masuk ke hutan Taman Bukit,
+ * lalu mengalir ke gorong-gorong di tepi utara peta.
+ */
+export const RIVER = { z0: -49.6, z1: -100, depth: -2.6, bank: 2.2 };
+export function riverCenter(z: number): number {
+  if (z >= -54) return -92;
+  const t = smooth((-54 - z) / 12);
+  return -92 - 2 * t + 0.7 * Math.sin((z + 66) / 6) * smooth((-60 - z) / 8);
+}
+export function riverHalf(z: number): number { return z >= -54 ? 4 : 4 - 0.8 * smooth((-54 - z) / 6); }
+/** jarak dari tepi air (negatif = di dalam air) */
+export function riverDist(x: number, z: number): number {
+  if (z > -49 || z < -101 || x < -102 || x > -84) return 99;
+  return Math.abs(x - riverCenter(z)) - riverHalf(z);
+}
+
 export function terrainHeight(x: number, z: number): number {
   if (x > 0 || z > -52 || x < -100 || z < -100) return 0;
   const dh = Math.hypot(x - HILL.x, z - HILL.z);
@@ -84,7 +101,11 @@ export function terrainHeight(x: number, z: number): number {
   const dp = Math.hypot(x - POND.x, z - POND.z);
   if (dp < POND.r + 2) h -= POND.d * smooth(1 - (dp - 1) / (POND.r + 1));
   const edge = smooth(Math.min(-x, z + 100, -52 - z, x + 100) / 6);
-  return h * edge;
+  h *= edge;
+  // alur sungai (setelah perataan tepi, agar tetap dalam sampai batas peta)
+  const rd = riverDist(x, z);
+  if (rd < RIVER.bank) h = Math.min(h, RIVER.depth * (rd <= 0 ? 1 : 1 - smooth(rd / RIVER.bank)));
+  return h;
 }
 
 function distToPath(x: number, z: number): number {
@@ -116,14 +137,19 @@ export function buildCity(): City {
   b.slab(-100, 100, -42, 68, -6, 0, C.pave, { collide: true, outline: false });
   rect(-100, -42, 100, 68, C.pave, 'plaza');
   // kanal
-  b.slab(-100, 100, -50, -42, -6, -2.6, C.stoneDark, { collide: true, outline: false });
-  b.slab(-100, 100, -42.4, -42, -2.6, 0.12, C.stone, { collide: true });
-  b.slab(-100, 100, -50, -49.6, -2.6, 0.12, C.stone, { collide: true });
-  b.slab(-100, 0, -52, -49.6, -6, 0, C.grass, { collide: true, outline: false });
+  // kanal berakhir di x -96 dan berbelok ke utara (muara sungai hutan di x -96…-88)
+  b.slab(-96, 100, -50, -42, -6, -2.6, C.stoneDark, { collide: true, outline: false });
+  b.slab(-96, -88, -52, -50, -6, -2.6, C.stoneDark, { collide: true, outline: false });
+  b.slab(-100, -96.4, -52, -42, -6, 0, C.pave, { collide: true, outline: false });       // daratan ujung barat
+  b.slab(-96.4, -96, -52, -42, -2.6, 0.12, C.stone, { collide: true });                 // dinding barat kanal + muara
+  b.slab(-96, 100, -42.4, -42, -2.6, 0.12, C.stone, { collide: true });
+  b.slab(-88, 100, -50, -49.6, -2.6, 0.12, C.stone, { collide: true });
+  b.slab(-88, -87.6, -52, -49.6, -2.6, 0.12, C.stone, { collide: true });               // dinding timur muara
+  b.slab(-87.6, 0, -52, -49.6, -6, 0, C.grass, { collide: true, outline: false });
   b.slab(0, 100, -100, -49.6, -6, 0, C.pave2, { collide: true, outline: false });
   rect(0, -100, 100, -50, C.pave2, 'plaza');
   rect(-100, -100, 0, -50, C.grass, 'grass');
-  rect(-100, -50, 100, -42, '#5fb0cc', 'water');
+  rect(-96, -50, 100, -42, '#5fb0cc', 'water');
   // dinding dermaga + dasar laut
   b.slab(-100, 100, 67.6, 68.1, -5, 0.15, C.stone, { collide: true });
   b.slab(-160, 160, 68, 200, -7, -5, '#c9b98a', { outline: false });
@@ -144,7 +170,10 @@ export function buildCity(): City {
       const cx = (a[0] + bb[0] + c[0]) / 3, cz = (a[2] + bb[2] + c[2]) / 3;
       let col = C.grass;
       const dp = Math.hypot(cx - POND.x, cz - POND.z);
+      const rdc = riverDist(cx, cz);
       if (dp < POND.r + 0.8) col = C.sand;
+      else if (rdc < -0.6) col = C.stoneDark;
+      else if (rdc < 1.3) col = C.sand;
       else if (distToPath(cx, cz) < 1.5) col = C.dirt;
       // variasi rumput dilukis di shader (bercak), bukan per ubin
       const [u, v] = palette.uv(col);
@@ -173,15 +202,26 @@ export function buildCity(): City {
 
   // ================= JALAN =================
   const road = (x0: number, z0: number, x1: number, z1: number, label?: string) => {
-    b.slab(x0, x1, z0, z1, 0, 0.03, C.road, { outline: false });
+    // dipecah memanjang per ≤2 m: dengan dunia melengkung, permukaan lebar tanpa
+    // titik di tengah akan "melendut" dan tertembus rumput/tanah di bawahnya
+    {
+      const wide = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+      const a0 = wide ? Math.min(z0, z1) : Math.min(x0, x1), a1 = wide ? Math.max(z0, z1) : Math.max(x0, x1);
+      const n = Math.max(1, Math.ceil((a1 - a0) / 2));
+      for (let i = 0; i < n; i++) {
+        const s0 = a0 + ((a1 - a0) * i) / n, s1 = a0 + ((a1 - a0) * (i + 1)) / n;
+        if (wide) b.slab(x0, x1, s0, s1, 0, 0.04, C.road, { outline: false });
+        else b.slab(s0, s1, z0, z1, 0, 0.04, C.road, { outline: false });
+      }
+    }
     rect(x0, z0, x1, z1, C.road, 'road', label);
     const horiz = Math.abs(x1 - x0) > Math.abs(z1 - z0);
     if (horiz) {
       const zc = (z0 + z1) / 2;
-      for (let x = Math.min(x0, x1) + 2; x < Math.max(x0, x1) - 2; x += 6) b.slab(x, x + 3, zc - 0.12, zc + 0.12, 0.03, 0.045, C.line, { outline: false });
+      for (let x = Math.min(x0, x1) + 2; x < Math.max(x0, x1) - 2; x += 6) b.slab(x, x + 3, zc - 0.12, zc + 0.12, 0.04, 0.055, C.line, { outline: false });
     } else {
       const xc = (x0 + x1) / 2;
-      for (let z = Math.min(z0, z1) + 2; z < Math.max(z0, z1) - 2; z += 6) b.slab(xc - 0.12, xc + 0.12, z, z + 3, 0.03, 0.045, C.line, { outline: false });
+      for (let z = Math.min(z0, z1) + 2; z < Math.max(z0, z1) - 2; z += 6) b.slab(xc - 0.12, xc + 0.12, z, z + 3, 0.04, 0.055, C.line, { outline: false });
     }
   };
   road(-100, -4, -14, 4, 'Main Street');
@@ -540,8 +580,8 @@ export function buildCity(): City {
 
   // ---------- KANAL & JEMBATAN ----------
   {
-    const canal = new THREE.Mesh(new THREE.PlaneGeometry(200, 7.6, 40, 2).rotateX(-Math.PI / 2), createWaterMaterial('#2f8fa8', '#4fb0c4'));
-    canal.position.set(0, -1.5, -46);
+    const canal = new THREE.Mesh(new THREE.PlaneGeometry(196, 7.6, 40, 2).rotateX(-Math.PI / 2), createWaterMaterial('#2f8fa8', '#4fb0c4'));
+    canal.position.set(2, -1.5, -46);
     canal.frustumCulled = false;
     group.add(canal);
     const bridges: [number, number, string, string][] = [
@@ -562,13 +602,69 @@ export function buildCity(): City {
     }
     // pagar kanal (dengan celah di jembatan)
     for (const zEdge of [-41.8, -49.8]) {
-      for (let x = -99; x < 99; x += 2) {
+      for (let x = -97; x < 99; x += 2) {
         if (bridges.some(([bx, w]) => Math.abs(x + 1 - bx) < w / 2 + 1.2)) continue;
+        if (zEdge < -45 && x + 2 > -96 && x < -88) continue; // muara sungai
         b.box(x + 1, 0.12, zEdge, 2, 0.08, 0.08, C.black, { outline: false });
         b.box(x + 1, 0.9, zEdge, 2, 0.08, 0.08, C.black, { outline: false });
         b.box(x, 0.12, zEdge, 0.08, 0.9, 0.08, C.black, { outline: false });
         b.addCollider(GEO.box, trs(x + 1, 0.6, zEdge, 0, 2, 1.2, 0.2));
       }
+    }
+  }
+
+  // ---------- SUNGAI HUTAN (lanjutan kanal ke utara) ----------
+  {
+    // pagar di ujung barat kanal & dinding muara
+    for (const [x, z0, z1] of [[-96.2, -51.8, -42.2], [-87.8, -51.8, -49.8]] as number[][]) {
+      for (let z = z0; z < z1 - 0.1; z += 2) {
+        const z2 = Math.min(z + 2, z1);
+        b.box(x, 0.12, (z + z2) / 2, 0.08, 0.08, z2 - z, C.black, { outline: false });
+        b.box(x, 0.9, (z + z2) / 2, 0.08, 0.08, z2 - z, C.black, { outline: false });
+        b.box(x, 0.12, z, 0.08, 0.9, 0.08, C.black, { outline: false });
+      }
+      b.addCollider(GEO.box, trs(x, 0.6, (z0 + z1) / 2, 0, 0.2, 1.2, z1 - z0));
+    }
+    // permukaan air mengikuti alur
+    const pos: number[] = [];
+    const idx: number[] = [];
+    let row = 0;
+    for (let z = RIVER.z0 + 0.4; z >= RIVER.z1 - 1; z -= 1) {
+      const c = riverCenter(z), hw = riverHalf(z) + 1.0;
+      pos.push(c - hw, 0, z, c + hw, 0, z);
+      if (row > 0) { const a = (row - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } // menghadap ke atas
+      row++;
+    }
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    rg.setIndex(idx);
+    rg.computeVertexNormals();
+    const river = new THREE.Mesh(rg, createWaterMaterial('#2f8fa8', '#4fb0c4'));
+    river.position.y = -1.5;
+    river.frustumCulled = false;
+    group.add(river);
+    for (let z = -50; z > -100; z -= 5) {
+      const c = riverCenter(z - 2.5), hw = riverHalf(z - 2.5);
+      rect(c - hw, z - 5, c + hw, z, '#5fb0cc', 'water', z === -70 ? 'Forest River' : undefined);
+    }
+    // gorong-gorong di tepi utara peta
+    {
+      const c = riverCenter(-100);
+      b.slab(-100, -84, -100.8, -99.6, -3, 1.0, C.stone, { collide: true });
+      b.box(c, -2.0, -99.55, riverHalf(-100) * 2 - 0.6, 2.4, 0.08, '#1d1a22', { outline: false });
+      b.slab(-100, -84, -99.9, -99.6, 1.0, 1.25, C.stoneDark);
+    }
+    // jembatan kayu ke gerbang Sekolah (z -83…-77)
+    {
+      const z0 = -83, z1 = -77, xa = -100.6, xb = -87.4;
+      b.slab(xa, xb, z0, z1, -0.12, 0.18, C.wood, { collide: true });
+      for (let x = xa + 0.6; x < xb; x += 0.9) b.slab(x - 0.04, x + 0.04, z0, z1, 0.18, 0.19, C.woodDark, { outline: false });
+      for (const zz of [z0 + 0.1, z1 - 0.1]) {
+        b.slab(xa + 0.6, xb - 0.4, zz - 0.07, zz + 0.07, 1.0, 1.12, C.woodDark);
+        for (let x = xa + 0.8; x <= xb - 0.3; x += 2.2) b.box(x, 0.18, zz, 0.14, 0.9, 0.14, C.woodDark);
+        b.addCollider(GEO.box, trs((xa + xb) / 2, 0.7, zz, 0, xb - xa - 1, 1.2, 0.2));
+      }
+      rect(xa, z0, xb, z1, C.wood, 'pier', 'School Bridge');
     }
   }
 
@@ -634,6 +730,7 @@ export function buildCity(): City {
       const x = rr(-97, -3), z = rr(-97, -55);
       if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 3.5) continue;
       if (distToPath(x, z) < 3) continue;
+      if (riverDist(x, z) < 3.5 || (x < -84 && z > -86 && z < -74)) continue;
       if (Math.hypot(x - HILL.x, z - HILL.z) < 8) continue;
       if (Math.hypot(x - bx, z - bz) < 9) continue;
       if (Math.abs(x + 28) < 5 && z > -66) continue;
@@ -912,7 +1009,7 @@ export function buildCity(): City {
   for (let z = -96; z < 60; z += 7) {
     if (z > -52 && z < -40) continue;
     // celah ke Sekolah (z -84…-76) dan ke Stasiun (Main Street & Sea Road)
-    if (!(z > -88 && z < -72) && !(z > -12 && z < 10) && !(z > 28 && z < 48)) tree(-97.5, z + rr(-1, 1), rr(0.9, 1.3), z < -50 ? 'pine' : 'round');
+    if (!(z > -88 && z < -72) && !(z > -12 && z < 10) && !(z > 28 && z < 48) && riverDist(-97.5, z) > 2.5) tree(-97.5, z + rr(-1, 1), rr(0.9, 1.3), z < -50 ? 'pine' : 'round');
     if (z > -96 && z < 66) tree(-156, z + rr(-1, 1), rr(1, 1.4), rnd() > 0.5 ? 'pine' : 'round');
     if (z > -40 && !(z > -12 && z < 10) && !(z > 28 && z < 48)) tree(97.5, z + rr(-1, 1), rr(0.9, 1.3));
   }

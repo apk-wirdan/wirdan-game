@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { WorldBuilder, GEO, trs } from '../engine/builder';
-import { sharedMaterials, curve } from '../engine/materials';
+import { curve } from '../engine/materials';
 import { ROUNDABOUT } from '../world/city';
 
 /**
@@ -81,62 +80,7 @@ class Path {
 }
 
 // ---------- model kendaraan (low-poly, palet kota) ----------
-type Kind = 'car' | 'taxi' | 'angkot' | 'moto';
-const build = (fn: (b: WorldBuilder) => void) => { const b = new WorldBuilder(); fn(b); return b.build(sharedMaterials.world, sharedMaterials.outline).group; };
-const wheel = (b: WorldBuilder, x: number, z: number, r = 0.32, w = 0.22) => {
-  b.add(GEO.cyl16, '#2b2a33', trs(x, r, z, 0, r, w, r, 0, Math.PI / 2), {});
-  b.add(GEO.cyl10, '#c9c3b5', trs(x + Math.sign(x) * 0.02, r, z, 0, r * 0.45, w + 0.02, r * 0.45, 0, Math.PI / 2), { outline: false });
-};
-function makeVehicle(kind: Kind, color: string): THREE.Group {
-  if (kind === 'moto') {
-    const jacket = ['#e63946', '#2a9d8f', '#3d405b', '#f4a261', '#6d597a'][Math.floor(Math.random() * 5)];
-    return build((b) => {
-      wheel(b, 0, 0.6, 0.3, 0.12);
-      wheel(b, 0, -0.6, 0.3, 0.12);
-      b.box(0, 0.35, 0, 0.32, 0.38, 1.0, color);
-      b.box(0, 0.72, -0.2, 0.3, 0.1, 0.62, '#2b2a33');                       // jok
-      b.box(0, 0.62, 0.5, 0.36, 0.5, 0.2, color);                             // tameng depan
-      b.box(0, 1.05, 0.5, 0.7, 0.05, 0.05, '#2b2a33', { outline: false });   // setang
-      b.box(0, 0.8, 0.62, 0.18, 0.12, 0.05, '#fff1b8', { outline: false });  // lampu
-      // pengendara
-      b.box(0, 0.8, -0.25, 0.4, 0.55, 0.28, jacket);
-      for (const s of [-1, 1]) {
-        b.add(GEO.box, jacket, trs(s * 0.24, 1.05, 0.1, 0, 0.1, 0.1, 0.55, -0.35), {});
-        b.add(GEO.box, '#2f4858', trs(s * 0.13, 0.62, -0.05, 0, 0.13, 0.13, 0.55, 0.2), {});
-      }
-      b.sphere(0, 1.55, -0.22, 0.2, '#d9a074');
-      b.sphere(0, 1.6, -0.24, 0.23, ['#ffd166', '#e63946', '#f6f3ea', '#118ab2'][Math.floor(Math.random() * 4)], { sy: 0.95 }); // helm
-      b.box(0, 1.56, -0.03, 0.3, 0.12, 0.04, '#2b3a4a', { outline: false });   // kaca helm
-    });
-  }
-  const L = kind === 'angkot' ? 4.2 : 3.9, W = 1.75;
-  return build((b) => {
-    for (const z of [L / 2 - 0.75, -L / 2 + 0.75]) { wheel(b, W / 2 - 0.08, z); wheel(b, -W / 2 + 0.08, z); }
-    b.box(0, 0.3, 0, W, 0.55, L, color);
-    if (kind === 'angkot') {
-      b.box(0, 0.85, -0.25, W - 0.05, 1.05, L - 0.9, color);
-      b.box(0, 1.92, -0.25, W, 0.08, L - 0.8, '#f6f3ea');
-      for (const s of [-1, 1]) b.box(s * (W / 2 - 0.01), 1.15, -0.4, 0.04, 0.45, L - 1.6, '#7d9fbd', { outline: false });
-      b.box(0, 1.2, L / 2 - 0.68, W - 0.2, 0.5, 0.05, '#7d9fbd', { outline: false });
-      b.box(0, 0.62, 0, W + 0.02, 0.1, L - 0.2, '#f6f3ea', { outline: false });
-    } else {
-      b.box(0, 0.85, -0.25, W - 0.15, 0.6, L * 0.5, color);
-      b.box(0, 0.98, L * 0.25 - 0.24, W - 0.3, 0.42, 0.05, '#7d9fbd', { outline: false });
-      b.box(0, 0.98, -L * 0.25 - 0.27, W - 0.3, 0.42, 0.05, '#7d9fbd', { outline: false });
-      for (const s of [-1, 1]) b.box(s * (W / 2 - 0.07), 0.98, -0.25, 0.04, 0.4, L * 0.46, '#7d9fbd', { outline: false });
-      if (kind === 'taxi') {
-        b.box(0, 1.45, -0.25, 0.6, 0.2, 0.3, '#f6f3ea');
-        b.box(0, 0.62, 0, W + 0.02, 0.08, L - 0.4, '#2b2a33', { outline: false });
-      }
-    }
-    for (const s of [-1, 1]) {
-      b.box(s * 0.58, 0.42, L / 2, 0.32, 0.16, 0.05, '#fff1b8', { outline: false });
-      b.box(s * 0.62, 0.45, -L / 2, 0.28, 0.14, 0.05, '#e63946', { outline: false });
-    }
-    b.box(0, 0.12, L / 2 + 0.03, W - 0.1, 0.18, 0.08, '#9aa3ab', { outline: false });
-    b.box(0, 0.12, -L / 2 - 0.03, W - 0.1, 0.18, 0.08, '#9aa3ab', { outline: false });
-  });
-}
+import { makeVehicle, type Kind } from '../world/vehicles';
 
 // ---------- balon teks klakson ----------
 function bubbleTexture(lines: string[], bg: string): THREE.CanvasTexture {
