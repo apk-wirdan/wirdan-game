@@ -1,0 +1,586 @@
+import * as THREE from 'three';
+import { audio } from '../engine/audio';
+import { voice } from '../engine/voice';
+import { curve } from '../engine/materials';
+import { Hud, esc, ICON, type Speaker } from '../ui/hud';
+import { MISSIONS, MISSION_BY_ID, stepObjective, type DLine, type Mission, type Parcel, type Step } from './data/missions';
+import { NPC_BY_ID } from './data/npcs';
+import { ITEMS, ITEM_BY_ID, type ItemSlot } from './data/items';
+import { VOCAB } from './data/vocab';
+import { saves, levelInfo, type MissionProgress } from './state';
+import { ZONES, zoneAt, type City } from '../world/city';
+import type { NpcActor } from './npcs';
+import { drawMap } from '../ui/map';
+
+export interface PlayerApi {
+  position: THREE.Vector3;
+  give(): void;
+  /** animasi berbicara singkat (saat Wira menjawab) */
+  talk(): void;
+  applyLook(): void;
+  setCarrying(n: number): void;
+  teleport(x: number, z: number): void;
+}
+
+const PARCELS: Record<string, Parcel> = {};
+for (const m of MISSIONS) for (const s of m.steps) {
+  if (s.type === 'pickup') PARCELS[s.parcel.id] = s.parcel;
+  if (s.type === 'choice' && s.gives) PARCELS[s.gives.id] = s.gives;
+}
+
+const WIRA: Speaker = { name: 'Wira', role: 'Courier', seed: 3 };
+
+export class Game {
+  busy = false;
+  nearNpc: NpcActor | null = null;
+  private zone = '';
+  private hintKey = '';
+  private collectables: THREE.Object3D[] = [];
+  private collectKey = '';
+  private quizTimer = 0;
+  private lastStats = '';
+  cameraYaw = 0;
+
+  constructor(
+    private hud: Hud,
+    private npcs: Record<string, NpcActor>,
+    private player: PlayerApi,
+    private city: City,
+    private scene: THREE.Scene,
+  ) {}
+
+  get s() { return saves.state; }
+
+  // ================= status misi =================
+  prog(id: string): MissionProgress { return (this.s.missions[id] ??= { step: 0, done: false, mistakes: 0, got: 0 }); }
+  unlocked(m: Mission): boolean { return m.requires.every((r) => this.s.missions[r]?.done); }
+  active(): Mission[] { return MISSIONS.filter((m) => this.unlocked(m) && !this.s.missions[m.id]?.done); }
+  step(m: Mission): Step | undefined { return m.steps[this.prog(m.id).step]; }
+
+  private ordered(): Mission[] {
+    const act = this.active();
+    const t = act.find((m) => m.id === this.s.tracked);
+    return t ? [t, ...act.filter((m) => m !== t)] : act;
+  }
+
+  speaker(npcId: string) {
+    return (line: DLine): Speaker => {
+      if (line[2] === 'wira') return WIRA;
+      const n = NPC_BY_ID[line[2] ?? npcId] ?? NPC_BY_ID[npcId];
+      return { name: n.name, role: n.role, seed: n.name.length + n.id.charCodeAt(0) };
+    };
+  }
+
+  // ================= HUD =================
+  refresh(): void {
+    const s = this.s;
+    const li = levelInfo(s.xp);
+    this.hud.setStats(li.level, li.cur, li.next, s.coins);
+    const act = this.active();
+    if (!act.find((m) => m.id === s.tracked)) s.tracked = act[0]?.id ?? null;
+    const shown = act.slice(0, 5);
+    const doneCount = MISSIONS.filter((m) => s.missions[m.id]?.done).length;
+    const items = shown.map((m, i) => {
+      const p = this.prog(m.id);
+      const st = m.steps[p.step];
+      const tracked = m.id === s.tracked;
+      let obj = '';
+      if (tracked && st) {
+        let extra = '';
+        if (st.type === 'collect') extra = ` (${popcount(p.got)}/${st.items.length})`;
+        const hintable = st.type === 'deliver' || st.type === 'listen' || st.type === 'collect';
+        const hinted = this.hintKey === `${m.id}:${p.step}`;
+        obj = `<div class="obj">→ ${esc(stepObjective(st))}${extra}</div>` +
+          (hintable && !hinted ? `<button class="mini mt-1" data-hint="${m.id}">Hint · ${ICON.coin.replace('width="22" height="22"', 'width="16" height="16"')} 5</button>` : '');
+      }
+      return `<li class="${tracked ? 'tracked' : ''}" data-track="${m.id}">${i + 1}. ${esc(m.title)} (${p.step}/${m.steps.length})<span class="lvl">${m.level}</span>${obj}</li>`;
+    }).join('');
+    this.hud.setChecklist(`<h2>CHECKLIST:</h2><ul class="p-0 m-0">${items || '<li>All jobs done! Explore the city 🎉</li>'}</ul>
+      <div class="text-[15px] opacity-70 mt-1">Completed: ${doneCount}/${MISSIONS.length}${act.length > 5 ? ` · +${act.length - 5} more` : ''}</div>`);
+    this.hud.setParcels(s.bag.map((id) => PARCELS[id]).filter(Boolean), s.settings.hints);
+    this.player.setCarrying(s.bag.length);
+    this.updateMarkers();
+    this.updateVoiceNote();
+    this.syncCollectables();
+  }
+
+  private updateMarkers(): void {
+    for (const a of Object.values(this.npcs)) a.setMarker('');
+    for (const m of this.active()) {
+      const st = this.step(m);
+      if (!st) continue;
+      const npc = st.type === 'talk' || st.type === 'pickup' || st.type === 'choice' ? st.npc : null;
+      if (npc && this.npcs[npc]) {
+        const kind = m.id === this.s.tracked ? 'main' : 'side';
+        if (this.npcs[npc].markerKind !== 'main') this.npcs[npc].setMarker(kind);
+      }
+    }
+  }
+
+  private updateVoiceNote(): void {
+    const m = this.active().find((mm) => this.step(mm)?.type === 'listen' && mm.id === this.s.tracked) ?? this.active().find((mm) => this.step(mm)?.type === 'listen');
+    if (!m) { this.hud.setVoiceNote(''); return; }
+    const st = this.step(m) as Extract<Step, { type: 'listen' }>;
+    const p = this.prog(m.id);
+    const showT = p.got === 1;
+    this.hud.setVoiceNote(`<div class="paper p-2 pointer-events-auto" style="max-width:300px">
+      <div class="text-[16px]">📱 Voice note from <b>${esc(st.from)}</b></div>
+      <div class="flex gap-2 mt-1 flex-wrap"><button class="mini" data-vn-play="${m.id}">${ICON.speaker.replace('<svg', '<svg width="18" height="18"')} Play</button>
+      <button class="mini" data-vn-slow="${m.id}">Slow</button>
+      <button class="mini ${showT ? 'on' : ''}" data-vn-text="${m.id}">Transcript</button></div>
+      ${showT ? `<div class="text-[15px] mt-1">${esc(st.note)}</div>${this.s.settings.hints ? `<div class="text-[14px] italic opacity-70 mt-1">${esc(st.noteId)}</div>` : ''}` : `<div class="text-[13px] opacity-60 mt-1">No transcript = +10 XP bonus</div>`}
+    </div>`);
+  }
+
+  handleHudClick(t: HTMLElement): boolean {
+    const track = t.closest('[data-track]') as HTMLElement | null;
+    const hint = t.closest('[data-hint]') as HTMLElement | null;
+    if (hint) {
+      const m = MISSION_BY_ID[hint.dataset.hint!];
+      if (this.s.coins < 5) { this.hud.toast('Not enough coins!'); audio.sfx('wrong'); return true; }
+      this.s.coins -= 5;
+      this.s.stats.hints++;
+      this.hintKey = `${m.id}:${this.prog(m.id).step}`;
+      audio.sfx('coin');
+      this.hud.toast('Hint on: follow the arrow ↑');
+      this.save();
+      return true;
+    }
+    if (track) {
+      this.s.tracked = track.dataset.track!;
+      audio.sfx('click');
+      this.save();
+      return true;
+    }
+    const vp = t.closest('[data-vn-play],[data-vn-slow]') as HTMLElement | null;
+    if (vp) {
+      const m = MISSION_BY_ID[vp.dataset.vnPlay ?? vp.dataset.vnSlow!];
+      const st = this.step(m);
+      if (st?.type === 'listen') void voice.speak(st.note, 1, !!vp.dataset.vnSlow);
+      return true;
+    }
+    const vt = t.closest('[data-vn-text]') as HTMLElement | null;
+    if (vt) {
+      const p = this.prog(vt.dataset.vnText!);
+      p.got = p.got === 1 ? 2 : 1;
+      this.save();
+      return true;
+    }
+    return false;
+  }
+
+  save(): void {
+    this.s.pos = [this.player.position.x, this.player.position.y, this.player.position.z];
+    saves.save();
+    this.refresh();
+  }
+
+  // ================= hadiah =================
+  private reward(xp: number, coins: number, why: string): void {
+    const before = levelInfo(this.s.xp).level;
+    this.s.xp += xp;
+    this.s.coins += coins;
+    this.hud.toast(`<b>+${xp} XP</b>${coins ? ` · +${coins} ${ICON.coin.replace('width="22" height="22"', 'width="18" height="18" style="display:inline;vertical-align:-3px"')}` : ''} <span class="opacity-70">${esc(why)}</span>`);
+    const after = levelInfo(this.s.xp).level;
+    if (after > before) {
+      audio.sfx('levelup');
+      this.hud.toast(`<b>LEVEL UP! Lv ${after}</b>`, 3500);
+    }
+  }
+
+  // ================= interaksi =================
+  async interact(npcId: string): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    const actor = this.npcs[npcId];
+    actor.setTalking(true);
+    try {
+      for (const m of this.ordered()) {
+        const st = this.step(m);
+        if (!st) continue;
+        if ((st.type === 'talk' || st.type === 'pickup' || st.type === 'choice') && st.npc === npcId) {
+          await this.runStep(m, st, npcId);
+          return;
+        }
+        if (st.type === 'deliver' && st.target === npcId && this.s.bag.includes(st.parcel)) {
+          await this.runStep(m, st, npcId);
+          return;
+        }
+      }
+      const def = NPC_BY_ID[npcId];
+      const wrong = this.s.bag.length > 0;
+      if (wrong) {
+        audio.sfx('wrong');
+        await this.hud.say(this.speaker(npcId), [
+          ['Sorry, this parcel isn\'t for me.', 'Maaf, paket ini bukan untukku.'],
+          [def.self[0] + ' Read the label again!', def.self[1] + ' Baca labelnya lagi!'],
+        ], this.s.settings.voice);
+      } else {
+        const line = def.chatter[Math.floor(Math.random() * def.chatter.length)];
+        await this.hud.say(this.speaker(npcId), [line], this.s.settings.voice);
+      }
+    } finally {
+      actor.setTalking(false);
+      voice.stop();
+      this.busy = false;
+    }
+  }
+
+  private async runStep(m: Mission, st: Step, npcId: string): Promise<void> {
+    const p = this.prog(m.id);
+    const sp = this.speaker(npcId);
+    const autoV = this.s.settings.voice;
+    switch (st.type) {
+      case 'talk':
+        await this.hud.say(sp, st.lines, autoV);
+        break;
+      case 'pickup':
+        await this.hud.say(sp, st.lines, autoV);
+        this.addParcel(st.parcel);
+        break;
+      case 'deliver': {
+        this.player.give();
+        audio.sfx('deliver');
+        this.s.bag = this.s.bag.filter((x) => x !== st.parcel);
+        this.s.stats.deliveries++;
+        await this.hud.say(sp, st.thanks, autoV);
+        this.reward(this.hintKey === `${m.id}:${p.step}` ? 5 : 15, 5, 'delivered!');
+        break;
+      }
+      case 'choice': {
+        if (st.intro.length) await this.hud.say(sp, st.intro, autoV);
+        await this.hud.choose(sp(st.q), st.q, st.options, autoV, (o) => {
+          audio.sfx('wrong');
+          p.mistakes++;
+          this.s.stats.wrong++;
+          if (autoV) void voice.speak(o.r[0], 2);
+        }, (o, first) => {
+          audio.sfx('correct');
+          this.s.stats.correct++;
+          if (!this.s.phrases.includes(o.t)) this.s.phrases.push(o.t);
+          if (first) this.reward(10, 0, 'first try!');
+        }, { who: WIRA, onSay: () => this.player.talk() });
+        const right = st.options.find((o) => o.ok)!;
+        await this.hud.say(sp, [right.r, ...(st.after ?? [])], autoV);
+        if (st.gives) this.addParcel(st.gives);
+        break;
+      }
+      default:
+        return;
+    }
+    await this.advance(m);
+  }
+
+  private addParcel(parcel: Parcel): void {
+    if (!this.s.bag.includes(parcel.id)) this.s.bag.push(parcel.id);
+    audio.sfx('pickup');
+    this.hud.toast(`📦 New parcel! <span class="opacity-70">Read the label (left)</span>`);
+  }
+
+  async advance(m: Mission): Promise<void> {
+    const p = this.prog(m.id);
+    p.step++;
+    p.got = 0;
+    this.hintKey = '';
+    if (p.step >= m.steps.length) {
+      await this.completeMission(m);
+      return;
+    }
+    const next = m.steps[p.step];
+    if (next.type === 'listen') {
+      audio.sfx('voice');
+      this.hud.toast(`📱 New voice note from <b>${esc(next.from)}</b>`);
+      this.save();
+      await voice.speak(next.note, 1);
+    }
+    this.save();
+  }
+
+  private async completeMission(m: Mission): Promise<void> {
+    const p = this.prog(m.id);
+    p.done = true;
+    const before = new Set(this.active().map((x) => x.id));
+    audio.sfx('complete');
+    for (const w of m.words) if (!this.s.words.includes(w)) this.s.words.push(w);
+    const item = m.item ? ITEM_BY_ID[m.item] : null;
+    if (item && !this.s.owned.includes(item.id)) this.s.owned.push(item.id);
+    this.reward(m.xp + (p.mistakes === 0 ? 20 : 0), m.coins, p.mistakes === 0 ? 'mission complete · perfect!' : 'mission complete');
+    if (this.s.tracked === m.id) this.s.tracked = null;
+    this.save();
+    const unlocked = this.active().filter((x) => !before.has(x.id));
+    await new Promise<void>((res) => {
+      this.hud.modal(`<div class="reveal-card text-center">
+        <div class="text-[16px] opacity-70">Mission complete · Idiom unlocked</div>
+        <h2 class="mt-1">"${esc(m.title)}"</h2>
+        <div class="text-[22px] mt-2">= ${esc(m.meaning)}</div>
+        <div class="text-[18px] italic opacity-75">${esc(m.meaningId)}</div>
+        <div class="card mt-3 text-[18px]">Example: <i>${esc(m.example)}</i> <button class="mini ml-1" data-say="${esc(m.example)}">${ICON.speaker.replace('<svg', '<svg width="18" height="18"')}</button></div>
+        <div class="mt-3 text-[17px]">New words: ${m.words.map((w) => `<b>${esc(w)}</b>`).join(', ')}</div>
+        ${item ? `<div class="mt-2 text-[18px]">🎁 New item: <b>${esc(item.name)}</b> <span class="opacity-70">(open the wardrobe)</span></div>` : ''}
+        ${unlocked.length ? `<div class="mt-2 text-[17px]">New jobs: ${unlocked.map((u) => `<b>${esc(u.title)}</b>`).join(', ')}</div>` : ''}
+        <button class="ink-btn primary mt-4" data-close>Continue ▸</button></div>`, (t) => {
+        const say = t.closest('[data-say]') as HTMLElement | null;
+        if (say) void voice.speak(say.dataset.say!, 4);
+      });
+      const iv = setInterval(() => { if (!this.hud.modalOpen) { clearInterval(iv); res(); } }, 150);
+    });
+    if (MISSIONS.every((x) => this.s.missions[x.id]?.done)) this.hud.toast('<b>🏆 You finished every job in town! Thank you for playing Wirdan-Game!</b>', 6000);
+  }
+
+  private async runQuiz(m: Mission, st: Extract<Step, { type: 'quiz' }>): Promise<void> {
+    this.busy = true;
+    const p = this.prog(m.id);
+    try {
+      await this.hud.choose({ name: 'Idiom Quiz', role: m.title, seed: 0 }, [st.q, 'Apa arti idiom ini?'], st.options, this.s.settings.voice,
+        () => { audio.sfx('wrong'); p.mistakes++; this.s.stats.wrong++; },
+        (_o, first) => { audio.sfx('correct'); this.s.stats.correct++; if (first) this.reward(10, 0, 'idiom expert!'); },
+        { who: WIRA, fmt: (t) => `I think it means: ${t}.`, onSay: () => this.player.talk() });
+      await this.advance(m);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  // ================= objek koleksi =================
+  private syncCollectables(): void {
+    const m = this.active().find((mm) => this.step(mm)?.type === 'collect');
+    const key = m ? `${m.id}:${this.prog(m.id).step}:${this.prog(m.id).got}` : '';
+    if (key === this.collectKey) return;
+    this.collectKey = key;
+    this.collectables.forEach((o) => this.scene.remove(o));
+    this.collectables = [];
+    if (!m) return;
+    const st = this.step(m) as Extract<Step, { type: 'collect' }>;
+    const p = this.prog(m.id);
+    st.items.forEach(([x, z], i) => {
+      if (p.got & (1 << i)) return;
+      const isBook = st.what === 'notebook';
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(isBook ? 0.45 : 0.9, isBook ? 0.12 : 0.9, isBook ? 0.6 : 0.9),
+        new THREE.MeshToonMaterial({ color: isBook ? '#6a994e' : '#2f7fb8', emissive: isBook ? '#1b3a12' : '#0b2c4a' }),
+      );
+      const base = this.city.heightAt(x, z);
+      mesh.position.set(x, base + (isBook ? 0.9 : 0.6), z);
+      mesh.userData = { i, mid: m.id, baseY: mesh.position.y };
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.06, 6, 24), new THREE.MeshBasicMaterial({ color: '#ffd166' }));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = -0.45;
+      mesh.add(ring);
+      this.scene.add(mesh);
+      this.collectables.push(mesh);
+    });
+  }
+
+  // ================= per-frame =================
+  update(dt: number, t: number): void {
+    const pos = this.player.position;
+    // zona
+    const z = zoneAt(pos.x, pos.z);
+    if (z !== this.zone) {
+      this.zone = z;
+      const Z = ZONES[z];
+      this.hud.setZone(`<span style="color:${Z.color}">●</span> <b>${Z.nameId}</b> · ${Z.name} <span class="opacity-60">(${Z.theme})</span>`);
+      if (t > 1) this.hud.toast(`📍 ${Z.nameId} — <i>${Z.theme}</i>`);
+    }
+    // NPC terdekat
+    let best: NpcActor | null = null;
+    let bd = 2.6;
+    for (const a of Object.values(this.npcs)) {
+      const d = Math.hypot(a.pos.x - pos.x, a.pos.z - pos.z);
+      if (d < bd && Math.abs(a.pos.y - (pos.y - 0.3)) < 2) { bd = d; best = a; }
+    }
+    this.nearNpc = this.busy ? null : best;
+    // langkah lokasi & koleksi
+    if (!this.busy) {
+      for (const m of this.active()) {
+        const st = this.step(m);
+        if (st?.type === 'listen') {
+          const spot = this.city.spots[st.spot];
+          if (spot && Math.hypot(pos.x - spot.x, pos.z - spot.z) < spot.r) void this.arriveListen(m, st);
+        }
+      }
+      for (const c of this.collectables) {
+        c.rotation.y += dt * 1.5;
+        const dx = c.position.x - curve.uCurveCenter.value.x, dz = c.position.z - curve.uCurveCenter.value.z;
+        c.position.y = c.userData.baseY + Math.sin(t * 3) * 0.12 - Math.min(dx * dx + dz * dz, 12100) * curve.uCurvature.value;
+        if (Math.hypot(c.position.x - pos.x, c.position.z - pos.z) < 1.5 && Math.abs(c.userData.baseY - pos.y) < 2.5) {
+          const m = MISSION_BY_ID[c.userData.mid];
+          const p = this.prog(m.id);
+          p.got |= 1 << c.userData.i;
+          audio.sfx('pickup');
+          const st = this.step(m) as Extract<Step, { type: 'collect' }>;
+          const n = popcount(p.got);
+          this.hud.toast(`Found ${st.what === 'notebook' ? 'the notebook' : `a blue crate (${n}/${st.items.length})`}!`);
+          if (n >= st.items.length) void this.advance(m);
+          else this.save();
+          break;
+        }
+      }
+      // kuis idiom muncul otomatis
+      const q = this.ordered().find((m) => this.step(m)?.type === 'quiz');
+      if (q && !this.hud.modalOpen && !this.hud.dialogOpen) {
+        this.quizTimer += dt;
+        if (this.quizTimer > 0.9) { this.quizTimer = 0; void this.runQuiz(q, this.step(q) as Extract<Step, { type: 'quiz' }>); }
+      } else this.quizTimer = 0;
+    }
+    // kompas
+    this.updateCompass(pos);
+    // simpan posisi berkala
+    const stats = `${Math.round(pos.x / 4)},${Math.round(pos.z / 4)}`;
+    if (stats !== this.lastStats) { this.lastStats = stats; this.s.pos = [pos.x, pos.y, pos.z]; }
+  }
+
+  private async arriveListen(m: Mission, st: Extract<Step, { type: 'listen' }>): Promise<void> {
+    this.busy = true;
+    try {
+      const p = this.prog(m.id);
+      audio.sfx('correct');
+      if (p.got === 0) this.reward(10, 0, 'good ears! (no transcript)');
+      await this.hud.say(() => WIRA, [st.arrive], this.s.settings.voice);
+      await this.advance(m);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private targetOf(m: Mission): { x: number; z: number; label: string } | null {
+    const st = this.step(m);
+    if (!st) return null;
+    const npc = (id: string) => ({ x: this.npcs[id].pos.x, z: this.npcs[id].pos.z, label: NPC_BY_ID[id].name });
+    const hinted = this.hintKey === `${m.id}:${this.prog(m.id).step}`;
+    switch (st.type) {
+      case 'talk': case 'pickup': case 'choice': return npc(st.npc);
+      case 'deliver': return hinted ? npc(st.target) : null;
+      case 'listen': { const sp = this.city.spots[st.spot]; return hinted ? { x: sp.x, z: sp.z, label: sp.label } : null; }
+      case 'collect': {
+        if (!hinted) return null;
+        const p = this.prog(m.id);
+        const i = st.items.findIndex((_, k) => !(p.got & (1 << k)));
+        return i >= 0 ? { x: st.items[i][0], z: st.items[i][1], label: st.what } : null;
+      }
+      default: return null;
+    }
+  }
+
+  private updateCompass(pos: THREE.Vector3): void {
+    const m = this.s.tracked ? MISSION_BY_ID[this.s.tracked] : null;
+    const tgt = m && !this.s.missions[m.id]?.done ? this.targetOf(m) : null;
+    if (!tgt) { this.hud.setCompass(null); return; }
+    const dx = tgt.x - pos.x, dz = tgt.z - pos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 4) { this.hud.setCompass(null); return; }
+    const fx = -Math.sin(this.cameraYaw), fz = -Math.cos(this.cameraYaw);
+    const rx = -fz, rz = fx;
+    const ang = Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz);
+    this.hud.setCompass(ang, `${tgt.label} · ${Math.round(dist)} m`);
+  }
+
+  // ================= panel =================
+  openWardrobe(): void {
+    const slots: [ItemSlot, string][] = [['jacket', 'Jackets'], ['hat', 'Hats'], ['bag', 'Bags'], ['shoes', 'Shoes']];
+    const render = () => slots.map(([slot, label]) => `<h3 class="font-head text-[20px] mt-3 mb-1">${label}</h3>
+      <div class="grid gap-2" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr))">${ITEMS.filter((i) => i.slot === slot).map((i) => {
+        const owned = this.s.owned.includes(i.id);
+        const eq = this.s.equipped[slot] === i.id;
+        const fromMission = MISSIONS.find((m) => m.item === i.id);
+        const status = eq ? '✓ Wearing' : owned ? 'Wear' : i.price ? `Buy · ${i.price}` : `🔒 ${fromMission ? `"${fromMission.title}"` : 'Locked'}`;
+        return `<button class="card text-left ${eq ? 'ok' : ''}" style="${eq ? 'background:#e6f7e3' : ''}" data-item="${i.id}">
+          <div class="swatch" style="background:${i.variant === 'none' ? 'repeating-linear-gradient(45deg,#fff,#fff 6px,#eee 6px,#eee 12px)' : i.color}"></div>
+          <div class="text-[16px] mt-1 leading-tight">${esc(i.name)}</div><div class="text-[14px] opacity-70">${esc(status)}</div></button>`;
+      }).join('')}</div>`).join('');
+    const html = () => `<div class="flex justify-between items-start gap-2"><div><h2>Wira's Wardrobe</h2><div class="opacity-70 text-[16px]">Lemari pakaian · ${ICON.coin.replace('width="22" height="22"', 'width="16" height="16" style="display:inline;vertical-align:-2px"')} ${this.s.coins} coins</div></div><button class="ink-btn" data-close>Close ✕</button></div>${render()}`;
+    const close = this.hud.modal(html(), (t) => {
+      const b = t.closest('[data-item]') as HTMLElement | null;
+      if (!b) return;
+      const item = ITEM_BY_ID[b.dataset.item!];
+      if (!this.s.owned.includes(item.id)) {
+        if (!item.price) { audio.sfx('wrong'); this.hud.toast('Complete the mission to unlock this item!'); return; }
+        if (this.s.coins < item.price) { audio.sfx('wrong'); this.hud.toast('Not enough coins yet!'); return; }
+        this.s.coins -= item.price;
+        this.s.owned.push(item.id);
+        audio.sfx('coin');
+      } else audio.sfx('click');
+      this.s.equipped[item.slot] = item.id;
+      this.player.applyLook();
+      this.save();
+      (document.querySelector('.modal') as HTMLElement).innerHTML = html();
+    });
+    void close;
+  }
+
+  openNotebook(tab: 'idioms' | 'words' | 'phrases' = 'idioms'): void {
+    const done = MISSIONS.filter((m) => this.s.missions[m.id]?.done);
+    const spk = (t: string) => `<button class="mini" data-say="${esc(t)}" aria-label="Listen">${ICON.speaker.replace('<svg', '<svg width="16" height="16"')}</button>`;
+    const body = () => {
+      if (tab === 'idioms') return MISSIONS.map((m) => this.s.missions[m.id]?.done
+        ? `<div class="card mb-2"><div class="flex justify-between gap-2"><b class="text-[20px]">${esc(m.title)}</b>${spk(m.title + '. ' + m.example)}</div><div>${esc(m.meaning)} — <i class="opacity-75">${esc(m.meaningId)}</i></div><div class="text-[16px] opacity-80">"${esc(m.example)}"</div></div>`
+        : `<div class="card mb-2 opacity-50">??? <span class="text-[15px]">(${ZONES[m.zone].nameId} · ${m.level})</span></div>`).join('');
+      if (tab === 'words') return this.s.words.length ? `<div class="grid gap-2" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">${this.s.words.map((w) => { const v = VOCAB[w]; return v ? `<div class="card"><div class="flex justify-between"><b class="text-[20px]">${esc(w)}</b>${spk(w + '. ' + v[2])}</div><div class="text-[15px] opacity-70">${esc(v[0])} · ${esc(v[1])}</div><div class="text-[16px]">${esc(v[2])}</div></div>` : ''; }).join('')}</div>` : '<p>No words yet. Complete missions to collect new words!</p>';
+      return this.s.phrases.length ? this.s.phrases.map((p) => `<div class="card mb-2 flex justify-between gap-2"><span>✓ ${esc(p)}</span>${spk(p)}</div>`).join('') : '<p>Correct answers from conversations appear here.</p>';
+    };
+    const st = this.s.stats;
+    const acc = st.correct + st.wrong ? Math.round((st.correct / (st.correct + st.wrong)) * 100) : 0;
+    const html = () => `<div class="flex justify-between items-start gap-2"><div><h2>Notebook</h2><div class="opacity-70 text-[16px]">${done.length}/${MISSIONS.length} idioms · ${this.s.words.length} words · ${st.deliveries} deliveries · ${acc}% accuracy</div></div><button class="ink-btn" data-close>Close ✕</button></div>
+      <div class="tabs">${(['idioms', 'words', 'phrases'] as const).map((k) => `<button class="mini ${k === tab ? 'on' : ''}" data-tab="${k}">${{ idioms: 'Idioms', words: 'Words', phrases: 'Good phrases' }[k]}</button>`).join('')}</div>${body()}`;
+    this.hud.modal(html(), (t) => {
+      const tb = t.closest('[data-tab]') as HTMLElement | null;
+      if (tb) { tab = tb.dataset.tab as typeof tab; audio.sfx('click'); (document.querySelector('.modal') as HTMLElement).innerHTML = html(); return; }
+      const say = t.closest('[data-say]') as HTMLElement | null;
+      if (say) void voice.speak(say.dataset.say!, 4);
+    });
+  }
+
+  openMap(): void {
+    this.hud.modal(`<div class="flex justify-between items-start gap-2"><div><h2>City Map</h2><div class="opacity-70 text-[16px]">Peta kota · ▲ = Wira · ★ = tracked job</div></div><button class="ink-btn" data-close>Close ✕</button></div>
+      <canvas id="map-canvas" class="w-full mt-2" style="border:2.5px solid #1d1a2b;border-radius:4px;aspect-ratio:1/1;max-height:70vh;background:#5fb0cc"></canvas>`);
+    const cv = document.getElementById('map-canvas') as HTMLCanvasElement;
+    const m = this.s.tracked ? MISSION_BY_ID[this.s.tracked] : null;
+    const st = m ? this.step(m) : undefined;
+    let star: { x: number; z: number } | null = null;
+    if (m && st) {
+      const tgt = this.targetOf(m);
+      star = tgt ?? (st.type === 'deliver' || st.type === 'listen' ? null : { x: ZONES[m.zone].center[0], z: ZONES[m.zone].center[1] });
+    }
+    requestAnimationFrame(() => drawMap(cv, this.city.map, this.player.position, this.cameraYaw, star));
+  }
+
+  openSettings(onChange: () => void): void {
+    const s = this.s.settings;
+    const row = (k: keyof typeof s, label: string, val: string) => `<button class="ink-btn w-full mt-2 flex justify-between" data-set="${k}"><span>${label}</span><b>${val}</b></button>`;
+    const html = () => `<div class="flex justify-between items-start gap-2"><h2>Settings</h2><button class="ink-btn" data-close>Close ✕</button></div>
+      ${row('music', 'Lo-fi music · Musik', s.music ? 'ON' : 'OFF')}
+      ${row('voice', 'Auto voice for dialog · Suara otomatis', s.voice ? 'ON' : 'OFF')}
+      ${row('hints', 'Indonesian hints on labels · Petunjuk ID', s.hints ? 'ON' : 'OFF')}
+      ${row('keys', 'Keyboard · Kontrol', s.keys === 'wasd' ? 'WASD = walk · Jalan' : 'A·S·D·E = camera · Kamera')}
+      ${row('style', 'Visual style · Gaya visual', s.style === 'comic' ? 'CARTOON · Kartun' : 'CLASSIC · Klasik')}
+      ${row('quality', 'Graphics · Grafis (shadows)', s.quality === 'high' ? 'HIGH' : 'LOW (mobile)')}
+      <div class="mt-4 text-[16px] opacity-80">Voice: ${voice.available ? 'available' : 'not available in this browser'} · Progress is saved automatically.</div>
+      <button class="ink-btn mt-3" data-reset style="background:#ffd0cc">Reset progress…</button>`;
+    this.hud.modal(html(), (t) => {
+      const b = t.closest('[data-set]') as HTMLElement | null;
+      if (b) {
+        const k = b.dataset.set as keyof typeof s;
+        if (k === 'quality') s.quality = s.quality === 'high' ? 'low' : 'high';
+        else if (k === 'style') s.style = s.style === 'comic' ? 'classic' : 'comic';
+        else if (k === 'keys') s.keys = s.keys === 'wasd' ? 'asde' : 'wasd';
+        else (s[k] as boolean) = !s[k];
+        audio.sfx('click');
+        this.save();
+        onChange();
+        (document.querySelector('.modal') as HTMLElement).innerHTML = html();
+        return;
+      }
+      if (t.closest('[data-reset]')) {
+        (document.querySelector('.modal') as HTMLElement).innerHTML = `<h2>Reset progress?</h2><p>All missions, coins, and items will be deleted. / Semua progres akan dihapus.</p>
+          <div class="flex gap-2"><button class="ink-btn" data-close>Cancel</button><button class="ink-btn" data-reset-yes style="background:#ffd0cc">Yes, reset</button></div>`;
+        return;
+      }
+      if (t.closest('[data-reset-yes]')) {
+        saves.reset();
+        location.reload();
+      }
+    });
+  }
+}
+
+function popcount(n: number): number { let c = 0; while (n) { c += n & 1; n >>= 1; } return c; }

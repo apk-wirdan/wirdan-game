@@ -1,0 +1,484 @@
+import './style.css';
+import * as THREE from 'three';
+import { buildCity } from './world/city';
+import { createSky, createClouds } from './world/environment';
+import { PhysicsWorld, CapsuleController } from './engine/physics';
+import { Input } from './engine/input';
+import { buildCharacter, recolorSlot, Animator, type Look } from './engine/character';
+import { curve, time, sharedMaterials, setToonStyle } from './engine/materials';
+import { ComicPipeline } from './engine/comic';
+import { audio } from './engine/audio';
+import { voice } from './engine/voice';
+import { Hud, ICON } from './ui/hud';
+import { spawnNpcs } from './game/npcs';
+import { Game, type PlayerApi } from './game/game';
+import { saves, newSave, type SaveState } from './game/state';
+import { ITEM_BY_ID } from './game/data/items';
+import { MISSIONS } from './game/data/missions';
+import { Traffic } from './game/traffic';
+import type { Ride, RideRun } from './world/funfair';
+
+async function boot(hotData: unknown) {
+  const app = document.getElementById('app')!;
+  const loading = document.getElementById('loading');
+  try { await Promise.race([document.fonts.load('700 40px Kalam'), new Promise((r) => setTimeout(r, 2500))]); } catch { /* abaikan */ }
+  await document.fonts.load('20px "Patrick Hand"').catch(() => {});
+
+  // ---------- simpanan ----------
+  const hotSave = (hotData as { save?: SaveState } | null)?.save;
+  const local = saves.loadLocal();
+  saves.use(hotSave ?? local ?? newSave());
+  window.claude?.hot?.snapshot(() => ({ save: saves.state }));
+
+  // ---------- renderer & scene ----------
+  const canvas = document.createElement('canvas');
+  canvas.id = 'game';
+  canvas.tabIndex = 0;
+  app.prepend(canvas);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  const scene = new THREE.Scene();
+  const fogColor = new THREE.Color('#bfeaf2');
+  scene.fog = new THREE.Fog(fogColor, 70, 300);
+  scene.background = fogColor;
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.25, 900);
+
+  const hemi = new THREE.HemisphereLight('#d6f1ff', '#e8d6b4', 1.35);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight('#fff1d6', 2.6);
+  sun.castShadow = true;
+  sun.shadow.camera.left = sun.shadow.camera.bottom = -34;
+  sun.shadow.camera.right = sun.shadow.camera.top = 34;
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 160;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.09;
+  scene.add(sun, sun.target);
+  const sunOffset = new THREE.Vector3(32, 55, -40);
+
+  const sky = createSky();
+  scene.add(sky);
+  const clouds = createClouds();
+  scene.add(clouds);
+
+  const city = buildCity();
+  scene.add(city.group);
+  const world = new PhysicsWorld(city.collider);
+
+  const comic = new ComicPipeline(renderer, scene, camera);
+  const skyU = (sky.material as THREE.ShaderMaterial).uniforms;
+  let comicOn = false;
+  const applyStyle = () => {
+    comicOn = saves.state.settings.style !== 'classic';
+    setToonStyle(comicOn ? 'comic' : 'classic');
+    sharedMaterials.outline.visible = !comicOn;           // garis tinta diganti pass post-processing
+    clouds.visible = !comicOn;                           // awan dilukis di shader langit
+    skyU.uComic.value = comicOn ? 1 : 0;
+    skyU.uTop.value.set(comicOn ? '#5ccfd0' : '#3d9ee0');
+    skyU.uHorizon.value.set(comicOn ? '#c2f1e8' : '#bfeaf2');
+    fogColor.set(comicOn ? '#c8efe6' : '#bfeaf2');
+    (scene.fog as THREE.Fog).near = comicOn ? 90 : 70;
+    (scene.fog as THREE.Fog).far = comicOn ? 340 : 300;
+    hemi.color.set(comicOn ? '#c4dcea' : '#d6f1ff');
+    hemi.groundColor.set(comicOn ? '#d8cfbd' : '#e8d6b4');
+    hemi.intensity = comicOn ? 1.75 : 1.35;
+    sun.color.set(comicOn ? '#fff3df' : '#fff1d6');
+    sun.intensity = comicOn ? 1.9 : 2.6;
+    curve.uCurvature.value = comicOn ? 0.0017 : 0.0011;
+    resize();
+  };
+  const draw = () => { if (comicOn) comic.render(); else renderer.render(scene, camera); };
+
+  function talkKey(): string { return saves.state.settings.keys === 'wasd' ? 'E' : 'F'; }
+  function keysText(): string {
+    return saves.state.settings.keys === 'wasd'
+      ? 'WASD/panah = jalan · Shift = lari · Spasi = lompat · E = bicara · seret mouse = kamera'
+      : 'Panah = jalan · A/D = putar kamera (160°) · S/E = kamera turun/naik · F = bicara · Shift = lari · Spasi = lompat';
+  }
+  const applyKeys = () => {
+    input.scheme = saves.state.settings.keys === 'wasd' ? 'wasd' : 'asde';
+    hud.setKeysHelp(talkKey());
+  };
+  const applyQuality = () => {
+    applyKeys();
+    const high = saves.state.settings.quality === 'high';
+    const cartoon = saves.state.settings.style !== 'classic';
+    renderer.setPixelRatio(Math.min(devicePixelRatio, high ? (cartoon ? 1.75 : 2) : (cartoon ? 1 : 1.25)));
+    applyStyle();
+    sun.castShadow = high;
+    sun.shadow.mapSize.setScalar(high ? 2048 : 1024);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null as unknown as THREE.WebGLRenderTarget;
+    audio.setMusic(saves.state.settings.music);
+    document.getElementById('btn-music')?.classList.toggle('off', !saves.state.settings.music);
+  };
+  const resize = () => {
+    renderer.setSize(innerWidth, innerHeight, false);
+    comic.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
+    camera.aspect = innerWidth / innerHeight;
+    camera.fov = innerWidth < innerHeight ? (comicOn ? 80 : 68) : (comicOn ? 66 : 55);
+    camera.updateProjectionMatrix();
+  };
+  addEventListener('resize', resize);
+  resize();
+
+  // ---------- Wira ----------
+  // desain karakter Wira: rambut hitam acak, headphone putih, hoodie oranye, jogger hitam, high-top kuning, ransel hitam
+  const wiraLook: Look = {
+    skin: '#eec39a', hair: '#1d1a22', hairStyle: 'shaggy', top: '#d9562b', topStyle: 'hoodie', trim: '#f1ece0',
+    bottom: '#26262c', shoes: '#e9b824', shoeStyle: 'hightop', cuffs: true, headphones: '#ecebe6',
+    face: { iris: '#3b2a24', calm: true }, headScale: 0.9,
+  };
+  const wira = buildCharacter(wiraLook, true);
+  scene.add(wira.root);
+  const anim = new Animator(wira.root);
+  anim.play('Idle', 0);
+  const body = new CapsuleController(world);
+  const spawn = saves.state.pos ?? [-15, 0.5, -5];
+  body.position.set(spawn[0], spawn[1] + 0.3, spawn[2]);
+  body.lastSafe.copy(body.position);
+  let facing = Math.PI;
+  let giveTimer = 0;
+  let talkTimer = 0;
+  let carrying = 0;
+  const setBone = (name: string, on: boolean) => wira.bones[name]?.scale.setScalar(on ? 1 : 0.0001);
+  const player: PlayerApi = {
+    position: body.position,
+    give() { giveTimer = 1.15; anim.play('Interact', 0.15, true); },
+    talk() { talkTimer = 1.6; },
+    setCarrying(n) { carrying = n; },
+    teleport(x, z) { body.position.set(x, world.groundAt(x, z) + 0.35, z); body.velocity.set(0, 0, 0); },
+    applyLook() {
+      const eq = saves.state.equipped;
+      const jacket = ITEM_BY_ID[eq.jacket], hat = ITEM_BY_ID[eq.hat], bag = ITEM_BY_ID[eq.bag], shoes = ITEM_BY_ID[eq.shoes];
+      recolorSlot(wira, 'top', jacket.color);
+      recolorSlot(wira, 'trim', jacket.trim ?? '#ffffff');
+      recolorSlot(wira, 'shoes', shoes.color);
+      recolorSlot(wira, 'hat', hat.color);
+      recolorSlot(wira, 'bag', bag.color);
+      for (const v of ['cap', 'beanie', 'bucket', 'straw', 'captain']) setBone('hat_' + v, hat.variant === v);
+      setBone('bag_messenger', bag.variant === 'messenger');
+      setBone('phones', hat.variant === 'none');
+      setBone('bag_backpack', bag.variant === 'backpack');
+    },
+  };
+  player.applyLook();
+
+  // ---------- NPC, HUD, game ----------
+  const npcs = spawnNpcs(scene, world, city);
+  const traffic = new Traffic();
+  scene.add(traffic.group);
+  let riding: { ride: Ride; run: RideRun } | null = null;
+  let slideT = 0;
+  let honkToastAt = -1e9;
+  const playHonks = (events: ReturnType<Traffic['update']>) => {
+    for (const h of events) {
+      if (h.dist < 45) audio.sfx(h.kind === 'moto' ? 'beep' : 'honk', Math.max(0.15, 1 - h.dist / 45));
+      if (h.dist < 12 && performance.now() - honkToastAt > 9000) {
+        honkToastAt = performance.now();
+        hud.toast(`${h.kind === 'moto' ? '🛵' : '🚗'} “<b>${h.line[1]}</b>” <span class="opacity-70">— Awas! Jangan berdiri di tengah jalan.</span>`, 3500);
+      }
+    }
+  };
+  const hud = new Hud(app);
+  const game = new Game(hud, npcs, player, city, scene);
+  const input = new Input(canvas, document.getElementById('joy-base')!, document.getElementById('joy-knob')!);
+  hud.setTouch(input.isTouch);
+  hud.onSpeak = (text, seed) => void voice.speak(text, seed);
+  hud.onUiClick = () => audio.sfx('click');
+  if (innerWidth < 700) hud.toggleChecklist(false);
+
+  saves.onRemoteLoaded = (remote) => {
+    if (remote.updatedAt > (saves.state.updatedAt || 0) && !started) {
+      saves.use(remote);
+      player.applyLook();
+      if (remote.pos) body.position.set(remote.pos[0], remote.pos[1] + 0.3, remote.pos[2]);
+      renderTitle();
+    }
+  };
+  void saves.connectRemote();
+
+  // ---------- kamera ----------
+  let camYaw = Math.PI * 0.08, camPitch = 0.32, camDist = 6.2;
+  const CAM_HALF = THREE.MathUtils.degToRad(80); // total 160°
+  const camTarget = new THREE.Vector3().copy(body.position);
+  const camDir = new THREE.Vector3();
+  let started = false;
+
+  // ---------- tombol & keyboard ----------
+  const openPanel = (fn: () => void) => { audio.sfx('click'); voice.stop(); fn(); };
+  app.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (!started) return;
+    if (game.handleHudClick(t)) return;
+    const id = (t.closest('button') as HTMLElement | null)?.id;
+    switch (id) {
+      case 'btn-list': hud.toggleChecklist(); audio.sfx('click'); break;
+      case 'btn-music': saves.state.settings.music = !saves.state.settings.music; applyQuality(); game.save(); break;
+      case 'btn-wardrobe': openPanel(() => game.openWardrobe()); break;
+      case 'btn-notebook': openPanel(() => game.openNotebook()); break;
+      case 'btn-map': openPanel(() => game.openMap()); break;
+      case 'btn-settings': openPanel(() => game.openSettings(applyQuality)); break;
+      case 'prompt-btn': case 'btn-act': input.pressAct(); break;
+      case 'btn-jump': input.pressJump(); break;
+      case 'btn-run': document.getElementById('btn-run')!.classList.toggle('on', input.toggleRun()); break;
+    }
+  });
+  input.onKey = (k) => {
+    if (!started) return;
+    if (hud.key(k)) return;
+    if (k === 'escape') { hud.closeModal(); return; }
+    if (hud.modalOpen) {
+      if (k === 'enter' || k === 'e' || k === 'f' || k === ' ') (document.querySelector('.modal .primary[data-close]') as HTMLElement | null)?.click();
+      return;
+    }
+    if (k === 'q' || k === 'tab') hud.toggleChecklist();
+    if (k === 'b') openPanel(() => game.openWardrobe());
+    if (k === 'n') openPanel(() => game.openNotebook());
+    if (k === 'm') openPanel(() => game.openMap());
+  };
+
+  // ---------- layar judul ----------
+  const title = document.createElement('div');
+  title.id = 'title';
+  app.appendChild(title);
+  function renderTitle() {
+    const s = saves.state;
+    const done = MISSIONS.filter((m) => s.missions[m.id]?.done).length;
+    const has = s.started;
+    title.innerHTML = `<div class="paper p-6 text-center paper-tilt" style="max-width:560px;width:100%">
+      <h1 class="logo">Wirdan-Game</h1>
+      <div class="font-head text-[22px] mt-2">City Courier · English Adventure</div>
+      <p class="text-[18px] mt-3 leading-snug">Jadilah <b>Wira</b>, kurir muda di kota kecil yang hidup. Warga kota berbicara bahasa Inggris — baca label paket, pilih jawaban yang sopan, dengarkan pesan suara, dan pecahkan arti idiom!</p>
+      <div class="flex flex-col gap-2 mt-4">
+        ${has ? `<button class="ink-btn primary text-center" data-start="continue">Continue ▸ <span class="opacity-70">(${done}/${MISSIONS.length} jobs)</span></button>` : ''}
+        <button class="ink-btn ${has ? '' : 'primary'} text-center" data-start="new">${has ? 'New game' : 'Start game ▸'}</button>
+      </div>
+      <div class="text-[15px] mt-4 opacity-75">${input.isTouch ? 'Geser kiri = jalan · geser kanan = kamera · tombol ✋ = bicara' : keysText()}</div>
+      <div class="text-[13px] mt-1 opacity-60">Level A1–B1 · 16 jobs · 4 zones · progress saved automatically</div>
+    </div>`;
+  }
+  renderTitle();
+  title.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('[data-start]') as HTMLElement | null;
+    if (!b) return;
+    if (b.dataset.start === 'new' && saves.state.started) {
+      if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'Tap again to erase progress'; return; }
+      saves.use(newSave());
+      player.applyLook();
+      body.position.set(-15, 0.8, -5);
+    }
+    audio.start();
+    applyQuality();
+    voice.stop();
+    saves.state.started = true;
+    started = true;
+    title.remove();
+    hud.show();
+    game.save();
+    canvas.focus();
+    if (!saves.state.missions.m1?.step) hud.toast(`Talk to <b>Bu Sari</b> (the "!" marker) — press <span class="prompt-key">${talkKey()}</span>`, 6000);
+  });
+  if (loading) loading.remove();
+
+  // ---------- loop ----------
+  const clock = new THREE.Clock();
+  const move = new THREE.Vector3();
+  const desired = new THREE.Vector3();
+  let speedNow = 0;
+  let wasGround = true;
+  let elapsed = 0;
+  let saveTimer = 0;
+
+  renderer.setAnimationLoop(() => {
+    const dt = Math.min(clock.getDelta(), 0.05);
+    elapsed += dt;
+    time.value = elapsed;
+
+    if (!started) {
+      // kamera layar judul berputar pelan
+      const a = elapsed * 0.06;
+      camera.position.set(Math.sin(a) * 34, 15, Math.cos(a) * 34 + 2);
+      camera.lookAt(0, 3, 0);
+      curve.uCurveCenter.value.set(0, 0, 0);
+      for (const n of Object.values(npcs)) n.update(dt, elapsed, camera.position);
+      city.update(elapsed);
+      traffic.update(dt, camera.position, 99);
+      draw();
+      return;
+    }
+
+    const lock = game.busy || hud.modalOpen || hud.dialogOpen;
+    input.enabled = !lock;
+    input.update();
+
+    // kamera input
+    camYaw -= input.camDX * 0.006;
+    camPitch = THREE.MathUtils.clamp(camPitch + input.camDY * 0.004, -0.15, 1.15);
+    input.camDX = input.camDY = 0;
+    if (input.scheme === 'asde') {
+      camYaw += input.camKeyYaw * 1.9 * dt;
+      camPitch = THREE.MathUtils.clamp(camPitch + input.camKeyPitch * 1.1 * dt, -0.15, 1.15);
+    }
+    camDist = THREE.MathUtils.clamp(camDist + input.zoom * 0.6, 3.2, 11);
+    input.zoom = 0;
+
+    let mag = 0;
+    if (riding) {
+      // sedang naik wahana: posisi mengikuti kursi, pose duduk
+      const seat = riding.run.seat(elapsed);
+      facing = seat.yaw;
+      wira.root.rotation.y = facing;
+      wira.root.position.set(seat.pos.x, seat.pos.y - 0.45, seat.pos.z);
+      body.position.set(seat.pos.x, seat.pos.y - 0.45 + body.radius, seat.pos.z);
+      body.velocity.set(0, 0, 0);
+      speedNow = 0;
+      anim.play('Sit', 0.3);
+      anim.update(dt);
+      hud.setPrompt(input.isTouch ? '✋' : talkKey(), `Get off · Turun`);
+      input.consumeJump();
+      if (riding.run.done(elapsed) || (input.consumeAct() && !lock)) {
+        body.position.copy(riding.run.exit).add(new THREE.Vector3(0, body.radius + 0.05, 0));
+        body.lastSafe.copy(body.position);
+        hud.toast(`That was fun! <span class="opacity-70">Seru sekali!</span> 🎉`, 2500);
+        riding = null;
+      }
+    } else {
+      // gerak relatif kamera
+      const speed = input.run ? 7.4 : 3.5;
+      const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw);
+      desired.set(-input.moveZ * fx + input.moveX * -fz, 0, -input.moveZ * fz + input.moveX * fx);
+      mag = Math.min(1, desired.length());
+      if (mag > 0.01) desired.normalize();
+      speedNow = THREE.MathUtils.damp(speedNow, mag * speed, 10, dt);
+      move.copy(desired).multiplyScalar(speedNow);
+      if (giveTimer > 0) move.set(0, 0, 0);
+      if (input.consumeJump() && body.jump()) audio.sfx('jump');
+      // perosotan: meluncur otomatis ke bawah
+      const sl = city.funfair.slide;
+      if (body.position.x > sl.x0 && body.position.x < sl.x1 && body.position.z > sl.z0 && body.position.z < sl.z1 && body.feetY > 0.45) {
+        move.copy(sl.dir).multiplyScalar(9);
+        slideT = 0.2;
+      }
+      body.update(dt, move);
+      // trampolin: memantul tinggi
+      const tr = city.funfair.trampoline;
+      if (body.velocity.y <= 0.5 && Math.hypot(body.position.x - tr.x, body.position.z - tr.z) < tr.r && Math.abs(body.feetY - tr.top) < 0.3) {
+        body.velocity.y = 15;
+        body.onGround = false;
+        audio.sfx('boing');
+      }
+
+      // jatuh ke air → kembali ke daratan
+      if (body.position.y < -1.2) {
+        audio.sfx('splash');
+        hud.toast('Splash! Back to dry land. 💦');
+        body.position.copy(body.lastSafe);
+        body.position.y += 0.3;
+        body.velocity.set(0, 0, 0);
+      }
+
+      // hadap & animasi
+      if (mag > 0.05 && giveTimer <= 0) {
+        const target = Math.atan2(desired.x, desired.z);
+        let d = target - facing;
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        facing += d * Math.min(1, dt * 12);
+      }
+      if (game.busy && game.nearNpc === null) {
+        // menghadap NPC yang diajak bicara (ditangani lewat posisi terakhir)
+      }
+      wira.root.rotation.y = facing;
+      wira.root.position.set(body.position.x, body.position.y - body.radius, body.position.z);
+      giveTimer -= dt;
+      slideT -= dt;
+      talkTimer -= dt;
+      if (giveTimer > 0) { /* animasi Interact sedang berjalan */ }
+      else if (slideT > 0) anim.play('Sit', 0.12);
+      else if (talkTimer > 0) anim.play('Talk', 0.2);
+      else if (!body.onGround && !wasGround && body.velocity.y !== 0) { if (anim.current !== 'Jump') anim.play('Jump', 0.12); }
+      else if (speedNow > 4.6) { anim.play('Run', 0.2); anim.speed(speedNow / 7.4); }
+      else if (speedNow > 0.4) { anim.play('Walk', 0.2); anim.speed(Math.max(0.6, speedNow / 3.5)); }
+      else anim.play('Idle', 0.3);
+      wasGround = body.onGround;
+      setBone('parcel_back', carrying > 0 && giveTimer <= 0);
+      setBone('parcel_front', giveTimer > 0.15);
+      anim.update(dt);
+
+      // interaksi: NPC atau wahana
+      const near = game.nearNpc;
+      let nearRide: Ride | null = null;
+      if (!near) for (const r of city.funfair.rides) if (Math.hypot(r.spot.x - body.position.x, r.spot.z - body.position.z) < 2.6) nearRide = r;
+      const actKey = input.isTouch ? '✋' : talkKey();
+      if (near && !lock) hud.setPrompt(actKey, `Talk to ${near.def.name}`);
+      else if (nearRide && !lock) hud.setPrompt(actKey, `Ride the ${nearRide.name} · Naik ${nearRide.nameId}`);
+      else hud.setPrompt(null, '');
+      if (input.consumeAct() && !lock) {
+        if (near) {
+          facing = Math.atan2(near.pos.x - body.position.x, near.pos.z - body.position.z);
+          void game.interact(near.def.id);
+        } else if (nearRide) {
+          riding = { ride: nearRide, run: nearRide.start(elapsed) };
+          audio.sfx('ride');
+          hud.toast(`🎡 <b>${nearRide.name}</b> = ${nearRide.nameId}. Enjoy the ride! <span class="opacity-70">(${talkKey()} = get off · turun)</span>`, 4500);
+        }
+      }
+    }
+    playHonks(traffic.update(dt, body.position, body.feetY));
+
+    for (const n of Object.values(npcs)) n.update(dt, elapsed, body.position);
+    game.cameraYaw = camYaw;
+    game.update(dt, elapsed);
+
+    // kamera ikut + auto-belakang saat bergerak lama
+    if (mag > 0.3 && performance.now() - input.lastCamInput > 2500 && !input.isTouch) {
+      // biarkan bebas di desktop
+    } else if (mag > 0.3 && input.isTouch && performance.now() - input.lastCamInput > 1800) {
+      let d = (facing + Math.PI) - camYaw;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      camYaw += d * dt * 0.8;
+    }
+    if (input.scheme === 'asde') {
+      // rentang putar kamera 160° (±80° dari belakang Wira)
+      let off = camYaw - (facing + Math.PI);
+      while (off > Math.PI) off -= Math.PI * 2;
+      while (off < -Math.PI) off += Math.PI * 2;
+      const over = off - THREE.MathUtils.clamp(off, -CAM_HALF, CAM_HALF);
+      if (over !== 0) camYaw -= over * Math.min(1, dt * 10);
+    }
+    camTarget.x = THREE.MathUtils.damp(camTarget.x, body.position.x, 12, dt);
+    camTarget.z = THREE.MathUtils.damp(camTarget.z, body.position.z, 12, dt);
+    camTarget.y = THREE.MathUtils.damp(camTarget.y, body.position.y + 1.25, 8, dt);
+    camDir.set(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), Math.cos(camYaw) * Math.cos(camPitch));
+    const free = world.castDistance(camTarget, camDir, camDist);
+    camera.position.copy(camTarget).addScaledVector(camDir, Math.max(1.2, free - 0.25));
+    camera.lookAt(camTarget.x, camTarget.y + 0.15, camTarget.z);
+
+    // dunia melengkung berpusat di pemain, matahari mengikuti
+    curve.uCurveCenter.value.copy(body.position);
+    sun.position.copy(body.position).add(sunOffset);
+    sun.target.position.copy(body.position);
+    sky.position.copy(camera.position);
+    clouds.position.set(camera.position.x, 0, camera.position.z);
+    clouds.rotation.y = elapsed * 0.004;
+    city.update(elapsed);
+
+    saveTimer += dt;
+    if (saveTimer > 10) { saveTimer = 0; game.save(); }
+    draw();
+  });
+
+  game.refresh();
+  applyQuality();
+  // hook kecil untuk pengujian otomatis / debugging dari konsol
+  (window as unknown as Record<string, unknown>).__wirdan = { game, player, saves, traffic, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
+  addEventListener('pagehide', () => game.save());
+  void ICON;
+}
+
+const hot = window.claude?.hot;
+if (hot?.ready) hot.ready((d) => void boot(d));
+else void boot(hot?.data ?? null);

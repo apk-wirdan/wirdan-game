@@ -1,0 +1,75 @@
+
+CREATE TABLE IF NOT EXISTS players (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL DEFAULT 'Wira',
+  created_at  INTEGER NOT NULL,
+  last_seen   INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS progress (
+  player_id      TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+  data           TEXT    NOT NULL,
+  xp             INTEGER NOT NULL DEFAULT 0,
+  level          INTEGER NOT NULL DEFAULT 1,
+  coins          INTEGER NOT NULL DEFAULT 0,
+  missions_done  INTEGER NOT NULL DEFAULT 0,
+  words_count    INTEGER NOT NULL DEFAULT 0,
+  deliveries     INTEGER NOT NULL DEFAULT 0,
+  correct        INTEGER NOT NULL DEFAULT 0,
+  wrong          INTEGER NOT NULL DEFAULT 0,
+  updated_at     INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_progress_xp ON progress(xp DESC);
+
+CREATE TABLE IF NOT EXISTS mission_log (
+  player_id     TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  mission_id    TEXT NOT NULL,
+  mistakes      INTEGER NOT NULL DEFAULT 0,
+  completed_at  INTEGER NOT NULL,
+  PRIMARY KEY (player_id, mission_id)
+);
+CREATE INDEX IF NOT EXISTS idx_mission_log_mission ON mission_log(mission_id);
+
+CREATE TABLE IF NOT EXISTS vocab_progress (
+  player_id   TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  word        TEXT NOT NULL,
+  unlocked_at INTEGER NOT NULL,
+  PRIMARY KEY (player_id, word)
+);
+
+CREATE TABLE IF NOT EXISTS missions (
+  id     TEXT PRIMARY KEY,
+  idiom  TEXT NOT NULL,
+  zone   TEXT NOT NULL,
+  cefr   TEXT NOT NULL
+);
+
+CREATE VIEW IF NOT EXISTS leaderboard AS
+  SELECT p.id, p.name, g.xp, g.level, g.missions_done, g.words_count, g.updated_at
+  FROM progress g JOIN players p ON p.id = g.player_id
+  ORDER BY g.xp DESC;
+
+CREATE VIEW IF NOT EXISTS mission_stats AS
+  SELECT m.id, m.idiom, m.zone, m.cefr,
+         COUNT(l.player_id)          AS completions,
+         ROUND(AVG(l.mistakes), 2)   AS avg_mistakes
+  FROM missions m LEFT JOIN mission_log l ON l.mission_id = m.id
+  GROUP BY m.id;
+
+INSERT OR REPLACE INTO missions (id, idiom, zone, cefr) VALUES
+ ('m1','Hit the road','downtown','A1'),
+ ('m2','A piece of cake','downtown','A1'),
+ ('m3','Under the weather','downtown','A1'),
+ ('m4','Keep an eye on','downtown','A2'),
+ ('m5','Missed the boat','harbor','A2'),
+ ('m6','Learn the ropes','harbor','A2'),
+ ('m7','Smooth sailing','harbor','A2'),
+ ('m8','All hands on deck','harbor','B1'),
+ ('m9','Once in a blue moon','park','A2'),
+ ('m10','Beat around the bush','park','B1'),
+ ('m11','Stop and smell the roses','park','B1'),
+ ('m12','Every cloud has a silver lining','park','B1'),
+ ('m13','Spill the beans','office','A2'),
+ ('m14','Break a leg','office','B1'),
+ ('m15','Call it a day','office','B1'),
+ ('m16','Go the extra mile','downtown','B1');

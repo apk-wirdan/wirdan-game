@@ -1,0 +1,29 @@
+# Wirdan-Game · Cloudflare Worker (game statis + API D1/R2) dalam satu deploy.
+# Cloudflare Workers Builds menjalankan:  npm run build  lalu  npx wrangler deploy
+
+name = "wirdan-game"
+main = "worker/src/index.ts"
+compatibility_date = "2026-01-01"
+
+# File game hasil build (Vite -> ./dist) dilayani langsung sebagai Static Assets.
+# Permintaan yang tidak cocok dengan file (mis. /api/...) diteruskan ke Worker.
+[assets]
+directory = "./dist"
+
+[vars]
+ALLOWED_ORIGINS = "*"
+
+# ---- Database D1 (wajib) ----
+[[d1_databases]]
+binding = "DB"
+database_name = "wirdan-db"
+database_id = "GANTI_DENGAN_DATABASE_ID_D1_ANDA"
+
+# ---- Bucket R2 (opsional: aset .glb/audio + cadangan save harian) ----
+# Jika R2 belum diaktifkan di akun Anda, hapus 3 baris di bawah ini.
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "wirdan-assets"
+
+# Token admin TIDAK ditulis di sini. Isi lewat Dashboard:
+# Workers & Pages -> wirdan-game -> Settings -> Variables and Secrets -> Add (Type: Secret, Name: ADMIN_TOKEN)

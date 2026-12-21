@@ -1,0 +1,114 @@
+# Wirdan-Game — Cloudflare Workers + D1 SQLite + R2 (GitHub Auto-Deploy)
+
+Game petualangan 3D bergaya kartun untuk belajar bahasa Inggris (A1–B1). Tokoh utamanya **Wira**, kurir kota kecil.
+Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang siap di-deploy **100% lewat browser GitHub dan Cloudflare Dashboard** (tanpa PowerShell / CLI).
+
+![Mode kartun](docs/mode-kartun.jpg)
+
+![Karakter anime](docs/karakter-anime.jpg)
+
+![Desain Wira](docs/wira-desain.png)
+
+## Struktur Folder
+- `wrangler.toml` — Konfigurasi Worker, Static Assets (`./dist` hasil build), D1 Binding (`DB`), dan R2 Binding (`BUCKET`)
+- `package.json` — Perintah build (`npm run build`) dan dependensi (Three.js, Vite, TypeScript, Tailwind, Wrangler)
+- `worker/src/index.ts` — Backend API + D1 SQLite (simpan progres, papan peringkat, laporan guru) + R2 (aset game & cadangan save harian)
+- `src/` — Kode game (`main.ts`, mesin 3D, mode kartun, karakter anime, lalu lintas `game/traffic.ts`, Taman Ria `world/funfair.ts`, 16 misi, 42 NPC, HUD)
+- `dev/showcase.html` — Halaman pratinjau karakter untuk developer (tidak ikut build)
+- `index.html`, `vite.config.ts`, `tsconfig.json` — Halaman utama dan konfigurasi build game
+- `db/schema_dan_seed_d1.sql` — 5 tabel + 2 view SQLite + data 16 misi idiom
+- `docs/` — Gambar pratinjau
+
+## Cara Deploy lewat Browser (Tanpa PowerShell)
+1. **Buat D1 Database:** Cloudflare Dashboard → **Storage & Databases → D1 SQL Database → Create** (nama: `wirdan-db`). Salin **Database ID** (UUID). Buka tab **Console**, tempel seluruh isi `db/schema_dan_seed_d1.sql`, klik **Execute**.
+2. **Buat R2 Bucket (opsional):** Cloudflare Dashboard → **Storage & Databases → R2 Object Storage → Create bucket** (nama: `wirdan-assets`). Jika R2 belum diaktifkan di akun Anda dan tidak ingin memakainya, hapus blok `[[r2_buckets]]` (3 baris) di `wrangler.toml` pada Langkah 4. Game tetap berjalan tanpa R2.
+3. **Upload ke GitHub:** Ekstrak ZIP ini, lalu drag & drop seluruh isi folder (`wrangler.toml`, `package.json`, `package-lock.json`, `index.html`, `vite.config.ts`, `tsconfig.json`, `src/`, `worker/`, `db/`, `docs/`, `README.md`, `.gitignore`) ke repository GitHub baru lewat menu **Add file → Upload files** → **Commit changes**.
+4. **Isi `database_id` di GitHub:** Klik file `wrangler.toml` di GitHub → klik ikon pensil (Edit) → ganti `GANTI_DENGAN_DATABASE_ID_D1_ANDA` dengan Database ID dari Langkah 1 → klik **Commit changes**.
+5. **Hubungkan ke Cloudflare Workers:** Cloudflare Dashboard → **Compute (Workers) → Create → Import a repository** → pilih repo GitHub Anda → isi **Build command** dengan `npm run build` → pastikan **Deploy command** adalah `npx wrangler deploy` → klik **Create and deploy**.
+6. **Isi Token Admin (opsional, untuk laporan guru & upload aset):** Buka Worker `wirdan-game` → **Settings → Variables and Secrets → Add** → Type: **Secret**, Name: `ADMIN_TOKEN`, Value: kata sandi pilihan Anda → **Deploy**.
+7. **Verifikasi:** Buka `https://wirdan-game.<subdomain>.workers.dev/api/health` untuk memastikan `"dbConnected": true` (dan `"r2Connected": true` jika memakai R2). Lalu buka `https://wirdan-game.<subdomain>.workers.dev/` untuk bermain — progres otomatis tersimpan ke D1.
+
+Setiap kali Anda mengubah file di GitHub (misalnya menambah misi di `src/game/data/missions.ts`), Cloudflare akan **build dan deploy ulang secara otomatis**.
+
+## Cara Bermain
+| Aksi | PC (default) | HP |
+|---|---|---|
+| Jalan | Panah ↑ ↓ ← → | joystick (separuh kiri layar) |
+| Putar kamera kiri / kanan (rentang 160°) | **A / D** | seret separuh kanan layar |
+| Kamera turun / naik | **S / E** | seret separuh kanan layar |
+| Bicara / ambil paket / naik-turun wahana | **F** / Enter | tombol tangan |
+| Lari | Shift | tombol lari |
+| Lompat | Spasi | tombol panah atas |
+| Zoom | scroll mouse | — |
+| Checklist / Lemari / Notebook / Peta | Q / B / N / M | tombol ikon di kanan |
+
+Skema lama (**WASD** = jalan, **E** = bicara, kamera bebas 360° dengan mouse) bisa dipilih di **⚙️ → Keyboard · Kontrol**.
+
+- **6 area:** Pusat Kota (Daily Life), Pelabuhan (Travel & Directions), Taman Bukit (Nature & Idioms), Distrik Kafe & Kantor (Work & Social), **Kampung Warga** (gang sempit, warung, pos ronda, musala, teras atas bertangga), dan **Taman Ria** di sudut timur laut.
+- **Taman Ria (wahana bisa dinaiki):** Bianglala, Komidi Putar, Ayunan Terbang — dekati papan wahana lalu tekan **F** untuk naik/turun; **Perosotan** (naik tangga, luncuran otomatis) dan **Trampolin** (memantul tinggi). Masuk lewat gerbang dari Distrik Kantor atau dari gang utara Kampung Warga.
+- **Bundaran air mancur** di tengah kota menyambung Main Street dan Harbor Road.
+- **Lalu lintas:** mobil, taksi, angkot, dan motor berjalan di lajur kiri & memutari bundaran searah jarum jam. Jika Wira menghalangi, kendaraan berhenti dan membunyikan klakson dengan marah ("Hey! Watch out!", "Look both ways!").
+- **Jembatan penyeberangan** di atas Main Street dengan tangga di kedua ujung — Wira bisa naik, menyeberang, dan turun.
+- **16 misi idiom:** antar paket dengan membaca label, pilih jawaban dialog, kuis makna idiom, misi dengar (suara), koleksi barang.
+- **Pilihan ganda = jawaban Wira:** setiap pilihan di dialog & kuis idiom tampil sebagai balon ucapan Wira. Setelah dipilih, Wira mengucapkannya (teks + suara + animasi bicara), lalu lawan bicara menanggapi — jawaban salah dikoreksi dan pemain bisa memilih lagi.
+- **Hadiah:** XP, koin, kostum (jaket/topi/tas/sepatu), dan kosakata baru di **Notebook**.
+- **Pengaturan ⚙️ → Visual style:** **Kartun** (garis tinta & warna pastel) atau **Klasik** (lebih ringan untuk HP lama).
+
+## Database D1 (isi `db/schema_dan_seed_d1.sql`)
+| Tabel / View | Isi |
+|---|---|
+| `players` | ID pemain, nama, waktu dibuat, terakhir aktif |
+| `progress` | Save lengkap (JSON) + ringkasan: XP, level, koin, misi selesai, jumlah kata, pengantaran benar/salah |
+| `mission_log` | Misi yang diselesaikan tiap pemain + jumlah kesalahan |
+| `vocab_progress` | Kata yang sudah dibuka di Notebook |
+| `missions` | Daftar 16 misi (idiom, zona, level CEFR) |
+| `leaderboard` (view) | Peringkat XP |
+| `mission_stats` (view) | Jumlah penyelesaian & rata-rata kesalahan per misi |
+
+Data bisa dilihat langsung di Dashboard → **D1 → wirdan-db → Console**, contoh:
+```sql
+SELECT * FROM leaderboard LIMIT 20;
+SELECT * FROM mission_stats;
+```
+
+## R2 Bucket `wirdan-assets`
+| Folder | Isi |
+|---|---|
+| `models/` | Model 3D `.glb` (dari Blender) |
+| `audio/` | Musik / suara `.ogg` / `.mp3` |
+| `textures/` | Gambar & atlas warna |
+| `saves/<id-pemain>/<tanggal>.json` | Cadangan save harian (otomatis, tidak bisa diakses publik) |
+
+File bisa diunggah lewat Dashboard → **R2 → wirdan-assets → Upload** lalu diakses game di `/r2/<nama-file>`, misalnya `/r2/models/wira.glb`.
+
+## Daftar API
+| Alamat | Fungsi |
+|---|---|
+| `GET /api/health` | Cek status (`dbConnected`, `r2Connected`) |
+| `GET /api/progress/:id` · `PUT /api/progress/:id` | Ambil / simpan progres (dipakai otomatis oleh game) |
+| `PUT /api/players/:id/name` | Ganti nama di papan peringkat, body `{ "name": "Wira" }` |
+| `GET /api/leaderboard?limit=20` | Papan peringkat |
+| `GET /r2/<kunci>` | Unduh file dari R2 |
+| `GET /api/admin/report` | **Admin** — laporan guru: jumlah pemain, rata-rata XP, statistik per misi |
+| `GET /api/admin/assets` · `PUT` / `DELETE /api/admin/assets/<kunci>` | **Admin** — kelola file R2 |
+| `GET /api/admin/backups/:id` | **Admin** — daftar cadangan save seorang pemain |
+
+Endpoint admin memakai header `Authorization: Bearer <ADMIN_TOKEN>`.
+
+## Pemecahan Masalah
+- **Build gagal di Cloudflare:** pastikan `package.json` dan `package-lock.json` ikut ter-upload dan **Build command** = `npm run build`.
+- **`dbConnected: false`:** `database_id` di `wrangler.toml` belum benar, atau isi `db/schema_dan_seed_d1.sql` belum dijalankan di Console D1.
+- **Deploy gagal menyebut R2 / bucket:** buat bucket `wirdan-assets` (Langkah 2) atau hapus blok `[[r2_buckets]]` dari `wrangler.toml`.
+- **Tanah / air tampak tembus di kejauhan:** sudah diperbaiki — lantai & jalan lebar dibagi per ±4 m agar ikut efek dunia melengkung.
+- **Tidak bisa naik tangga:** jalan pelan ke arah tangga (panah ↑); tangga memakai bidang landai tak terlihat sehingga tidak perlu melompat.
+- **Game berat di HP:** buka ⚙️ → Visual style → **Klasik**, dan Graphics → **LOW**.
+- Tanpa Cloudflare pun game tetap bisa dimainkan; progres disimpan di browser (localStorage).
+
+## Untuk Developer (opsional, perlu Node.js 20+)
+Bagian ini hanya untuk yang ingin mengubah kode di komputer sendiri; tidak diperlukan untuk deploy lewat browser.
+```bash
+npm install
+npm run dev          # game saja: http://localhost:5173
+npm run cf:dev       # game + API Worker + D1 lokal: http://localhost:8787
+```
+Kode mode kartun ada di `src/engine/comic.ts`; data misi di `src/game/data/missions.ts`.

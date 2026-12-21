@@ -1,0 +1,278 @@
+import * as THREE from 'three';
+import { curve, sharedMaterials } from './materials';
+import { palette } from './palette';
+
+/**
+ * Mode Kartun (gaya komik / ilustrasi anime).
+ *
+ * 1) Pass warna  : scene dirender ke render target (MSAA).
+ * 2) Pass geometri: setiap mesh ditukar ke material yang menulis
+ *    normal (RGB) + "ID warna" palet (A), plus depth texture.
+ * 3) Komposit    : garis tinta dari diskontinuitas depth / normal / ID warna,
+ *    sedikit goyangan "digambar tangan", grading pastel kontras rendah,
+ *    dan butiran kertas.
+ */
+
+const GEO_VERT = /* glsl */ `
+#include <common>
+#include <skinning_pars_vertex>
+uniform float uCurvature;
+uniform vec3 uCurveCenter;
+varying vec3 vN;
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  #include <beginnormal_vertex>
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  #include <defaultnormal_vertex>
+  vN = normalize( transformedNormal );
+  #include <begin_vertex>
+  #include <skinning_vertex>
+  vec4 mvPosition = vec4( transformed, 1.0 );
+  #ifdef USE_INSTANCING
+    mvPosition = instanceMatrix * mvPosition;
+  #endif
+  vec4 cwPos = modelMatrix * mvPosition;
+  vec2 cDelta = cwPos.xz - uCurveCenter.xz;
+  cwPos.y -= min( dot( cDelta, cDelta ), 12100.0 ) * uCurvature;
+  gl_Position = projectionMatrix * viewMatrix * cwPos;
+}`;
+
+const GEO_FRAG = /* glsl */ `
+uniform sampler2D uPalette;
+uniform float uUsePalette;
+uniform float uId;
+varying vec3 vN;
+varying vec2 vUv;
+void main() {
+  vec3 n = normalize( vN );
+  if ( !gl_FrontFacing ) n = -n;
+  float id = uId;
+  if ( uUsePalette > 0.5 ) {
+    vec3 c = texture2D( uPalette, vUv ).rgb;
+    id = fract( c.r * 3.173 + c.g * 5.719 + c.b * 7.431 ) * 0.9 + 0.1;
+  }
+  gl_FragColor = vec4( n * 0.5 + 0.5, id );
+}`;
+
+const QUAD_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }`;
+
+const QUAD_FRAG = /* glsl */ `
+#include <packing>
+uniform sampler2D tColor;
+uniform sampler2D tGeo;
+uniform sampler2D tDepth;
+uniform vec2 uRes;
+uniform float uNear;
+uniform float uFar;
+uniform float uLine;
+uniform float uDpr;
+uniform vec3 uInk;
+uniform vec3 uShadowLift;
+uniform vec3 uPaper;
+varying vec2 vUv;
+
+float hash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+float noise( vec2 p ) {
+  vec2 i = floor( p ), f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( hash( i ), hash( i + vec2( 1, 0 ) ), f.x ), mix( hash( i + vec2( 0, 1 ) ), hash( i + vec2( 1, 1 ) ), f.x ), f.y );
+}
+float invZ( vec2 uv ) {
+  float d = texture2D( tDepth, uv ).x;
+  return 1.0 / max( -perspectiveDepthToViewZ( d, uNear, uFar ), 0.001 );
+}
+vec3 toSRGB( vec3 c ) {
+  c = max( c, 0.0 );
+  return mix( c * 12.92, 1.055 * pow( c, vec3( 1.0 / 2.4 ) ) - 0.055, step( 0.0031308, c ) );
+}
+
+void main() {
+  vec2 px = 1.0 / uRes;
+  vec2 fc = vUv * uRes / uDpr;
+  // goyangan garis "digambar tangan" (frekuensi rendah, statis di layar)
+  vec2 wob = ( vec2( noise( fc / 38.0 ), noise( fc / 38.0 + 19.7 ) ) - 0.5 ) * px * 2.2 * uDpr;
+  vec2 uv = vUv + wob;
+  vec2 o = px * uLine;
+
+  // --- depth: laplacian dari 1/z (nol untuk bidang datar) ---
+  float c0 = invZ( uv );
+  float zl = invZ( uv - vec2( o.x, 0.0 ) ), zr = invZ( uv + vec2( o.x, 0.0 ) );
+  float zd = invZ( uv - vec2( 0.0, o.y ) ), zu = invZ( uv + vec2( 0.0, o.y ) );
+  float lap = ( abs( zl + zr - 2.0 * c0 ) + abs( zu + zd - 2.0 * c0 ) ) / c0;
+  float zMin = min( min( zl, zr ), min( zd, zu ) );
+  float sil = ( c0 - zMin ) / c0;                       // tetangga lebih jauh -> tepi siluet
+  float eDepth = max( smoothstep( 0.12, 0.3, lap ), smoothstep( 0.2, 0.38, sil ) );
+
+  // --- normal & ID warna ---
+  vec4 g0 = texture2D( tGeo, uv );
+  vec4 gl = texture2D( tGeo, uv - vec2( o.x, 0.0 ) ), gr = texture2D( tGeo, uv + vec2( o.x, 0.0 ) );
+  vec4 gd = texture2D( tGeo, uv - vec2( 0.0, o.y ) ), gu = texture2D( tGeo, uv + vec2( 0.0, o.y ) );
+  vec3 n0 = g0.xyz * 2.0 - 1.0;
+  float nd = max( max( 1.0 - dot( n0, gl.xyz * 2.0 - 1.0 ), 1.0 - dot( n0, gr.xyz * 2.0 - 1.0 ) ),
+                  max( 1.0 - dot( n0, gd.xyz * 2.0 - 1.0 ), 1.0 - dot( n0, gu.xyz * 2.0 - 1.0 ) ) );
+  float eNormal = smoothstep( 0.42, 0.62, nd );
+  float idd = max( max( abs( g0.a - gl.a ), abs( g0.a - gr.a ) ), max( abs( g0.a - gd.a ), abs( g0.a - gu.a ) ) );
+  float eId = smoothstep( 0.003, 0.012, idd );
+
+  float dist = 1.0 / c0;
+  float edge = max( eDepth, max( eNormal, eId * 0.9 ) );
+  edge *= 1.0 - smoothstep( 70.0, 190.0, dist ) * 0.85;   // garis jauh memudar
+  // putus-putus halus seperti tinta kuas
+  edge *= 0.72 + 0.28 * smoothstep( 0.2, 0.55, noise( fc / 5.0 + 3.1 ) );
+
+  // --- warna + grading pastel ---
+  vec3 col = toSRGB( texture2D( tColor, vUv + wob * 0.35 ).rgb );
+  float l = dot( col, vec3( 0.299, 0.587, 0.114 ) );
+  col = mix( vec3( l ), col, 0.86 );                     // sedikit desaturasi
+  col = mix( uShadowLift, uPaper, col );                  // kontras rendah, putih krem
+  col = mix( col, uInk, clamp( edge, 0.0, 1.0 ) * 0.92 ); // tinta
+  col *= 0.965 + 0.035 * hash( floor( fc * 0.75 ) );     // butiran kertas
+  gl_FragColor = vec4( col, 1.0 );
+}`;
+
+export class ComicPipeline {
+  enabled = true;
+  private colorRT: THREE.WebGLRenderTarget;
+  private geoRT: THREE.WebGLRenderTarget;
+  private quadScene = new THREE.Scene();
+  private quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private quadMat: THREE.ShaderMaterial;
+  private geoPalette: THREE.ShaderMaterial;
+  private geoFlat = new Map<number, THREE.ShaderMaterial>();
+  private hidden = new THREE.MeshBasicMaterial({ visible: false });
+  private swapped: [THREE.Object3D & { material: THREE.Material | THREE.Material[] }, THREE.Material | THREE.Material[]][] = [];
+  private size = new THREE.Vector2();
+  private clear = new THREE.Color();
+
+  constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private camera: THREE.PerspectiveCamera) {
+    this.colorRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    this.geoRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.geoRT.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+    this.geoPalette = this.makeGeo(true, 0);
+    this.quadMat = new THREE.ShaderMaterial({
+      vertexShader: QUAD_VERT,
+      fragmentShader: QUAD_FRAG,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tColor: { value: this.colorRT.texture },
+        tGeo: { value: this.geoRT.texture },
+        tDepth: { value: this.geoRT.depthTexture },
+        uRes: { value: new THREE.Vector2(1, 1) },
+        uNear: { value: camera.near },
+        uFar: { value: camera.far },
+        uLine: { value: 1 },
+        uDpr: { value: 1 },
+        uInk: { value: new THREE.Color('#262a38') },
+        uShadowLift: { value: new THREE.Vector3(0.13, 0.15, 0.2) },
+        uPaper: { value: new THREE.Vector3(1.0, 0.992, 0.955) },
+      },
+    });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.quadMat);
+    quad.frustumCulled = false;
+    this.quadScene.add(quad);
+  }
+
+  private makeGeo(usePalette: boolean, id: number): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      vertexShader: GEO_VERT,
+      fragmentShader: GEO_FRAG,
+      side: THREE.FrontSide,
+      uniforms: {
+        uCurvature: curve.uCurvature,
+        uCurveCenter: curve.uCurveCenter,
+        uPalette: { value: palette.texture },
+        uUsePalette: { value: usePalette ? 1 : 0 },
+        uId: { value: id },
+      },
+    });
+  }
+
+  private flatFor(mat: THREE.Material): THREE.ShaderMaterial {
+    const c = (mat as THREE.Material & { color?: THREE.Color }).color;
+    const id = c ? (c.r * 0.31 + c.g * 0.47 + c.b * 0.22) * 0.85 + 0.12 : ((mat.id * 0.618) % 1) * 0.9 + 0.1;
+    const key = Math.round(id * 255);
+    let m = this.geoFlat.get(key);
+    if (!m) { m = this.makeGeo(false, key / 255); this.geoFlat.set(key, m); }
+    return m;
+  }
+
+  private geoMaterialFor(obj: THREE.Object3D, mat: THREE.Material): THREE.Material {
+    if (obj.userData.noComicEdge || mat.userData.comicHidden || !mat.visible || mat === sharedMaterials.outline) return this.hidden;
+    if (!(obj as THREE.Mesh).isMesh) return this.hidden;
+    if ((mat as THREE.Material & { map?: THREE.Texture | null }).map === palette.texture) {
+      const side = mat.side;
+      if (side !== THREE.FrontSide) {
+        const key = -1 - side;
+        let m = this.geoFlat.get(key);
+        if (!m) { m = this.makeGeo(true, 0); m.side = side; this.geoFlat.set(key, m); }
+        return m;
+      }
+      return this.geoPalette;
+    }
+    if (mat.transparent && mat.opacity < 0.6) return this.hidden;
+    return this.flatFor(mat);
+  }
+
+  setSize(w: number, h: number, dpr: number): void {
+    const pw = Math.max(1, Math.floor(w * dpr)), ph = Math.max(1, Math.floor(h * dpr));
+    this.size.set(pw, ph);
+    this.colorRT.setSize(pw, ph);
+    this.geoRT.setSize(pw, ph);
+    this.quadMat.uniforms.uRes.value.set(pw, ph);
+    this.quadMat.uniforms.uDpr.value = dpr;
+    this.quadMat.uniforms.uLine.value = Math.max(1, dpr * 0.9);
+  }
+
+  render(): void {
+    const r = this.renderer;
+    const u = this.quadMat.uniforms;
+    u.uNear.value = this.camera.near;
+    u.uFar.value = this.camera.far;
+
+    // 1) warna
+    r.setRenderTarget(this.colorRT);
+    r.render(this.scene, this.camera);
+
+    // 2) geometri (normal + ID + depth) — tanpa latar, kabut, atau update shadow map
+    const bg = this.scene.background;
+    const fog = this.scene.fog;
+    this.scene.background = null;
+    this.scene.fog = null;
+    this.swapped.length = 0;
+    this.scene.traverseVisible((o) => {
+      const m = o as THREE.Object3D & { material?: THREE.Material | THREE.Material[] };
+      if (!m.material) return;
+      const orig = m.material;
+      this.swapped.push([m as THREE.Object3D & { material: THREE.Material | THREE.Material[] }, orig]);
+      m.material = Array.isArray(orig) ? orig.map((x) => this.geoMaterialFor(o, x)) : this.geoMaterialFor(o, orig);
+    });
+    const autoShadow = r.shadowMap.autoUpdate;
+    r.shadowMap.autoUpdate = false;
+    r.getClearColor(this.clear);
+    const alpha = r.getClearAlpha();
+    r.setClearColor(0x8080ff, 0);
+    r.setRenderTarget(this.geoRT);
+    r.clear();
+    r.render(this.scene, this.camera);
+    r.setClearColor(this.clear, alpha);
+    r.shadowMap.autoUpdate = autoShadow;
+    for (const [o, m] of this.swapped) o.material = m;
+    this.swapped.length = 0;
+    this.scene.background = bg;
+    this.scene.fog = fog;
+
+    // 3) komposit ke layar
+    r.setRenderTarget(null);
+    r.render(this.quadScene, this.quadCam);
+  }
+
+  dispose(): void {
+    this.colorRT.dispose();
+    this.geoRT.dispose();
+  }
+}
