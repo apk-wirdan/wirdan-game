@@ -14,7 +14,10 @@ export type Step =
   | { type: 'choice'; npc: string; intro: DLine[]; q: DLine; options: Option[]; after?: DLine[]; gives?: Parcel; obj: string }
   | { type: 'quiz'; q: string; options: Option[] }
   | { type: 'listen'; from: string; note: string; noteId: string; spot: string; arrive: DLine; obj: string }
-  | { type: 'collect'; items: [number, number][]; what: string; obj: string };
+  | { type: 'collect'; items: [number, number][]; what: string; obj: string;
+      /** nama tunggal untuk notifikasi, mis. 'a shirt' */ one?: string; color?: string; size?: [number, number, number]; lift?: number }
+  /** naik wahana / perosotan / trampolin di Taman Ria sampai selesai */
+  | { type: 'ride'; ride: 'ferris' | 'carousel' | 'swing' | 'slide' | 'trampoline'; npc: string; obj: string; after?: DLine[] };
 
 export interface Mission {
   id: string;
@@ -337,6 +340,247 @@ export const MISSIONS: Mission[] = [
         ['You really went the extra mile, Wira. Thank you for your effort. This golden jacket is yours!', 'Kamu benar-benar berusaha lebih, Wira. Terima kasih atas usahamu. Jaket emas ini milikmu!'],
       ] },
       quiz('go the extra mile', 'Do more than expected', 'Walk one more kilometer', 'Drive very far', 'To go the extra mile means to make a special effort.'),
+    ],
+  },
+  // ======================= KAMPUNG WARGA (Neighbors & Home) =======================
+  {
+    id: 'm17', title: 'Home sweet home', meaning: 'home is the most comfortable place', meaningId: 'rumah adalah tempat paling nyaman (rumahku istanaku)',
+    example: 'After a long trip, I sat on my old sofa. Home sweet home!', zone: 'kampung', level: 'A1', requires: ['m1'], xp: 50, coins: 30, item: 'shoes_green', words: ['neighbor', 'upstairs', 'terrace', 'move in'],
+    steps: [
+      { type: 'talk', npc: 'pakrt', obj: 'Visit Pak RT Slamet at the Kampung gate', lines: [
+        ['Welcome to Kampung Warga, Wira! I\'m Pak RT, the head of this neighborhood.', 'Selamat datang di Kampung Warga, Wira! Aku Pak RT, ketua lingkungan ini.'],
+        ['Nice to meet you, Pak RT!', 'Senang bertemu Anda, Pak RT!', 'wira'],
+        ['We have a new neighbor. She moved in yesterday. Home sweet home, right?', 'Kita punya tetangga baru. Dia baru pindah kemarin. Rumahku istanaku, kan?'],
+      ] },
+      { type: 'pickup', npc: 'pakrt', obj: 'Take the welcome gift from Pak RT', lines: [
+        ['This is a welcome gift from all the neighbors. Please take it to her.', 'Ini hadiah selamat datang dari semua tetangga. Tolong antar kepadanya.'],
+      ], parcel: { id: 'p_welcome', label: 'For: Bu Lastri, our new neighbor.\nShe wears a RED hijab.\nShe lives UPSTAIRS — on the UPPER TERRACE.\n(Take the stairs!)', labelId: 'Untuk: Bu Lastri, tetangga baru kita. Dia berhijab MERAH. Dia tinggal DI ATAS — di TERAS ATAS. (Naiki tangganya!)' } },
+      { type: 'deliver', parcel: 'p_welcome', target: 'lastri', thanks: [
+        ['A gift from the neighbors? How sweet! I already feel at home.', 'Hadiah dari para tetangga? Manis sekali! Aku sudah merasa betah.'],
+      ] },
+      { type: 'choice', npc: 'lastri', obj: 'Chat with Bu Lastri', intro: [['I\'m new here, Wira. Do you live in this kampung too?', 'Aku orang baru di sini, Wira. Kamu juga tinggal di kampung ini?']],
+        q: ['Where do you live?', 'Kamu tinggal di mana?'], options: [
+          { t: 'I live near the post office, in the city center.', ok: true, r: ['Oh, that\'s not far! Come and visit anytime.', 'Oh, tidak jauh! Mampirlah kapan saja.'] },
+          { t: 'I lives near the post office.', r: ['With "I", we say "I live", not "I lives".', 'Dengan "I", kita bilang "I live", bukan "I lives".'] },
+          { t: 'I am live in the city.', r: ['We don\'t need "am" here. Just say "I live in the city."', 'Tidak perlu "am" di sini. Cukup "I live in the city."'] },
+        ], after: [['There\'s no place like home. Home sweet home!', 'Tak ada tempat seperti rumah. Rumahku istanaku!']] },
+      quiz('home sweet home', 'Home is a happy, comfortable place', 'A house made of candy', 'A sweet shop near your home', '"Home sweet home" means home is the best and most comfortable place.'),
+    ],
+  },
+  {
+    id: 'm18', title: 'Lend a hand', meaning: 'to help someone', meaningId: 'membantu; mengulurkan tangan',
+    example: 'Can you lend me a hand with these boxes?', zone: 'kampung', level: 'A2', requires: ['m17'], xp: 60, coins: 35, item: 'bag_orange', words: ['laundry', 'clothesline', 'wind', 'lend'],
+    steps: [
+      { type: 'talk', npc: 'imah', obj: 'Visit Bu Imah at the Warung', lines: [
+        ['Oh, Wira! The wind blew my laundry off the clothesline!', 'Oh, Wira! Angin menerbangkan cucianku dari jemuran!'],
+        ['Three shirts flew into the alleys. Could you lend me a hand?', 'Tiga kemeja terbang ke gang-gang. Bisakah kamu membantuku?'],
+        ['Of course! I\'m happy to lend a hand.', 'Tentu! Aku senang membantu.', 'wira'],
+      ] },
+      { type: 'collect', items: [[126, -24], [136, 0.8], [126, 46]], what: 'shirts', one: 'a shirt', color: '#f4a261', size: [0.8, 0.12, 0.7], obj: 'Find 3 shirts blown into the alleys' },
+      { type: 'choice', npc: 'imah', obj: 'Bring the shirts back to Bu Imah', intro: [['All three shirts! Thank you so much.', 'Ketiga kemeja! Terima kasih banyak.']],
+        q: ['Where did you find them?', 'Di mana kamu menemukannya?'], options: [
+          { t: 'I found them in the alleys, near the clothesline.', ok: true, r: ['In the alleys? That naughty wind!', 'Di gang? Dasar angin nakal!'] },
+          { t: 'I finded them in the alleys.', r: ['"Find" is irregular: find → FOUND.', '"Find" tidak beraturan: find → FOUND.'] },
+          { t: 'They was in the alleys.', r: ['"They" is plural, so we say "they WERE".', '"They" jamak, jadi kita bilang "they WERE".'] },
+        ], after: [['You really lent me a hand. Here, have some sweet iced tea!', 'Kamu benar-benar membantuku. Ini, minum es teh manis!']] },
+      quiz('lend a hand', 'To help someone', 'To give someone your hand', 'To borrow some money', 'To lend a hand means to help.'),
+    ],
+  },
+  {
+    id: 'm19', title: 'Hit the sack', meaning: 'to go to bed', meaningId: 'pergi tidur',
+    example: "I'm so tired. I'm going to hit the sack.", zone: 'kampung', level: 'A2', requires: ['m17'], xp: 60, coins: 35, item: 'hat_beanie_navy', words: ['key', 'sleepy', 'grandson', 'night guard'],
+    steps: [
+      { type: 'talk', npc: 'darmo', obj: 'Talk to Mbah Darmo at the Pos Ronda', lines: [
+        ['Yawn... I guarded the kampung all night. Now I want to hit the sack.', 'Hoaam... aku menjaga kampung semalaman. Sekarang aku ingin tidur.'],
+        ['But my house key is gone! My grandson Rizky borrowed it to get his football.', 'Tapi kunci rumahku hilang! Cucuku Rizky meminjamnya untuk mengambil bolanya.'],
+        ['He is playing in the small field. Please ask him politely.', 'Dia sedang bermain di lapangan kecil. Tolong mintalah dengan sopan.'],
+      ] },
+      { type: 'choice', npc: 'rizky', obj: 'Ask Rizky for the key in the small field', intro: [['Hi, Wira! Do you want to play football?', 'Hai, Wira! Mau main bola?']],
+        q: ['What do you need?', 'Kamu perlu apa?'], options: [
+          { t: "Excuse me, Rizky. Do you have your grandpa's key?", ok: true, r: ['Oops, yes! I forgot to give it back. Here it is.', 'Ups, iya! Aku lupa mengembalikannya. Ini dia.'] },
+          { t: "Do you has your grandpa's key?", r: ['After "do you", use the base verb: "Do you HAVE...".', 'Setelah "do you", pakai kata kerja dasar: "Do you HAVE...".'] },
+          { t: 'Give me the key now!', r: ['Hey, that\'s not nice! Ask me politely.', 'Hei, itu tidak sopan! Minta dengan baik-baik.'] },
+        ],
+        gives: { id: 'p_key', label: 'For: Mbah Darmo, the night guard.\nHe has a WHITE BEARD and a DARK JACKET.\nHe is at the POS RONDA.', labelId: 'Untuk: Mbah Darmo, penjaga malam. Dia berjanggut PUTIH dan berjaket GELAP. Dia di POS RONDA.' } },
+      { type: 'deliver', parcel: 'p_key', target: 'darmo', thanks: [
+        ['My key! Thank you, Wira. Now I can finally hit the sack.', 'Kunciku! Terima kasih, Wira. Sekarang aku akhirnya bisa tidur.'],
+        ['Good night... I mean, good morning! Ha ha.', 'Selamat malam... eh, selamat pagi! Ha ha.'],
+      ] },
+      quiz('hit the sack', 'To go to bed', 'To punch a bag', 'To carry a heavy bag', '"Hit the sack" means to go to bed and sleep.'),
+    ],
+  },
+  {
+    id: 'm20', title: 'Many hands make light work', meaning: 'a job is easy when many people help', meaningId: 'pekerjaan terasa ringan jika dikerjakan bersama (gotong royong)',
+    example: "Let's all clean the classroom. Many hands make light work!", zone: 'kampung', level: 'B1', requires: ['m18', 'm19'], xp: 90, coins: 50, item: 'jacket_teal', words: ['clean-up', 'together', 'trash bag', 'community'],
+    steps: [
+      { type: 'talk', npc: 'pakrt', obj: 'Talk to Pak RT about the kerja bakti', lines: [
+        ['Wira, today is our kerja bakti — the community clean-up day!', 'Wira, hari ini kerja bakti — hari bersih-bersih bersama!'],
+        ['Many hands make light work. If we all help, we finish fast!', 'Banyak tangan meringankan pekerjaan. Kalau semua membantu, cepat selesai!'],
+        ['Please pick up four trash bags around the kampung.', 'Tolong ambil empat kantong sampah di sekitar kampung.'],
+      ] },
+      { type: 'collect', items: [[110, 38], [146, 37.5], [126, -34], [136, -0.8]], what: 'trash bags', one: 'a trash bag', color: '#2d6a4f', size: [0.7, 0.8, 0.7], obj: 'Pick up 4 trash bags around the kampung' },
+      { type: 'listen', from: 'Pak RT', spot: 'water_tower', obj: 'Follow Pak RT\'s voice note to the collection point',
+        note: 'Great job, Wira! Now bring the bags to the collection point. Walk to the small field in the middle of the kampung. Look for the tall blue water tower. We are waiting under it.',
+        noteId: 'Kerja bagus, Wira! Sekarang bawa kantongnya ke titik pengumpulan. Berjalanlah ke lapangan kecil di tengah kampung. Cari tandon air biru yang tinggi. Kami menunggu di bawahnya.',
+        arrive: ['The tall blue water tower! This is the collection point.', 'Tandon air biru yang tinggi! Ini titik pengumpulannya.'] },
+      { type: 'choice', npc: 'putu', obj: 'Talk to Putu at the collection point', intro: [['Wow, you brought four bags! I only found one.', 'Wah, kamu bawa empat kantong! Aku cuma menemukan satu.']],
+        q: ['Is it hard to clean the whole kampung?', 'Susah tidak membersihkan seluruh kampung?'], options: [
+          { t: 'Not if we work together. Many hands make light work!', ok: true, r: ['You\'re right! Everyone helped, so it was easy.', 'Kamu benar! Semua membantu, jadi terasa mudah.'] },
+          { t: 'Yes, it is more hard than homework.', r: ['For short adjectives, say "harder", not "more hard".', 'Untuk kata sifat pendek, pakai "harder", bukan "more hard".'] },
+          { t: 'If we works together, it is easy.', r: ['With "we", use "work", not "works".', 'Dengan "we", pakai "work", bukan "works".'] },
+        ] },
+      { type: 'talk', npc: 'pakrt', obj: 'Report back to Pak RT', lines: [
+        ['All the trash is at the collection point, Pak RT!', 'Semua sampah sudah di titik pengumpulan, Pak RT!', 'wira'],
+        ['The kampung is clean and bright! Thank you, Wira. You are a true neighbor.', 'Kampung jadi bersih dan cerah! Terima kasih, Wira. Kamu tetangga sejati.'],
+      ] },
+      quiz('many hands make light work', 'A job is easy when many people help', 'Wash your hands before work', 'Hands are lighter than feet', 'When many people help, the work becomes easy.'),
+    ],
+  },
+  // ======================= TAMAN RIA (Fun & Games) =======================
+  {
+    id: 'm21', title: 'Have a blast', meaning: 'to have a lot of fun', meaningId: 'bersenang-senang sekali',
+    example: 'We had a blast at the beach yesterday!', zone: 'funfair', level: 'A1', requires: ['m1'], xp: 50, coins: 30, item: 'hat_cap_pink', words: ['ticket', 'ride', 'carousel', 'how much'],
+    steps: [
+      { type: 'choice', npc: 'dewi', obj: 'Buy a ticket from Mbak Dewi at Taman Ria', intro: [['Welcome to Taman Ria! The rides are so much fun.', 'Selamat datang di Taman Ria! Wahananya seru sekali.']],
+        q: ['Can I help you?', 'Ada yang bisa kubantu?'], options: [
+          { t: 'How much is a ticket, please?', ok: true, r: ['It\'s ten thousand rupiah. Here is your ticket!', 'Sepuluh ribu rupiah. Ini tiketmu!'] },
+          { t: 'How many is a ticket?', r: ['For prices, we say "How MUCH", not "How many".', 'Untuk harga, kita pakai "How MUCH", bukan "How many".'] },
+          { t: 'Ticket. One.', r: ['Hmm, that\'s a bit short. Try a polite question with "please".', 'Hmm, itu terlalu singkat. Coba kalimat tanya yang sopan dengan "please".'] },
+        ], after: [['Try the carousel first. Have a blast!', 'Coba komidi putar dulu. Bersenang-senanglah!']] },
+      { type: 'ride', ride: 'carousel', npc: 'dewi', obj: 'Ride the Carousel until it stops', after: [['Wheee! That was so much fun!', 'Asyik! Seru sekali!', 'wira']] },
+      { type: 'talk', npc: 'dewi', obj: 'Tell Mbak Dewi about the ride', lines: [
+        ['The carousel was amazing. I had a blast!', 'Komidi putarnya luar biasa. Aku senang sekali!', 'wira'],
+        ['I knew it! Come back soon — there are more rides to try.', 'Sudah kuduga! Datang lagi ya — masih banyak wahana yang bisa dicoba.'],
+      ] },
+      quiz('have a blast', 'Have a lot of fun', 'Hear a loud noise', 'Break something', '"Have a blast" means to have a really great time.'),
+    ],
+  },
+  {
+    id: 'm22', title: 'On cloud nine', meaning: 'extremely happy', meaningId: 'sangat bahagia; senang bukan main',
+    example: 'She got the job and she was on cloud nine.', zone: 'funfair', level: 'A2', requires: ['m21'], xp: 70, coins: 40, item: 'jacket_cloud', words: ['cotton candy', 'ferris wheel', 'exam', 'proud'],
+    steps: [
+      { type: 'talk', npc: 'bambang', obj: 'Talk to Pak Bambang at the Ferris Wheel', lines: [
+        ['Wira! My daughter Sekar passed her big exam. She is on cloud nine!', 'Wira! Putriku Sekar lulus ujian besarnya. Dia bahagia sekali!'],
+        ['I want to surprise her with pink cotton candy. Can you buy some at the sweets stall?', 'Aku ingin memberinya kejutan gulali merah muda. Bisa belikan di kios jajanan?'],
+      ] },
+      { type: 'choice', npc: 'lala', obj: 'Buy cotton candy from Kak Lala', intro: [['Hi there! Ice cream or cotton candy?', 'Hai! Es krim atau gulali?']],
+        q: ['What would you like?', 'Mau beli apa?'], options: [
+          { t: 'Could I have a pink cotton candy, please?', ok: true, r: ['Sure! One pink cotton candy, coming right up.', 'Tentu! Satu gulali merah muda, segera datang.'] },
+          { t: 'Could I having a pink cotton candy?', r: ['After "could I", use the base verb: "Could I HAVE...".', 'Setelah "could I", pakai kata kerja dasar: "Could I HAVE...".'] },
+          { t: 'I want pink. Fast.', r: ['Oh dear, that sounds rude. Try "Could I have..., please?"', 'Aduh, itu terdengar kasar. Coba "Could I have..., please?"'] },
+        ],
+        gives: { id: 'p_candy', label: 'For: Sekar, the girl with PIGTAILS\nand a YELLOW dress.\nShe is waiting near the FERRIS WHEEL.', labelId: 'Untuk: Sekar, gadis berkuncir dua dengan baju KUNING. Dia menunggu dekat BIANGLALA.' } },
+      { type: 'deliver', parcel: 'p_candy', target: 'sekar', thanks: [
+        ['Cotton candy from Dad? I\'m on cloud nine!', 'Gulali dari Ayah? Aku senang bukan main!'],
+        ['Let\'s ride the Ferris wheel and look at the whole city!', 'Ayo naik bianglala dan lihat seluruh kota!'],
+      ] },
+      { type: 'ride', ride: 'ferris', npc: 'sekar', obj: 'Ride the Ferris Wheel all the way around', after: [['Wow! I can see the harbor, the hill, and the kampung from up here!', 'Wah! Dari atas sini aku bisa melihat pelabuhan, bukit, dan kampung!', 'wira']] },
+      { type: 'choice', npc: 'sekar', obj: 'Congratulate Sekar', intro: [['That was the best day ever!', 'Itu hari terbaik!']],
+        q: ['(Sekar passed her exam. What do you say?)', '(Sekar lulus ujian. Apa yang kamu ucapkan?)'], options: [
+          { t: 'Congratulations, Sekar! You must be so proud.', ok: true, r: ['Thank you! I studied really hard.', 'Terima kasih! Aku belajar sangat keras.'] },
+          { t: 'Congratulation! You must proud.', r: ['Say "CongratulationS" and "You must BE proud".', 'Katakan "CongratulationS" dan "You must BE proud".'] },
+          { t: "I'm sorry to hear that.", r: ['Hmm, we say that for bad news. She has good news!', 'Hmm, itu diucapkan untuk kabar buruk. Dia punya kabar baik!'] },
+        ] },
+      quiz('on cloud nine', 'Extremely happy', 'Flying in an airplane', 'Sleeping on a cloud', '"On cloud nine" means very, very happy.'),
+    ],
+  },
+  {
+    id: 'm23', title: 'Butterflies in my stomach', meaning: 'feeling nervous', meaningId: 'deg-degan; gugup',
+    example: 'Before my speech, I had butterflies in my stomach.', zone: 'funfair', level: 'A2', requires: ['m21'], xp: 70, coins: 40, item: 'shoes_purple', words: ['scared', 'brave', 'swing', 'hold on'],
+    steps: [
+      { type: 'talk', npc: 'dika', obj: 'Talk to the boy near the Swing Ride', lines: [
+        ['Hi... I want to ride the Swing Ride, but I have butterflies in my stomach.', 'Hai... aku mau naik Ayunan Terbang, tapi aku deg-degan.'],
+        ['It goes so high and so fast! Can you try it first?', 'Tinggi dan cepat sekali! Bisakah kamu coba duluan?'],
+      ] },
+      { type: 'ride', ride: 'swing', npc: 'dika', obj: 'Ride the Swing Ride until it stops', after: [['That was awesome! A little scary at first, but really fun.', 'Itu keren! Sedikit menakutkan di awal, tapi seru sekali.', 'wira']] },
+      { type: 'choice', npc: 'dika', obj: 'Encourage Dika', intro: [['You did it! But... I\'m still a bit scared.', 'Kamu berhasil! Tapi... aku masih sedikit takut.']],
+        q: ['What should I do?', 'Aku harus bagaimana?'], options: [
+          { t: "Don't worry! Hold on tight and enjoy the view. You can do it!", ok: true, r: ['Okay... I\'ll be brave. Here I go!', 'Oke... aku akan berani. Ayo!'] },
+          { t: "Don't worries, you is brave!", r: ['Say "Don\'t worry" and "you ARE brave".', 'Katakan "Don\'t worry" dan "you ARE brave".'] },
+          { t: 'Just stay home if you are scared.', r: ['Oh... that doesn\'t help me feel brave.', 'Oh... itu tidak membuatku jadi berani.'] },
+        ], after: [['The butterflies are gone! Thank you, Wira!', 'Deg-degannya hilang! Terima kasih, Wira!']] },
+      quiz('butterflies in my stomach', 'Feeling nervous', 'Feeling hungry', 'Eating insects', 'If you have butterflies in your stomach, you feel nervous.'),
+    ],
+  },
+  {
+    id: 'm24', title: 'Jump for joy', meaning: 'to be extremely happy and excited', meaningId: 'melompat kegirangan; sangat gembira',
+    example: 'When she heard the good news, she jumped for joy.', zone: 'funfair', level: 'B1', requires: ['m22', 'm23'], xp: 100, coins: 60, item: 'jacket_rainbow', words: ['balloon', 'clown', 'show', 'suggestion'],
+    steps: [
+      { type: 'talk', npc: 'popo', obj: 'Meet Om Popo the clown near the Trampoline', lines: [
+        ['Oh no, oh no! The wind took my show balloons, and my show starts soon!', 'Aduh, aduh! Angin membawa balon pertunjukanku, padahal pertunjukanku segera mulai!'],
+        ['Please find my three balloons around Taman Ria!', 'Tolong temukan tiga balonku di sekitar Taman Ria!'],
+      ] },
+      { type: 'collect', items: [[120, -63.5], [127, -93.5], [149, -80]], what: 'balloons', one: 'a balloon', color: '#f15bb5', size: [0.6, 0.75, 0.6], lift: 1.2, obj: 'Find 3 balloons around Taman Ria' },
+      { type: 'choice', npc: 'popo', obj: 'Bring the balloons back to Om Popo', intro: [['My balloons! Now, let\'s plan the show.', 'Balonku! Sekarang, ayo rencanakan pertunjukannya.']],
+        q: ['What should we do first?', 'Apa yang sebaiknya kita lakukan dulu?'], options: [
+          { t: "Why don't we start with the slide? Kids love it!", ok: true, r: ['Great idea! Show me how to slide.', 'Ide bagus! Tunjukkan cara meluncur.'] },
+          { t: "Why we don't start with the slide?", r: ['For suggestions, the order is "Why DON\'T WE start...?"', 'Untuk saran, urutannya "Why DON\'T WE start...?"'] },
+          { t: "Let's to start with the slide.", r: ['After "Let\'s", use the base verb: "Let\'s START".', 'Setelah "Let\'s", pakai kata kerja dasar: "Let\'s START".'] },
+        ] },
+      { type: 'ride', ride: 'slide', npc: 'popo', obj: 'Climb the stairs and go down the Slide', after: [['Whoosh! Down the slide!', 'Wuuush! Meluncur ke bawah!', 'wira']] },
+      { type: 'ride', ride: 'trampoline', npc: 'popo', obj: 'Bounce on the Trampoline', after: [['Boing, boing! Look, the kids are jumping for joy!', 'Boing, boing! Lihat, anak-anak melompat kegirangan!', 'popo']] },
+      { type: 'talk', npc: 'popo', obj: 'Talk to Om Popo', lines: [
+        ['Bravo, Wira! The best show in Taman Ria!', 'Bravo, Wira! Pertunjukan terbaik di Taman Ria!'],
+        ['Thank you! This rainbow jacket is for my best helper.', 'Terima kasih! Jaket pelangi ini untuk penolong terbaikku.'],
+      ] },
+      quiz('jump for joy', 'Be extremely happy and excited', 'Practice jumping', 'Play on a trampoline', 'To jump for joy means to be very happy.'),
+    ],
+  },
+  // ======================= SEKOLAH (School & Sports) =======================
+  {
+    id: 'm25', title: 'Practice makes perfect', meaning: 'you get better by doing something again and again', meaningId: 'latihan membuat sempurna; makin sering berlatih makin mahir',
+    example: "I'm not good at English yet, but practice makes perfect!", zone: 'school', level: 'A2', requires: ['m1'], xp: 70, coins: 40, item: 'jacket_sport', words: ['classroom', 'teacher', 'test', 'practice'],
+    steps: [
+      { type: 'choice', npc: 'anton', obj: "Knock on the teachers' room door at Sunrise School", intro: [['(Knock, knock!)', '(Tok, tok!)', 'wira']],
+        q: ["(You are at the teachers' room door. What do you say?)", '(Kamu di depan pintu ruang guru. Apa yang kamu ucapkan?)'], options: [
+          { t: 'Excuse me, may I come in?', ok: true, r: ['Yes, please come in, Wira! Good morning.', 'Ya, silakan masuk, Wira! Selamat pagi.'] },
+          { t: 'Can I came in?', r: ['After "can", use the base verb: "come", not "came". "May I come in?" is even more polite.', 'Setelah "can", pakai kata kerja dasar: "come", bukan "came". "May I come in?" lebih sopan lagi.'] },
+          { t: 'I come in now.', r: ['Hmm, that\'s not polite. Ask first: "May I come in?"', 'Hmm, itu kurang sopan. Minta izin dulu: "May I come in?"'] },
+        ], after: [
+          ['My students have an English test tomorrow. They are nervous, but practice makes perfect!', 'Murid-muridku ada ujian bahasa Inggris besok. Mereka gugup, tapi latihan membuat sempurna!'],
+          ['Please take these practice tests to Bu Wulan. Read the label!', 'Tolong bawa soal latihan ini ke Bu Wulan. Baca labelnya!'],
+        ],
+        gives: { id: 'p_tests', label: 'For: Bu Wulan, the PE teacher.\nShe wears a BLUE TRACKSUIT and a WHITE CAP.\nShe is next to the FOOTBALL FIELD.', labelId: 'Untuk: Bu Wulan, guru olahraga. Dia memakai BAJU TRAINING BIRU dan TOPI PUTIH. Dia di samping LAPANGAN SEPAK BOLA.' } },
+      { type: 'deliver', parcel: 'p_tests', target: 'wulan', thanks: [
+        ['Practice tests for my class! Thank you, Wira.', 'Soal latihan untuk kelasku! Terima kasih, Wira.'],
+        ['Oh no, look! The students left three footballs all over the school. Can you find them?', 'Aduh, lihat! Murid-murid meninggalkan tiga bola di seluruh sekolah. Bisa kamu temukan?'],
+      ] },
+      { type: 'collect', items: [[-145, -65], [-112, -60], [-140, -80]], what: 'footballs', one: 'a football', color: '#f6f3ea', size: [0.55, 0.55, 0.55], lift: 0.3, obj: 'Find 3 footballs around the school' },
+      { type: 'choice', npc: 'raka', obj: 'Bring the balls to Raka on the football field', intro: [['My balls! Thanks, Wira. But I always miss the goal...', 'Bolaku! Makasih, Wira. Tapi aku selalu gagal mencetak gol...']],
+        q: ['How can I become a better player?', 'Bagaimana caranya jadi pemain yang lebih baik?'], options: [
+          { t: 'Keep practicing every day. Practice makes perfect!', ok: true, r: ["You're right! I'll practice after school every day.", 'Kamu benar! Aku akan latihan setiap hari sepulang sekolah.'] },
+          { t: 'You should to practice more.', r: ['After "should", use the base verb without "to": "You should practice".', 'Setelah "should", pakai kata kerja dasar tanpa "to": "You should practice".'] },
+          { t: 'You must practicing every day.', r: ['After "must", use the base verb: "You must practice".', 'Setelah "must", pakai kata kerja dasar: "You must practice".'] },
+        ] },
+      quiz('practice makes perfect', 'You get better by doing something many times', 'Teachers are always perfect', 'Practice is only for sport', '"Practice makes perfect" means you improve by doing something again and again.'),
+    ],
+  },
+  // ======================= STASIUN KERETA (Time & Schedules) =======================
+  {
+    id: 'm26', title: 'Better late than never', meaning: 'it is better to do something late than not at all', meaningId: 'lebih baik terlambat daripada tidak sama sekali',
+    example: 'He finished his homework at midnight — better late than never!', zone: 'station', level: 'B1', requires: ['m1'], xp: 90, coins: 50, item: 'hat_conductor', words: ['platform', 'wallet', 'announcement', 'quarter past'],
+    steps: [
+      { type: 'talk', npc: 'yusuf', obj: 'Talk to Pak Yusuf at the Train Station', lines: [
+        ['Wira! A passenger ran to catch his train and dropped his wallet.', 'Wira! Seorang penumpang berlari mengejar keretanya dan menjatuhkan dompetnya.'],
+        ['He was late, but maybe he can still catch the train to Harbor City.', 'Dia terlambat, tapi mungkin dia masih bisa naik kereta ke Harbor City.'],
+      ] },
+      { type: 'pickup', npc: 'yusuf', obj: 'Take the wallet from Pak Yusuf', lines: [
+        ['Here is the wallet. Listen to the station announcement — it tells you the platform!', 'Ini dompetnya. Dengarkan pengumuman stasiun — di situ disebutkan peronnya!'],
+      ], parcel: { id: 'p_wallet', label: 'For: the man in a BROWN COAT\nwith GLASSES and a LAPTOP BAG.\nHe is taking the train to HARBOR CITY.\n(Which platform? Listen to the announcement!)', labelId: 'Untuk: pria bermantel COKELAT, BERKACAMATA, dan membawa TAS LAPTOP. Dia naik kereta ke HARBOR CITY. (Peron berapa? Dengarkan pengumumannya!)' } },
+      { type: 'listen', from: 'Station announcement', spot: 'platform2', obj: 'Listen to the announcement and go to the right platform',
+        note: 'Attention, please. The train to Hill Town will leave from platform 1 at half past four. The train to Harbor City is delayed. It will leave from platform 2 at a quarter past four. Thank you.',
+        noteId: 'Mohon perhatian. Kereta ke Hill Town akan berangkat dari peron 1 pukul setengah lima. Kereta ke Harbor City terlambat. Kereta itu akan berangkat dari peron 2 pukul empat lewat seperempat. Terima kasih.',
+        arrive: ['Platform 2 — the train to Harbor City! I see a man in a brown coat.', 'Peron 2 — kereta ke Harbor City! Aku melihat pria bermantel cokelat.'] },
+      { type: 'deliver', parcel: 'p_wallet', target: 'surya', thanks: [
+        ['My wallet! I thought I lost it forever. Thank you so much!', 'Dompetku! Kukira hilang selamanya. Terima kasih banyak!'],
+      ] },
+      { type: 'choice', npc: 'surya', obj: 'Answer Pak Surya', intro: [['Oh no, what time is it? Did I miss my train?', 'Aduh, jam berapa sekarang? Apa aku ketinggalan kereta?']],
+        q: ['What time does my train leave?', 'Jam berapa keretaku berangkat?'], options: [
+          { t: "Don't worry! It leaves at a quarter past four, from this platform.", ok: true, r: ['Phew! A quarter past four — I still have time.', 'Fiuh! Jam empat lewat seperempat — masih ada waktu.'] },
+          { t: 'It leave at four fifteen.', r: ['With "it", add -s: "It leaveS".', 'Dengan "it", tambahkan -s: "It leaveS".'] },
+          { t: 'It left at a quarter past four.', r: ['"Left" is the past — the train hasn\'t gone yet! Use "leaves".', '"Left" bentuk lampau — keretanya belum berangkat! Pakai "leaves".'] },
+        ], after: [['I was late today, but I found my wallet AND my train. Better late than never!', 'Aku terlambat hari ini, tapi dompet DAN keretaku ketemu. Lebih baik terlambat daripada tidak sama sekali!']] },
+      quiz('better late than never', 'Doing something late is better than not doing it', 'Always arrive late', 'Never take the train', '"Better late than never" means it is better to do something late than not at all.'),
     ],
   },
 ];

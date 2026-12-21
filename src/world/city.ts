@@ -4,9 +4,10 @@ import { sharedMaterials } from '../engine/materials';
 import { palette } from '../engine/palette';
 import { SignAtlas } from './signs';
 import { createWaterMaterial } from './environment';
-import { buildFunfair, type Ride, type Slide, type Trampoline } from './funfair';
+import { buildWestSide } from './westside';
+import { buildFunfair, type ActivitySpots, type Ride, type Slide, type Trampoline } from './funfair';
 
-export type ZoneId = 'downtown' | 'harbor' | 'park' | 'office' | 'kampung' | 'funfair';
+export type ZoneId = 'downtown' | 'harbor' | 'park' | 'office' | 'kampung' | 'funfair' | 'school' | 'station';
 
 export const ZONES: Record<ZoneId, { name: string; nameId: string; theme: string; color: string; center: [number, number] }> = {
   downtown: { name: 'City Center', nameId: 'Pusat Kota', theme: 'Daily Life', color: '#e07a5f', center: [0, 0] },
@@ -15,14 +16,24 @@ export const ZONES: Record<ZoneId, { name: string; nameId: string; theme: string
   office: { name: 'Café & Office District', nameId: 'Distrik Kafe & Kantor', theme: 'Work & Social', color: '#8a5a44', center: [70, -30] },
   kampung: { name: 'Residential Kampung', nameId: 'Kampung Warga', theme: 'Neighbors & Home', color: '#c27c4a', center: [126, 12] },
   funfair: { name: 'Funfair', nameId: 'Taman Ria', theme: 'Fun & Games', color: '#d63384', center: [126, -72] },
+  school: { name: 'Sunrise School', nameId: 'Sekolah', theme: 'School & Sports', color: '#1d4e89', center: [-126, -72] },
+  station: { name: 'Train Station', nameId: 'Stasiun Kereta', theme: 'Time & Schedules', color: '#6d597a', center: [-126, 12] },
 };
 
 export function zoneAt(x: number, z: number): ZoneId {
   if (x > 100) return z < -42.4 ? 'funfair' : 'kampung';
+  if (x < -100) return z < -42.4 ? 'school' : 'station';
   if (z > 44) return 'harbor';
   if (z < -46 && x < 2) return 'park';
   if (x > 44 || z < -46) return 'office';
   return 'downtown';
+}
+
+export type Face = 's' | 'n' | 'e' | 'w';
+export interface BOpts {
+  x: number; y?: number; z: number; w: number; d: number; h: number; color: string; face: Face;
+  sign?: string; signBg?: string; roof?: 'flat' | 'gable'; roofColor?: string;
+  awning?: [string, string]; tower?: boolean; trim?: string; columns?: boolean; label?: string; door?: boolean;
 }
 
 export interface Spot { id: string; x: number; y: number; z: number; r: number; label: string }
@@ -36,7 +47,7 @@ export interface City {
   heightAt: (x: number, z: number) => number;
   update: (t: number) => void;
   benches: Record<string, { x: number; z: number; ry: number }>;
-  funfair: { rides: Ride[]; slide: Slide; trampoline: Trampoline };
+  funfair: { rides: Ride[]; slide: Slide; trampoline: Trampoline; spots: ActivitySpots };
 }
 
 /** bundaran tengah kota */
@@ -290,13 +301,7 @@ export function buildCity(): City {
   }
 
   // ================= BANGUNAN =================
-  type Face = 's' | 'n' | 'e' | 'w';
   const faceRot: Record<Face, number> = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 };
-  interface BOpts {
-    x: number; y?: number; z: number; w: number; d: number; h: number; color: string; face: Face;
-    sign?: string; signBg?: string; roof?: 'flat' | 'gable'; roofColor?: string;
-    awning?: [string, string]; tower?: boolean; trim?: string; columns?: boolean; label?: string; door?: boolean;
-  }
   const building = (o: BOpts) => {
     const ry = faceRot[o.face];
     const base = trs(o.x, o.y ?? 0, o.z, ry);
@@ -875,6 +880,7 @@ export function buildCity(): City {
       tree(119.5, 16, 1.0);
       bench(120.8, 18.8, Math.PI / 2);
     }
+    spots.water_tower = { id: 'water_tower', x: 121.6, y: 0, z: 22.4, r: 4, label: 'Water tower (small field)' };
     // jemuran melintang gang & tiang listrik
     for (const [x, z0, z1] of [[125.5, -14, -10], [125.5, 30, 33], [125.5, 50, 53]] as number[][]) {
       b.box(x - 1.3, 0, z0, 0.08, 2.9, 0.08, C.woodDark, { outline: false });
@@ -896,15 +902,29 @@ export function buildCity(): City {
   const funfair = buildFunfair({ b, group, signs, rect, stairs, tree, lamp, bench: (x, z, ry) => bench(x, z, ry) });
   animated.push(funfair.update);
 
+  // ================= SEKOLAH & STASIUN KERETA (sisi barat) =================
+  const west = buildWestSide({ b, group, signs, spots, rect, road, building, stairs, tree, lamp, bench: (x, z, ry) => bench(x, z, ry) });
+  animated.push(west.update);
+  // tembok batas sekolah–stasiun (gerbang di x -127.6…-124.4)
+  for (const [x0, x1] of [[-152, -128.6], [-123.4, -100]]) b.slab(x0, x1, -43.2, -42.8, 0, 1.6, '#d9b38c', { collide: true });
+
   // ---------- BATAS PETA ----------
   for (let z = -96; z < 60; z += 7) {
     if (z > -52 && z < -40) continue;
-    tree(-97.5, z + rr(-1, 1), rr(0.9, 1.3), z < -50 ? 'pine' : 'round');
+    // celah ke Sekolah (z -84…-76) dan ke Stasiun (Main Street & Sea Road)
+    if (!(z > -88 && z < -72) && !(z > -12 && z < 10) && !(z > 28 && z < 48)) tree(-97.5, z + rr(-1, 1), rr(0.9, 1.3), z < -50 ? 'pine' : 'round');
+    if (z > -96 && z < 66) tree(-156, z + rr(-1, 1), rr(1, 1.4), rnd() > 0.5 ? 'pine' : 'round');
     if (z > -40 && !(z > -12 && z < 10) && !(z > 28 && z < 48)) tree(97.5, z + rr(-1, 1), rr(0.9, 1.3));
   }
   for (let x = -90; x < 100; x += 8) if (x > 4) tree(x, -97.5, rr(1, 1.4), 'pine');
   const wall = (x: number, z: number, w: number, d: number) => b.addCollider(GEO.box, trs(x, 2, z, 0, w, 20, d));
-  wall(-101, -16, 2, 240);
+  // tepi barat kota lama: celah ke Sekolah (z -84…-76) & Stasiun (Main St z -4…4, Sea Rd z 34…42)
+  for (const [z0, z1] of [[-136, -84], [-76, -4], [4, 34], [42, 104]]) wall(-101, (z0 + z1) / 2, 2, z1 - z0);
+  wall(-153, -16, 2, 240);    // tepi barat Sekolah & Stasiun
+  wall(-139.8, -43, 24.4, 2); // batas sekolah–stasiun (gerbang di tengah)
+  wall(-112.2, -43, 24.4, 2);
+  wall(-126, -101, 54, 2);    // tepi utara sekolah
+  wall(-126, 69, 52, 2);      // tepi laut stasiun
   wall(101, -82.5, 2, 41);    // tepi barat Taman Ria (celah gerbang z -62…-66)
   wall(101, -52.5, 2, 19);
   wall(101, 85, 2, 34);       // tepi timur di laut
@@ -978,7 +998,7 @@ export function buildCity(): City {
     spots,
     map,
     heightAt: groundH,
-    funfair: { rides: funfair.rides, slide: funfair.slide, trampoline: funfair.trampoline },
+    funfair: { rides: funfair.rides, slide: funfair.slide, trampoline: funfair.trampoline, spots: funfair.spots },
     benches,
     update: (t) => animated.forEach((f) => f(t)),
   };

@@ -4,7 +4,7 @@ import { buildCity } from './world/city';
 import { createSky, createClouds } from './world/environment';
 import { PhysicsWorld, CapsuleController } from './engine/physics';
 import { Input } from './engine/input';
-import { buildCharacter, recolorSlot, Animator, type Look } from './engine/character';
+import { buildCharacter, Animator } from './engine/character';
 import { curve, time, sharedMaterials, setToonStyle } from './engine/materials';
 import { ComicPipeline } from './engine/comic';
 import { audio } from './engine/audio';
@@ -13,7 +13,7 @@ import { Hud, ICON } from './ui/hud';
 import { spawnNpcs } from './game/npcs';
 import { Game, type PlayerApi } from './game/game';
 import { saves, newSave, type SaveState } from './game/state';
-import { ITEM_BY_ID } from './game/data/items';
+import { WIRA_LOOK, dressWira } from './game/outfit';
 import { MISSIONS } from './game/data/missions';
 import { Traffic } from './game/traffic';
 import type { Ride, RideRun } from './world/funfair';
@@ -94,7 +94,7 @@ async function boot(hotData: unknown) {
   function keysText(): string {
     return saves.state.settings.keys === 'wasd'
       ? 'WASD/panah = jalan · Shift = lari · Spasi = lompat · E = bicara · seret mouse = kamera'
-      : 'Panah = jalan · A/D = putar kamera (160°) · S/E = kamera turun/naik · F = bicara · Shift = lari · Spasi = lompat';
+      : 'Panah = jalan · A/D = putar kamera (160° saat jalan, 360° saat diam) · V = lihat depan Wira · S/E = kamera turun/naik · F = bicara · Shift = lari · Spasi = lompat';
   }
   const applyKeys = () => {
     input.scheme = saves.state.settings.keys === 'wasd' ? 'wasd' : 'asde';
@@ -124,13 +124,7 @@ async function boot(hotData: unknown) {
   resize();
 
   // ---------- Wira ----------
-  // desain karakter Wira: rambut hitam acak, headphone putih, hoodie oranye, jogger hitam, high-top kuning, ransel hitam
-  const wiraLook: Look = {
-    skin: '#eec39a', hair: '#1d1a22', hairStyle: 'shaggy', top: '#d9562b', topStyle: 'hoodie', trim: '#f1ece0',
-    bottom: '#26262c', shoes: '#e9b824', shoeStyle: 'hightop', cuffs: true, headphones: '#ecebe6',
-    face: { iris: '#3b2a24', calm: true }, headScale: 0.9,
-  };
-  const wira = buildCharacter(wiraLook, true);
+  const wira = buildCharacter(WIRA_LOOK, true);
   scene.add(wira.root);
   const anim = new Animator(wira.root);
   anim.play('Idle', 0);
@@ -149,19 +143,7 @@ async function boot(hotData: unknown) {
     talk() { talkTimer = 1.6; },
     setCarrying(n) { carrying = n; },
     teleport(x, z) { body.position.set(x, world.groundAt(x, z) + 0.35, z); body.velocity.set(0, 0, 0); },
-    applyLook() {
-      const eq = saves.state.equipped;
-      const jacket = ITEM_BY_ID[eq.jacket], hat = ITEM_BY_ID[eq.hat], bag = ITEM_BY_ID[eq.bag], shoes = ITEM_BY_ID[eq.shoes];
-      recolorSlot(wira, 'top', jacket.color);
-      recolorSlot(wira, 'trim', jacket.trim ?? '#ffffff');
-      recolorSlot(wira, 'shoes', shoes.color);
-      recolorSlot(wira, 'hat', hat.color);
-      recolorSlot(wira, 'bag', bag.color);
-      for (const v of ['cap', 'beanie', 'bucket', 'straw', 'captain']) setBone('hat_' + v, hat.variant === v);
-      setBone('bag_messenger', bag.variant === 'messenger');
-      setBone('phones', hat.variant === 'none');
-      setBone('bag_backpack', bag.variant === 'backpack');
-    },
+    applyLook() { dressWira(wira, saves.state.equipped); },
   };
   player.applyLook();
 
@@ -201,7 +183,14 @@ async function boot(hotData: unknown) {
 
   // ---------- kamera ----------
   let camYaw = Math.PI * 0.08, camPitch = 0.32, camDist = 6.2;
-  const CAM_HALF = THREE.MathUtils.degToRad(80); // total 160°
+  const CAM_HALF = THREE.MathUtils.degToRad(80); // total 160° (saat berjalan)
+  let frontView = false;
+  const toggleFrontView = () => {
+    frontView = !frontView;
+    audio.sfx('click');
+    hud.toast(frontView ? '📷 Front view · Tampilan depan' : '📷 Back view · Tampilan belakang', 1600);
+    if (!frontView) camYaw = facing + Math.PI;
+  };
   const camTarget = new THREE.Vector3().copy(body.position);
   const camDir = new THREE.Vector3();
   let started = false;
@@ -219,6 +208,7 @@ async function boot(hotData: unknown) {
       case 'btn-wardrobe': openPanel(() => game.openWardrobe()); break;
       case 'btn-notebook': openPanel(() => game.openNotebook()); break;
       case 'btn-map': openPanel(() => game.openMap()); break;
+      case 'btn-cam': if (!riding) toggleFrontView(); break;
       case 'btn-settings': openPanel(() => game.openSettings(applyQuality)); break;
       case 'prompt-btn': case 'btn-act': input.pressAct(); break;
       case 'btn-jump': input.pressJump(); break;
@@ -237,6 +227,7 @@ async function boot(hotData: unknown) {
     if (k === 'b') openPanel(() => game.openWardrobe());
     if (k === 'n') openPanel(() => game.openNotebook());
     if (k === 'm') openPanel(() => game.openMap());
+    if (k === 'v' && !riding) toggleFrontView();
   };
 
   // ---------- layar judul ----------
@@ -314,6 +305,7 @@ async function boot(hotData: unknown) {
     input.update();
 
     // kamera input
+    if (input.camDX || input.camKeyYaw) frontView = false; // putar manual membatalkan tampilan depan
     camYaw -= input.camDX * 0.006;
     camPitch = THREE.MathUtils.clamp(camPitch + input.camDY * 0.004, -0.15, 1.15);
     input.camDX = input.camDY = 0;
@@ -338,10 +330,14 @@ async function boot(hotData: unknown) {
       anim.update(dt);
       hud.setPrompt(input.isTouch ? '✋' : talkKey(), `Get off · Turun`);
       input.consumeJump();
-      if (riding.run.done(elapsed) || (input.consumeAct() && !lock)) {
+      const finished = riding.run.done(elapsed);
+      if (finished || (input.consumeAct() && !lock)) {
         body.position.copy(riding.run.exit).add(new THREE.Vector3(0, body.radius + 0.05, 0));
         body.lastSafe.copy(body.position);
         hud.toast(`That was fun! <span class="opacity-70">Seru sekali!</span> 🎉`, 2500);
+        // misi 'ride' hanya dihitung bila wahana dinaiki sampai selesai
+        if (finished) void game.onActivity(riding.ride.id);
+        else if (game.wantsActivity(riding.ride.id)) hud.toast('Stay until the ride stops to finish the job! <span class="opacity-70">Naik sampai wahana berhenti.</span>', 3500);
         riding = null;
       }
     } else {
@@ -359,6 +355,7 @@ async function boot(hotData: unknown) {
       const sl = city.funfair.slide;
       if (body.position.x > sl.x0 && body.position.x < sl.x1 && body.position.z > sl.z0 && body.position.z < sl.z1 && body.feetY > 0.45) {
         move.copy(sl.dir).multiplyScalar(9);
+        if (slideT <= 0) void game.onActivity('slide');
         slideT = 0.2;
       }
       body.update(dt, move);
@@ -368,6 +365,7 @@ async function boot(hotData: unknown) {
         body.velocity.y = 15;
         body.onGround = false;
         audio.sfx('boing');
+        void game.onActivity('trampoline');
       }
 
       // jatuh ke air → kembali ke daratan
@@ -441,13 +439,22 @@ async function boot(hotData: unknown) {
       while (d < -Math.PI) d += Math.PI * 2;
       camYaw += d * dt * 0.8;
     }
-    if (input.scheme === 'asde') {
-      // rentang putar kamera 160° (±80° dari belakang Wira)
+    const moving = mag > 0.05 && !riding;
+    if (moving) frontView = false;
+    if (frontView) {
+      // tampilan depan: kamera berputar ke hadapan Wira (wajah & pakaian terlihat)
+      let d = facing - camYaw;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      camYaw += d * Math.min(1, dt * 5);
+    } else if (input.scheme === 'asde' && moving) {
+      // saat berjalan: rentang kamera 160° (±80° dari belakang Wira).
+      // Saat diam, A/D bebas memutar sampai ke depan Wira.
       let off = camYaw - (facing + Math.PI);
       while (off > Math.PI) off -= Math.PI * 2;
       while (off < -Math.PI) off += Math.PI * 2;
       const over = off - THREE.MathUtils.clamp(off, -CAM_HALF, CAM_HALF);
-      if (over !== 0) camYaw -= over * Math.min(1, dt * 10);
+      if (over !== 0) camYaw -= over * Math.min(1, dt * 4);
     }
     camTarget.x = THREE.MathUtils.damp(camTarget.x, body.position.x, 12, dt);
     camTarget.z = THREE.MathUtils.damp(camTarget.z, body.position.z, 12, dt);

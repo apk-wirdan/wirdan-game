@@ -57,6 +57,7 @@ export class Hud {
           <button class="icon-btn" id="btn-wardrobe" title="Wardrobe (B)" aria-label="Wardrobe">${ICON.shirt}</button>
           <button class="icon-btn" id="btn-notebook" title="Notebook (N)" aria-label="Notebook">${ICON.book}</button>
           <button class="icon-btn" id="btn-map" title="Map (M)" aria-label="Map">${ICON.map}</button>
+          <button class="icon-btn" id="btn-cam" title="Front view (V)" aria-label="Front view"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1d1a2b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
           <button class="icon-btn" id="btn-settings" title="Settings" aria-label="Settings">${ICON.gear}</button>
         </div>
         <div class="absolute left-1/2 -translate-x-1/2 bottom-6 pointer-events-auto" id="prompt" style="display:none"></div>

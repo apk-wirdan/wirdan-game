@@ -40,7 +40,10 @@ const mkGroup = (fn: (b: WorldBuilder) => void): THREE.Group => {
 
 const FUN = ['#e63946', '#f4a261', '#e9c46a', '#2a9d8f', '#457b9d', '#9b5de5', '#f15bb5', '#00bbf9'];
 
-export function buildFunfair(ctx: FunfairCtx): { rides: Ride[]; slide: Slide; trampoline: Trampoline; update: (t: number) => void } {
+/** titik tujuan tiap wahana (untuk kompas & peta misi) */
+export type ActivitySpots = Record<string, { x: number; z: number; label: string }>;
+
+export function buildFunfair(ctx: FunfairCtx): { rides: Ride[]; slide: Slide; trampoline: Trampoline; spots: ActivitySpots; update: (t: number) => void } {
   const { b, group, signs, rect, stairs, tree, lamp, bench } = ctx;
   const X0 = 100, X1 = 152, Z0 = -100, Z1 = -42.4;
   const updates: ((t: number) => void)[] = [];
@@ -380,5 +383,10 @@ export function buildFunfair(ctx: FunfairCtx): { rides: Ride[]; slide: Slide; tr
       },
     },
   ];
-  return { rides, slide, trampoline, update: (t) => updates.forEach((f) => f(t)) };
+  const spots: ActivitySpots = {
+    slide: { x: SL.x, z: SL.z + 1.2 + 5.8 + 0.8, label: 'Slide stairs' },
+    trampoline: { x: TR.x, z: TR.z + TR.r + 1.2, label: 'Trampoline' },
+  };
+  for (const r of rides) spots[r.id] = { x: r.spot.x, z: r.spot.z, label: r.name };
+  return { rides, slide, trampoline, spots, update: (t) => updates.forEach((f) => f(t)) };
 }

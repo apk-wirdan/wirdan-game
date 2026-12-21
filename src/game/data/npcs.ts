@@ -285,6 +285,94 @@ export const NPCS: NpcDef[] = [
     self: ["I guard the pos ronda at night. No parcels for me, thank you.", 'Aku menjaga pos ronda tiap malam. Tidak ada paket untukku, terima kasih.'],
     chatter: [["In the old days, this kampung was all rice fields.", 'Dulu, kampung ini semuanya sawah.'], ["Be careful on the stairs to the upper terrace!", 'Hati-hati di tangga menuju teras atas!']],
   },
+  {
+    // berdiri di teras atas, tepat di puncak tangga samping
+    id: 'lastri', name: 'Bu Lastri', role: 'New neighbor', x: 133.3, z: 57.6, ry: W + 0.5,
+    look: { skin: SK[1], hair: '#2b2024', hairStyle: 'bun', hijab: '#c1121f', top: '#f1faee', topStyle: 'shirt', bottom: '#3d405b', shoes: '#6b3f1f', skirt: true },
+    self: ["I just moved in upstairs. I'm not waiting for that parcel.", 'Aku baru pindah ke atas sini. Aku tidak menunggu paket itu.'],
+    chatter: [["The view from the upper terrace is lovely!", 'Pemandangan dari teras atas indah sekali!'], ["My neighbors are so friendly.", 'Tetanggaku ramah sekali.']],
+  },
+  // ================= TAMAN RIA =================
+  {
+    id: 'dewi', name: 'Mbak Dewi', role: 'Ticket seller', x: 110.4, z: -68.8, ry: S - 0.3,
+    look: { skin: SK[2], hair: '#1f1a1c', hairStyle: 'ponytail', hat: { type: 'cap', color: '#2a9d8f' }, top: '#2a9d8f', topStyle: 'tshirt', bottom: '#264653', shoes: '#f1faee', skirt: true },
+    self: ["I sell tickets for the rides, not parcels!", 'Aku menjual tiket wahana, bukan paket!'],
+    chatter: [["One ticket for all the rides!", 'Satu tiket untuk semua wahana!'], ["The Ferris wheel is the most popular ride.", 'Bianglala adalah wahana paling populer.']],
+  },
+  {
+    id: 'bambang', name: 'Pak Bambang', role: 'Ride operator', x: 142.2, z: -80.6, ry: S - 0.4,
+    look: { skin: SK[3], hair: '#1f1a1c', hairStyle: 'short', hat: { type: 'cap', color: '#e63946' }, top: '#e63946', topStyle: 'jacket', trim: '#f6f3ea', bottom: '#2b2f3a', shoes: '#2b2a33', width: 1.1, beard: '#1f1a1c' },
+    self: ["I operate the Ferris wheel. That parcel isn't mine.", 'Aku operator bianglala. Paket itu bukan milikku.'],
+    chatter: [["Safety first! Keep your hands inside the cabin.", 'Utamakan keselamatan! Tangan tetap di dalam kabin.'], ["From the top, you can see the whole city.", 'Dari puncak, kamu bisa melihat seluruh kota.']],
+  },
+  {
+    id: 'sekar', name: 'Sekar', role: 'Student', x: 133.4, z: -79.2, ry: E,
+    look: { skin: SK[2], hair: '#2b2024', hairStyle: 'pigtails', top: '#ffd60a', topStyle: 'tshirt', bottom: '#ffd60a', shoes: '#f15bb5', width: 0.9, skirt: true },
+    self: ["I'm Sekar. I'm waiting for my dad.", 'Aku Sekar. Aku sedang menunggu ayahku.'],
+    chatter: [["I passed my exam! I'm so happy!", 'Aku lulus ujian! Aku senang sekali!'], ["Have you ridden the Ferris wheel?", 'Kamu sudah naik bianglala?']],
+  },
+  {
+    id: 'lala', name: 'Kak Lala', role: 'Sweets seller', x: 109, z: -93.6, ry: S,
+    look: { skin: SK[1], hair: '#6d3b2a', hairStyle: 'long', top: '#f497b6', topStyle: 'shirt', apron: '#ffffff', bottom: '#5c4d7d', shoes: '#f6f3ea', skirt: true },
+    self: ["I sell ice cream and cotton candy. Is that for me? No, sorry!", 'Aku jualan es krim dan gulali. Itu untukku? Bukan, maaf!'],
+    chatter: [["Strawberry or chocolate?", 'Stroberi atau cokelat?'], ["Cotton candy is pink and fluffy, like a cloud!", 'Gulali itu merah muda dan lembut, seperti awan!']],
+  },
+  {
+    id: 'dika', name: 'Dika', role: 'Kid', x: 119.6, z: -46.6, ry: W - 0.4,
+    look: { skin: SK[3], hair: '#1f1a1c', hairStyle: 'shaggy', top: '#00bbf9', topStyle: 'tshirt', bottom: '#264653', shoes: '#e63946', width: 0.85, scale: 0.85 },
+    self: ["I'm Dika. I'm only nine — no parcels for me!", 'Aku Dika. Umurku baru sembilan — tidak ada paket untukku!'],
+    chatter: [["The Swing Ride looks so high...", 'Ayunan Terbang kelihatannya tinggi sekali...'], ["I like the slide. It's not scary.", 'Aku suka perosotan. Tidak menakutkan.']],
+  },
+  {
+    id: 'popo', name: 'Om Popo', role: 'Clown', x: 142.4, z: -71, ry: E,
+    look: { skin: SK[0], hair: '#f15bb5', hairStyle: 'shaggy', hat: { type: 'beret', color: '#ffd60a' }, top: '#9b5de5', topStyle: 'jacket', trim: '#ffd60a', bottom: '#00bbf9', shoes: '#e63946', scarf: '#f15bb5', width: 1.1 },
+    self: ["Ha ha! I'm a clown, not a postman!", 'Ha ha! Aku badut, bukan tukang pos!'],
+    chatter: [["Why did the balloon go to school? To get a little higher!", 'Kenapa balon pergi ke sekolah? Supaya lebih tinggi!'], ["Smile! It's free!", 'Tersenyumlah! Gratis!']],
+  },
+  // ================= SEKOLAH =================
+  {
+    id: 'anton', name: 'Pak Anton', role: 'English teacher', x: -124.2, z: -85.8, ry: S - 0.3,
+    look: { skin: SK[2], hair: '#1f1a1c', hairStyle: 'short', glasses: '#2b2a33', top: '#f1faee', topStyle: 'shirt', tie: '#1d4e89', bottom: '#3a3340', shoes: '#2b2a33', beard: '#1f1a1c' },
+    self: ["I'm the English teacher. That parcel isn't for me.", 'Aku guru bahasa Inggris. Paket itu bukan untukku.'],
+    chatter: [["Don't be afraid of mistakes. We learn from them!", 'Jangan takut salah. Kita belajar dari kesalahan!'], ["Read a little English every day.", 'Bacalah sedikit bahasa Inggris setiap hari.']],
+  },
+  {
+    id: 'wulan', name: 'Bu Wulan', role: 'PE teacher', x: -129.6, z: -60, ry: W,
+    look: { skin: SK[1], hair: '#2b2024', hairStyle: 'ponytail', hat: { type: 'cap', color: '#ffffff' }, top: '#1d4e89', topStyle: 'jacket', trim: '#ffffff', bottom: '#1d4e89', shoes: '#f1faee' },
+    self: ["I'm the PE teacher. I'm waiting for something else!", 'Aku guru olahraga. Aku menunggu barang lain!'],
+    chatter: [["Warm up before you run!", 'Pemanasan dulu sebelum berlari!'], ["Teamwork wins games.", 'Kerja sama tim memenangkan pertandingan.']],
+  },
+  {
+    id: 'raka', name: 'Raka', role: 'Student', x: -140.5, z: -62, ry: N,
+    look: { skin: SK[3], hair: '#1f1a1c', hairStyle: 'spiky', top: '#f1faee', topStyle: 'tshirt', bottom: '#c1121f', shoes: '#2b2a33', width: 0.9 },
+    self: ["I'm a student. I'm just practicing football!", 'Aku murid. Aku cuma latihan sepak bola!'],
+    chatter: [["One day I'll play for the national team!", 'Suatu hari aku akan main untuk tim nasional!'], ["My favorite subject is PE.", 'Pelajaran favoritku olahraga.']],
+  },
+  {
+    id: 'citra', name: 'Citra', role: 'Student', x: -103.2, z: -86.6, ry: N + 0.4,
+    look: { skin: SK[1], hair: '#2b2024', hairStyle: 'bun', hijab: '#ffffff', top: '#f1faee', topStyle: 'shirt', bottom: '#5c677d', shoes: '#2b2a33', skirt: true, bag: { type: 'backpack', color: '#9b5de5' } },
+    self: ["I'm a student here. No parcels for me, sorry!", 'Aku murid di sini. Tidak ada paket untukku, maaf!'],
+    chatter: [["I'm studying for the English test tomorrow.", 'Aku belajar untuk ujian bahasa Inggris besok.'], ["The fried rice at the canteen is the best!", 'Nasi goreng di kantin paling enak!']],
+  },
+  // ================= STASIUN KERETA =================
+  {
+    id: 'yusuf', name: 'Pak Yusuf', role: 'Station master', x: -114.6, z: 2.4, ry: E,
+    look: { skin: SK[3], hair: '#d9d4c7', hairStyle: 'short', hat: { type: 'captain', color: '#1d3557' }, top: '#1d3557', topStyle: 'jacket', trim: '#e9c46a', bottom: '#1d3557', shoes: '#2b2a33', beard: '#d9d4c7' },
+    self: ["I'm the station master. I check the trains, not parcels.", 'Aku kepala stasiun. Aku mengurus kereta, bukan paket.'],
+    chatter: [["Trains in this city are always on time... almost!", 'Kereta di kota ini selalu tepat waktu... hampir!'], ["Please stand behind the yellow line.", 'Harap berdiri di belakang garis kuning.']],
+  },
+  {
+    id: 'surya', name: 'Pak Surya', role: 'Passenger', x: -139.5, z: 9, ry: E,
+    look: { skin: SK[2], hair: '#1f1a1c', hairStyle: 'short', top: '#8b5e34', topStyle: 'coat', bottom: '#2b2f3a', shoes: '#3b2f2f', glasses: '#2b2a33', bag: { type: 'laptop', color: '#2b2a33' } },
+    self: ["I'm waiting for my train. That's not mine!", 'Aku menunggu kereta. Itu bukan milikku!'],
+    chatter: [["I hope my train is on time.", 'Semoga keretaku tepat waktu.'], ["I work in Harbor City.", 'Aku bekerja di Harbor City.']],
+  },
+  {
+    id: 'intan', name: 'Mbak Intan', role: 'Traveler', x: -130.4, z: -5, ry: W,
+    look: { skin: SK[1], hair: '#6d3b2a', hairStyle: 'long', hat: { type: 'sunhat', color: '#f4a261' }, top: '#a8dadc', topStyle: 'tshirt', bottom: '#457b9d', shoes: '#f1faee', skirt: true, bag: { type: 'backpack', color: '#e76f51' } },
+    self: ["I'm going to Hill Town. That parcel isn't mine.", 'Aku mau ke Hill Town. Paket itu bukan milikku.'],
+    chatter: [["The train to Hill Town leaves at half past four.", 'Kereta ke Hill Town berangkat jam setengah lima.'], ["I love traveling by train!", 'Aku suka bepergian naik kereta!']],
+  },
 ];
 
 export const NPC_BY_ID: Record<string, NpcDef> = Object.fromEntries(NPCS.map((n) => [n.id, n]));

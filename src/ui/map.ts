@@ -10,7 +10,7 @@ export function drawMap(cv: HTMLCanvasElement, rects: MapRect[], player: THREE.V
   cv.height = H * dpr;
   const g = cv.getContext('2d')!;
   g.scale(dpr, dpr);
-  const x0 = -102, x1 = 154, z0 = -102, z1 = 104;
+  const x0 = -154, x1 = 154, z0 = -102, z1 = 104;
   const s = Math.min(W / (x1 - x0), H / (z1 - z0));
   const ox = (W - (x1 - x0) * s) / 2, oz = (H - (z1 - z0) * s) / 2;
   const X = (x: number) => ox + (x - x0) * s;

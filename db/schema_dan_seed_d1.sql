@@ -1,4 +1,10 @@
+-- Wirdan-Game · skema + data awal Cloudflare D1 (SQLite)
+-- Tempel SELURUH isi file ini di Cloudflare Dashboard → D1 → wirdan-db → Console → Execute.
+-- Aman dijalankan ulang (IF NOT EXISTS / INSERT OR REPLACE).
 
+
+
+-- Pemain (id dibuat di browser: crypto.randomUUID)
 CREATE TABLE IF NOT EXISTS players (
   id          TEXT PRIMARY KEY,
   name        TEXT NOT NULL DEFAULT 'Wira',
@@ -6,6 +12,7 @@ CREATE TABLE IF NOT EXISTS players (
   last_seen   INTEGER NOT NULL
 );
 
+-- Snapshot save lengkap (JSON SaveState) + kolom ringkas untuk query
 CREATE TABLE IF NOT EXISTS progress (
   player_id      TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
   data           TEXT    NOT NULL,
@@ -21,6 +28,7 @@ CREATE TABLE IF NOT EXISTS progress (
 );
 CREATE INDEX IF NOT EXISTS idx_progress_xp ON progress(xp DESC);
 
+-- Riwayat misi selesai (satu baris per pemain per misi)
 CREATE TABLE IF NOT EXISTS mission_log (
   player_id     TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
   mission_id    TEXT NOT NULL,
@@ -30,6 +38,7 @@ CREATE TABLE IF NOT EXISTS mission_log (
 );
 CREATE INDEX IF NOT EXISTS idx_mission_log_mission ON mission_log(mission_id);
 
+-- Kosakata yang sudah dibuka pemain (Notebook)
 CREATE TABLE IF NOT EXISTS vocab_progress (
   player_id   TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
   word        TEXT NOT NULL,
@@ -37,6 +46,7 @@ CREATE TABLE IF NOT EXISTS vocab_progress (
   PRIMARY KEY (player_id, word)
 );
 
+-- Daftar misi (referensi untuk laporan guru)
 CREATE TABLE IF NOT EXISTS missions (
   id     TEXT PRIMARY KEY,
   idiom  TEXT NOT NULL,
@@ -44,11 +54,13 @@ CREATE TABLE IF NOT EXISTS missions (
   cefr   TEXT NOT NULL
 );
 
+-- Papan peringkat
 CREATE VIEW IF NOT EXISTS leaderboard AS
   SELECT p.id, p.name, g.xp, g.level, g.missions_done, g.words_count, g.updated_at
   FROM progress g JOIN players p ON p.id = g.player_id
   ORDER BY g.xp DESC;
 
+-- Statistik per misi (berapa pemain menyelesaikan, rata-rata kesalahan)
 CREATE VIEW IF NOT EXISTS mission_stats AS
   SELECT m.id, m.idiom, m.zone, m.cefr,
          COUNT(l.player_id)          AS completions,
@@ -56,6 +68,7 @@ CREATE VIEW IF NOT EXISTS mission_stats AS
   FROM missions m LEFT JOIN mission_log l ON l.mission_id = m.id
   GROUP BY m.id;
 
+-- Data referensi misi (sinkron dengan src/game/data/missions.ts)
 INSERT OR REPLACE INTO missions (id, idiom, zone, cefr) VALUES
  ('m1','Hit the road','downtown','A1'),
  ('m2','A piece of cake','downtown','A1'),
@@ -72,4 +85,14 @@ INSERT OR REPLACE INTO missions (id, idiom, zone, cefr) VALUES
  ('m13','Spill the beans','office','A2'),
  ('m14','Break a leg','office','B1'),
  ('m15','Call it a day','office','B1'),
- ('m16','Go the extra mile','downtown','B1');
+ ('m16','Go the extra mile','downtown','B1'),
+ ('m17','Home sweet home','kampung','A1'),
+ ('m18','Lend a hand','kampung','A2'),
+ ('m19','Hit the sack','kampung','A2'),
+ ('m20','Many hands make light work','kampung','B1'),
+ ('m21','Have a blast','funfair','A1'),
+ ('m22','On cloud nine','funfair','A2'),
+ ('m23','Butterflies in my stomach','funfair','A2'),
+ ('m24','Jump for joy','funfair','B1'),
+ ('m25','Practice makes perfect','school','A2'),
+ ('m26','Better late than never','station','B1');

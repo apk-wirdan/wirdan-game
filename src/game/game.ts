@@ -11,6 +11,7 @@ import { saves, levelInfo, type MissionProgress } from './state';
 import { ZONES, zoneAt, type City } from '../world/city';
 import type { NpcActor } from './npcs';
 import { drawMap } from '../ui/map';
+import { outfitPreview } from '../ui/outfitPreview';
 
 export interface PlayerApi {
   position: THREE.Vector3;
@@ -355,12 +356,14 @@ export class Game {
     st.items.forEach(([x, z], i) => {
       if (p.got & (1 << i)) return;
       const isBook = st.what === 'notebook';
+      const [w, h, d] = st.size ?? (isBook ? [0.45, 0.12, 0.6] : [0.9, 0.9, 0.9]);
+      const col = new THREE.Color(st.color ?? (isBook ? '#6a994e' : '#2f7fb8'));
       const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(isBook ? 0.45 : 0.9, isBook ? 0.12 : 0.9, isBook ? 0.6 : 0.9),
-        new THREE.MeshToonMaterial({ color: isBook ? '#6a994e' : '#2f7fb8', emissive: isBook ? '#1b3a12' : '#0b2c4a' }),
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshToonMaterial({ color: col, emissive: col.clone().multiplyScalar(0.25) }),
       );
       const base = this.city.heightAt(x, z);
-      mesh.position.set(x, base + (isBook ? 0.9 : 0.6), z);
+      mesh.position.set(x, base + (st.lift ?? (isBook ? 0.9 : 0.6)), z);
       mesh.userData = { i, mid: m.id, baseY: mesh.position.y };
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.06, 6, 24), new THREE.MeshBasicMaterial({ color: '#ffd166' }));
       ring.rotation.x = Math.PI / 2;
@@ -410,7 +413,8 @@ export class Game {
           audio.sfx('pickup');
           const st = this.step(m) as Extract<Step, { type: 'collect' }>;
           const n = popcount(p.got);
-          this.hud.toast(`Found ${st.what === 'notebook' ? 'the notebook' : `a blue crate (${n}/${st.items.length})`}!`);
+          const one = st.one ?? (st.what === 'notebook' ? 'the notebook' : 'a blue crate');
+          this.hud.toast(`Found ${one}${st.items.length > 1 ? ` (${n}/${st.items.length})` : ''}!`);
           if (n >= st.items.length) void this.advance(m);
           else this.save();
           break;
@@ -428,6 +432,31 @@ export class Game {
     // simpan posisi berkala
     const stats = `${Math.round(pos.x / 4)},${Math.round(pos.z / 4)}`;
     if (stats !== this.lastStats) { this.lastStats = stats; this.s.pos = [pos.x, pos.y, pos.z]; }
+  }
+
+  /**
+   * Dipanggil main.ts saat Wira selesai naik wahana, meluncur di perosotan,
+   * atau memantul di trampolin. Memajukan langkah misi 'ride' yang cocok.
+   */
+  wantsActivity(id: string): boolean {
+    return this.active().some((m) => { const st = this.step(m); return st?.type === 'ride' && st.ride === id; });
+  }
+
+  async onActivity(id: string): Promise<void> {
+    if (this.busy) return;
+    const m = this.ordered().find((mm) => { const st = this.step(mm); return st?.type === 'ride' && st.ride === id; });
+    if (!m) return;
+    const st = this.step(m) as Extract<Step, { type: 'ride' }>;
+    this.busy = true;
+    try {
+      audio.sfx('correct');
+      this.reward(10, 0, 'brave rider!');
+      if (st.after?.length) await this.hud.say(this.speaker(st.npc), st.after, this.s.settings.voice);
+      await this.advance(m);
+    } finally {
+      voice.stop();
+      this.busy = false;
+    }
   }
 
   private async arriveListen(m: Mission, st: Extract<Step, { type: 'listen' }>): Promise<void> {
@@ -452,6 +481,10 @@ export class Game {
       case 'talk': case 'pickup': case 'choice': return npc(st.npc);
       case 'deliver': return hinted ? npc(st.target) : null;
       case 'listen': { const sp = this.city.spots[st.spot]; return hinted ? { x: sp.x, z: sp.z, label: sp.label } : null; }
+      case 'ride': {
+        const sp = this.city.funfair.spots[st.ride];
+        return sp ? { x: sp.x, z: sp.z, label: sp.label } : null;
+      }
       case 'collect': {
         if (!hinted) return null;
         const p = this.prog(m.id);
@@ -477,35 +510,57 @@ export class Game {
 
   // ================= panel =================
   openWardrobe(): void {
-    const slots: [ItemSlot, string][] = [['jacket', 'Jackets'], ['hat', 'Hats'], ['bag', 'Bags'], ['shoes', 'Shoes']];
+    const slots: [ItemSlot, string][] = [['jacket', 'Jackets · Jaket'], ['hat', 'Hats · Topi'], ['bag', 'Bags · Tas'], ['shoes', 'Shoes · Sepatu']];
+    /** item terkunci yang sedang "dicoba" di pratinjau besar */
+    let tryOn: string | null = null;
+    const pending = () => document.querySelectorAll<HTMLImageElement>('.modal img[data-thumb]:not([src])');
     const render = () => slots.map(([slot, label]) => `<h3 class="font-head text-[20px] mt-3 mb-1">${label}</h3>
-      <div class="grid gap-2" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr))">${ITEMS.filter((i) => i.slot === slot).map((i) => {
+      <div class="grid gap-2" style="grid-template-columns:repeat(auto-fill,minmax(128px,1fr))">${ITEMS.filter((i) => i.slot === slot).map((i) => {
         const owned = this.s.owned.includes(i.id);
         const eq = this.s.equipped[slot] === i.id;
         const fromMission = MISSIONS.find((m) => m.item === i.id);
         const status = eq ? '✓ Wearing' : owned ? 'Wear' : i.price ? `Buy · ${i.price}` : `🔒 ${fromMission ? `"${fromMission.title}"` : 'Locked'}`;
-        return `<button class="card text-left ${eq ? 'ok' : ''}" style="${eq ? 'background:#e6f7e3' : ''}" data-item="${i.id}">
-          <div class="swatch" style="background:${i.variant === 'none' ? 'repeating-linear-gradient(45deg,#fff,#fff 6px,#eee 6px,#eee 12px)' : i.color}"></div>
+        return `<button class="card text-left p-1.5 ${eq ? 'ok' : ''} ${tryOn === i.id ? 'trying' : ''}" style="${eq ? 'background:#e6f7e3' : ''}" data-item="${i.id}">
+          <div class="thumb-box ${owned ? '' : 'locked'}"><img class="thumb" data-thumb="${i.id}" alt="${esc(i.name)}" draggable="false"><span class="dot" style="background:${i.variant === 'none' ? '#fff' : i.color}"></span></div>
           <div class="text-[16px] mt-1 leading-tight">${esc(i.name)}</div><div class="text-[14px] opacity-70">${esc(status)}</div></button>`;
       }).join('')}</div>`).join('');
-    const html = () => `<div class="flex justify-between items-start gap-2"><div><h2>Wira's Wardrobe</h2><div class="opacity-70 text-[16px]">Lemari pakaian · ${ICON.coin.replace('width="22" height="22"', 'width="16" height="16" style="display:inline;vertical-align:-2px"')} ${this.s.coins} coins</div></div><button class="ink-btn" data-close>Close ✕</button></div>${render()}`;
-    const close = this.hud.modal(html(), (t) => {
+    const look = () => tryOn ? { ...this.s.equipped, [ITEM_BY_ID[tryOn].slot]: tryOn } : this.s.equipped;
+    const html = () => `<div class="flex justify-between items-start gap-3">
+        <div class="flex gap-3 items-end">
+          <img class="wira-preview" src="${outfitPreview.render(look(), 'full', 180, 240)}" alt="Wira" draggable="false">
+          <div><h2>Wira's Wardrobe</h2><div class="opacity-70 text-[16px]">Lemari pakaian · ${ICON.coin.replace('width="22" height="22"', 'width="16" height="16" style="display:inline;vertical-align:-2px"')} ${this.s.coins} coins</div>
+          ${tryOn ? `<div class="text-[15px] mt-1" style="color:#9b2226">Trying on: <b>${esc(ITEM_BY_ID[tryOn].name)}</b> <span class="opacity-70">· sedang dicoba</span></div>` : '<div class="text-[15px] opacity-60 mt-1">Tap a locked item to try it on · Ketuk item terkunci untuk mencoba</div>'}</div>
+        </div><button class="ink-btn" data-close>Close ✕</button></div>${render()}`;
+    // gambar 3D tiap item dibuat bertahap agar lemari langsung terbuka
+    const fill = () => {
+      const list = pending();
+      if (!list.length || !this.hud.modalOpen) return;
+      const t0 = performance.now();
+      for (const img of list) {
+        img.src = outfitPreview.item(img.dataset.thumb!);
+        if (performance.now() - t0 > 24) break;
+      }
+      requestAnimationFrame(fill);
+    };
+    const redraw = () => { (document.querySelector('.modal') as HTMLElement).innerHTML = html(); requestAnimationFrame(fill); };
+    this.hud.modal(html(), (t) => {
       const b = t.closest('[data-item]') as HTMLElement | null;
       if (!b) return;
       const item = ITEM_BY_ID[b.dataset.item!];
       if (!this.s.owned.includes(item.id)) {
-        if (!item.price) { audio.sfx('wrong'); this.hud.toast('Complete the mission to unlock this item!'); return; }
-        if (this.s.coins < item.price) { audio.sfx('wrong'); this.hud.toast('Not enough coins yet!'); return; }
+        if (!item.price) { audio.sfx('wrong'); tryOn = item.id; this.hud.toast('Complete the mission to unlock this item!'); redraw(); return; }
+        if (this.s.coins < item.price) { audio.sfx('wrong'); tryOn = item.id; this.hud.toast('Not enough coins yet!'); redraw(); return; }
         this.s.coins -= item.price;
         this.s.owned.push(item.id);
         audio.sfx('coin');
       } else audio.sfx('click');
+      tryOn = null;
       this.s.equipped[item.slot] = item.id;
       this.player.applyLook();
       this.save();
-      (document.querySelector('.modal') as HTMLElement).innerHTML = html();
+      redraw();
     });
-    void close;
+    requestAnimationFrame(fill);
   }
 
   openNotebook(tab: 'idioms' | 'words' | 'phrases' = 'idioms'): void {

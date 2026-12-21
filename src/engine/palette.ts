@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 
 /**
- * Color Palette Atlas (256x256 px, 16x16 sel @ 16px).
+ * Color Palette Atlas (512x512 px, 32x32 sel @ 16px = 1024 warna).
  * Semua bangunan, properti, dan karakter memakai SATU tekstur ini;
  * warna dipilih dengan menggeser UV ke tengah sel warna — sama seperti
  * alur kerja di Blender (UV ke palet), sehingga cukup 1 material.
  */
-const SIZE = 256;
+const SIZE = 512;
 const CELL = 16;
 const PER_ROW = SIZE / CELL;
 
@@ -36,7 +36,10 @@ class PaletteAtlas {
     let idx = this.cells.get(key);
     if (idx === undefined) {
       idx = this.cells.size;
-      if (idx >= PER_ROW * PER_ROW) idx = PER_ROW * PER_ROW - 1;
+      if (idx >= PER_ROW * PER_ROW) {
+        idx = PER_ROW * PER_ROW - 1;
+        console.warn('Palette atlas penuh, warna dibagi:', color);
+      }
       this.cells.set(key, idx);
       const cx = (idx % PER_ROW) * CELL;
       const cy = Math.floor(idx / PER_ROW) * CELL;

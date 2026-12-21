@@ -13,10 +13,10 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 - `wrangler.toml` — Konfigurasi Worker, Static Assets (`./dist` hasil build), D1 Binding (`DB`), dan R2 Binding (`BUCKET`)
 - `package.json` — Perintah build (`npm run build`) dan dependensi (Three.js, Vite, TypeScript, Tailwind, Wrangler)
 - `worker/src/index.ts` — Backend API + D1 SQLite (simpan progres, papan peringkat, laporan guru) + R2 (aset game & cadangan save harian)
-- `src/` — Kode game (`main.ts`, mesin 3D, mode kartun, karakter anime, lalu lintas `game/traffic.ts`, Taman Ria `world/funfair.ts`, 16 misi, 42 NPC, HUD)
+- `src/` — Kode game (`main.ts`, mesin 3D, mode kartun, karakter anime, lalu lintas `game/traffic.ts`, Taman Ria `world/funfair.ts`, 26 misi, 57 NPC, HUD)
 - `dev/showcase.html` — Halaman pratinjau karakter untuk developer (tidak ikut build)
 - `index.html`, `vite.config.ts`, `tsconfig.json` — Halaman utama dan konfigurasi build game
-- `db/schema_dan_seed_d1.sql` — 5 tabel + 2 view SQLite + data 16 misi idiom
+- `db/schema_dan_seed_d1.sql` — 5 tabel + 2 view SQLite + data 26 misi idiom
 - `docs/` — Gambar pratinjau
 
 ## Cara Deploy lewat Browser (Tanpa PowerShell)
@@ -34,7 +34,8 @@ Setiap kali Anda mengubah file di GitHub (misalnya menambah misi di `src/game/da
 | Aksi | PC (default) | HP |
 |---|---|---|
 | Jalan | Panah ↑ ↓ ← → | joystick (separuh kiri layar) |
-| Putar kamera kiri / kanan (rentang 160°) | **A / D** | seret separuh kanan layar |
+| Putar kamera kiri / kanan (160° saat berjalan, bebas 360° saat diam) | **A / D** | seret separuh kanan layar |
+| Lihat depan Wira (wajah & pakaian) | **V** | tombol 📷 |
 | Kamera turun / naik | **S / E** | seret separuh kanan layar |
 | Bicara / ambil paket / naik-turun wahana | **F** / Enter | tombol tangan |
 | Lari | Shift | tombol lari |
@@ -44,14 +45,18 @@ Setiap kali Anda mengubah file di GitHub (misalnya menambah misi di `src/game/da
 
 Skema lama (**WASD** = jalan, **E** = bicara, kamera bebas 360° dengan mouse) bisa dipilih di **⚙️ → Keyboard · Kontrol**.
 
-- **6 area:** Pusat Kota (Daily Life), Pelabuhan (Travel & Directions), Taman Bukit (Nature & Idioms), Distrik Kafe & Kantor (Work & Social), **Kampung Warga** (gang sempit, warung, pos ronda, musala, teras atas bertangga), dan **Taman Ria** di sudut timur laut.
+- **8 area:** Pusat Kota (Daily Life), Pelabuhan (Travel & Directions), Taman Bukit (Nature & Idioms), Distrik Kafe & Kantor (Work & Social), **Kampung Warga** (gang sempit, warung, pos ronda, musala, teras atas bertangga), **Taman Ria** di sudut timur laut, serta di sisi barat **Sekolah** (gedung sekolah, tiang bendera, kantin, lapangan sepak bola & basket — masuk dari Taman Bukit) dan **Stasiun Kereta** (gedung stasiun, 2 peron, papan jadwal, terowongan, dan 2 kereta yang datang & berangkat — masuk dari ujung barat Main Street / Sea Road).
 - **Taman Ria (wahana bisa dinaiki):** Bianglala, Komidi Putar, Ayunan Terbang — dekati papan wahana lalu tekan **F** untuk naik/turun; **Perosotan** (naik tangga, luncuran otomatis) dan **Trampolin** (memantul tinggi). Masuk lewat gerbang dari Distrik Kantor atau dari gang utara Kampung Warga.
 - **Bundaran air mancur** di tengah kota menyambung Main Street dan Harbor Road.
 - **Lalu lintas:** mobil, taksi, angkot, dan motor berjalan di lajur kiri & memutari bundaran searah jarum jam. Jika Wira menghalangi, kendaraan berhenti dan membunyikan klakson dengan marah ("Hey! Watch out!", "Look both ways!").
 - **Jembatan penyeberangan** di atas Main Street dengan tangga di kedua ujung — Wira bisa naik, menyeberang, dan turun.
-- **16 misi idiom:** antar paket dengan membaca label, pilih jawaban dialog, kuis makna idiom, misi dengar (suara), koleksi barang.
+- **26 misi idiom:** antar paket dengan membaca label, pilih jawaban dialog, kuis makna idiom, misi dengar (suara), koleksi barang, naik wahana.
+- **Misi Kampung Warga (m17–m20):** *Home sweet home* (antar hadiah ke tetangga baru di teras atas), *Lend a hand* (cari 3 kemeja yang terbang dari jemuran), *Hit the sack* (minta kunci Mbah Darmo ke cucunya), *Many hands make light work* (kerja bakti: kumpulkan 4 kantong sampah lalu ikuti pesan suara ke tandon air).
+- **Misi Sekolah (m25) & Stasiun (m26):** *Practice makes perfect* (minta izin masuk ruang guru, antar soal latihan, cari 3 bola, beri saran dengan "should/must"), *Better late than never* (antar dompet penumpang; dengarkan pengumuman stasiun untuk menemukan peron yang benar; menyebut jam "a quarter past four").
+- **Misi Taman Ria (m21–m24):** *Have a blast* (beli tiket, naik komidi putar), *On cloud nine* (beli gulali untuk Sekar, naik bianglala bersama), *Butterflies in my stomach* (naik ayunan terbang untuk menyemangati Dika), *Jump for joy* (cari 3 balon Om Popo, meluncur di perosotan, memantul di trampolin). Langkah wahana hanya dihitung bila dinaiki **sampai selesai**.
 - **Pilihan ganda = jawaban Wira:** setiap pilihan di dialog & kuis idiom tampil sebagai balon ucapan Wira. Setelah dipilih, Wira mengucapkannya (teks + suara + animasi bicara), lalu lawan bicara menanggapi — jawaban salah dikoreksi dan pemain bisa memilih lagi.
 - **Hadiah:** XP, koin, kostum (jaket/topi/tas/sepatu), dan kosakata baru di **Notebook**.
+- **Lemari (B):** setiap item tampil sebagai gambar 3D Wira yang memakainya (jaket, topi, tas dari belakang, sepatu dari dekat), plus pratinjau seluruh badan. Ketuk item terkunci untuk mencobanya di pratinjau sebelum membeli.
 - **Pengaturan ⚙️ → Visual style:** **Kartun** (garis tinta & warna pastel) atau **Klasik** (lebih ringan untuk HP lama).
 
 ## Database D1 (isi `db/schema_dan_seed_d1.sql`)
@@ -61,7 +66,7 @@ Skema lama (**WASD** = jalan, **E** = bicara, kamera bebas 360° dengan mouse) b
 | `progress` | Save lengkap (JSON) + ringkasan: XP, level, koin, misi selesai, jumlah kata, pengantaran benar/salah |
 | `mission_log` | Misi yang diselesaikan tiap pemain + jumlah kesalahan |
 | `vocab_progress` | Kata yang sudah dibuka di Notebook |
-| `missions` | Daftar 16 misi (idiom, zona, level CEFR) |
+| `missions` | Daftar 26 misi (idiom, zona, level CEFR) |
 | `leaderboard` (view) | Peringkat XP |
 | `mission_stats` (view) | Jumlah penyelesaian & rata-rata kesalahan per misi |
 
