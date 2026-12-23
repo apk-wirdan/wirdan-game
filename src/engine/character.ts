@@ -10,7 +10,7 @@ import { faces, faceMaterial, faceStyleFor, FACE_K } from './faces';
  * sehingga model hasil Blender nanti tinggal menggantikan modul ini.
  */
 
-export type HatType = 'cap' | 'beanie' | 'bucket' | 'straw' | 'captain' | 'chef' | 'beret' | 'headband' | 'police' | 'sunhat';
+export type HatType = 'cap' | 'beanie' | 'bucket' | 'straw' | 'captain' | 'chef' | 'beret' | 'headband' | 'police' | 'sunhat' | 'songkok' | 'crown' | 'cat' | 'halo';
 export type HairStyle = 'short' | 'spiky' | 'long' | 'bun' | 'pigtails' | 'bald' | 'ponytail' | 'shaggy';
 export type TopStyle = 'jacket' | 'shirt' | 'tshirt' | 'suit' | 'hoodie' | 'coat' | 'raincoat';
 
@@ -62,7 +62,9 @@ const PARENT: Record<BoneName, BoneName | null> = {
 /** tulang tambahan untuk item kustomisasi yang bisa disembunyikan (scale 0) */
 const EXTRA: Record<string, BoneName> = {
   hat_cap: 'head', hat_beanie: 'head', hat_bucket: 'head', hat_straw: 'head', hat_captain: 'head',
-  bag_messenger: 'spine', bag_backpack: 'spine', parcel_back: 'spine', parcel_front: 'spine', phones: 'head',
+  hat_chef: 'head', hat_beret: 'head', hat_headband: 'head', hat_police: 'head', hat_sunhat: 'head',
+  hat_songkok: 'head', hat_crown: 'head', hat_cat: 'head', hat_halo: 'head',
+  bag_messenger: 'spine', bag_backpack: 'spine', bag_cape: 'spine', bag_wings: 'spine', parcel_back: 'spine', parcel_front: 'spine', phones: 'head',
 };
 
 const M = (x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) =>
@@ -288,6 +290,26 @@ function addHat(b: CharacterBuilder, type: HatType, color: string, bone: string,
       break;
     case 'headband':
       b.part(G.cyl, color, M(0, 1.71, 0, 0.222, 0.05, 0.222), bone, o);
+      break;
+    case 'songkok':
+      b.part(G.cyl, color, M(0, 1.79, -0.005, 0.212, 0.17, 0.222), bone, o);
+      break;
+    case 'crown':
+      b.part(new THREE.CylinderGeometry(0.215, 0.2, 0.1, 20), color, M(0, 1.83, 0), bone, o);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        b.part(G.cone, color, M(Math.sin(a) * 0.18, 1.93, Math.cos(a) * 0.18, 0.05, 0.14, 0.05), bone, o);
+        b.part(G.sphereLo, k % 2 ? '#3a86ff' : '#e63946', M(Math.sin(a) * 0.21, 1.83, Math.cos(a) * 0.21, 0.024, 0.024, 0.024), bone, { outline: 0 });
+      }
+      break;
+    case 'cat':
+      for (const s of [-1, 1]) {
+        b.part(G.cone, color, M(s * 0.13, 1.9, 0, 0.075, 0.17, 0.045, 0, 0, -s * 0.28), bone, o);
+        b.part(G.cone, '#f7a8c4', M(s * 0.13, 1.888, 0.03, 0.045, 0.11, 0.025, 0, 0, -s * 0.28), bone, { outline: 0 });
+      }
+      break;
+    case 'halo':
+      b.part(new THREE.TorusGeometry(0.17, 0.02, 8, 28), color, M(0, 2.02, -0.02, 1, 1, 1, Math.PI / 2 - 0.12), bone, o);
       break;
   }
 }
@@ -547,9 +569,18 @@ export function buildCharacter(look: Look, extras = false): BuiltCharacter {
     addHat(b, 'bucket', '#e9b824', 'hat_bucket', 'hat');
     addHat(b, 'straw', '#e9b824', 'hat_straw', 'hat');
     addHat(b, 'captain', '#ffffff', 'hat_captain');
+    for (const t of ['chef', 'beret', 'headband', 'police', 'sunhat', 'songkok', 'crown', 'cat', 'halo'] as const) addHat(b, t, '#ffffff', 'hat_' + t, 'hat');
     b.pre = null;
     addBag('messenger', '#8a5a3c', 'bag_messenger', 'bag');
     addBag('backpack', '#8a5a3c', 'bag_backpack', 'bag');
+    // jubah: lembaran melengkung di punggung + kerah
+    b.part(new THREE.CylinderGeometry(0.21, 0.36, 0.82, 16, 1, true, Math.PI - 1.15, 2.3), '#c1121f', M(0, 0.96, -0.03, 1, 1, 0.8), 'bag_cape', { slot: 'bag' });
+    // sisi dalam (dicerminkan agar terlihat dari depan)
+    b.part(new THREE.CylinderGeometry(0.21, 0.36, 0.82, 16, 1, true, Math.PI - 1.15, 2.3), '#c1121f', M(0, 0.96, -0.03, -0.98, 1, 0.78), 'bag_cape', { slot: 'bag', outline: 0 });
+    b.part(new THREE.TorusGeometry(0.15, 0.03, 8, 20), '#c1121f', M(0, 1.38, -0.01, 1.2, 1, 1, Math.PI / 2), 'bag_cape', { slot: 'bag' });
+    // sayap: tiga helai bulu di tiap sisi
+    for (const s of [-1, 1]) for (const [len, tilt, y] of [[0.34, 1.0, 1.3], [0.28, 1.5, 1.2], [0.2, 2.0, 1.12]])
+      b.part(G.sphere, '#ffffff', M(s * (0.07 + Math.sin(tilt) * len * 0.8), y + Math.cos(tilt) * len * 0.8, -0.2, 0.07, len, 0.028, 0, 0, -s * tilt), 'bag_wings', { slot: 'bag' });
     b.part(G.box, '#c99a5b', M(0, 1.16, -0.28, 0.3, 0.26, 0.2), 'parcel_back');
     b.part(G.box, '#e9d8a6', M(0, 1.16, -0.28, 0.06, 0.265, 0.205), 'parcel_back', { outline: 0 });
     b.part(G.box, '#c99a5b', M(0, 1.1, 0.41, 0.32, 0.24, 0.26), 'parcel_front');

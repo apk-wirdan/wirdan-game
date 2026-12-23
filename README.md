@@ -3,7 +3,11 @@
 Game petualangan 3D bergaya kartun untuk belajar bahasa Inggris (A1–B1). Tokoh utamanya **Wira**, kurir kota kecil.
 Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang siap di-deploy **100% lewat browser GitHub dan Cloudflare Dashboard** (tanpa PowerShell / CLI).
 
-**Baru di versi multipemain**
+**Baru di versi ini**
+- **Pilih gaya saat login:** 4 gaya gratis dan 10 gaya terkunci yang dibuka dengan koin hasil misi.
+- **Log admin** menampilkan email dan lokasi di kota pada setiap catatan; klik nama pemain untuk melihat biodatanya.
+
+**Versi multipemain**
 - Semua pemain berada di **satu kota yang sama** dan saling melihat bergerak secara langsung. Setiap pemain mendapat **misi berbeda** dari server.
 - Pemain **mendaftar dengan akun Gmail**, lalu mengisi nama, alamat, dan umur.
 - **Chat bebas** antar pemain dengan filter kata kurang pantas di server.
@@ -22,10 +26,10 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 - `worker/src/world.ts` — Server dunia bersama (Durable Object + WebSocket): gerakan, chat, pembagian misi, log
 - `src/net/`, `src/game/remotes.ts`, `src/ui/chat.ts`, `src/ui/login.ts` — Sisi multipemain di browser
 - `admin.html`, `src/admin/` — Panel admin
-- `src/` — Kode game (`main.ts`, mesin 3D, mode kartun, karakter anime, lalu lintas `game/traffic.ts`, Taman Ria `world/funfair.ts`, 26 misi, 57 NPC, HUD)
+- `src/` — Kode game (`main.ts`, mesin 3D, mode kartun, karakter anime, lalu lintas `game/traffic.ts`, Taman Ria `world/funfair.ts`, Kebun Binatang `world/zoo.ts`, Taman Bunga & danau `world/garden.ts`, kereta gantung `world/cablecar.ts`, 35 misi, 70 NPC, HUD)
 - `dev/showcase.html` — Halaman pratinjau karakter untuk developer (tidak ikut build)
 - `index.html`, `vite.config.ts`, `tsconfig.json` — Halaman utama dan konfigurasi build game
-- `db/schema_dan_seed_d1.sql` — 9 tabel + 2 view SQLite + data 26 misi idiom
+- `db/schema_dan_seed_d1.sql` — 9 tabel + 2 view SQLite + data 35 misi idiom
 - `docs/` — Gambar pratinjau
 
 ## Cara Deploy lewat Browser (Tanpa PowerShell)
@@ -43,7 +47,7 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 7. **Tentukan admin (wajib untuk panel admin):** Buka Worker `wirdan-game` → **Settings → Variables and Secrets → Add** → Type: **Secret**, Name: `ADMIN_EMAILS`, Value: email Google admin (beberapa email dipisah koma) → **Deploy**. Opsional: secret `ADMIN_TOKEN` untuk mengelola aset R2 / laporan lewat API.
 8. **Verifikasi:** Buka `https://wirdan-game.<subdomain>.workers.dev/api/health` dan pastikan `"dbConnected": true`, `"googleLogin": true`, dan `"admins": true`. Lalu buka alamat game untuk bermain dan `/admin` untuk memantau.
 
-**Memperbarui dari versi lama:** timpa semua file di GitHub (tetap isi `database_id` milik Anda), jalankan ulang seluruh isi `db/schema_dan_seed_d1.sql` di Console D1 (data lama tidak terhapus), lalu lakukan langkah 6–8. Pemain lama yang mendaftar dari browser yang sama akan membawa progresnya.
+**Memperbarui dari versi lama:** timpa semua file di GitHub (tetap isi `database_id` milik Anda), jalankan ulang seluruh isi `db/schema_dan_seed_d1.sql` di Console D1 (data lama tidak terhapus), lalu lakukan langkah 6–8. Pemain lama yang mendaftar dari browser yang sama akan membawa progresnya. Pemain yang terakhir berada di bekas area stasiun lama akan mulai lagi di alun-alun; progres dan koinnya tetap.
 
 Setiap kali Anda mengubah file di GitHub (misalnya menambah misi di `src/game/data/missions.ts`), Cloudflare akan **build dan deploy ulang secara otomatis**.
 
@@ -64,23 +68,30 @@ Setiap kali Anda mengubah file di GitHub (misalnya menambah misi di `src/game/da
 
 Skema lama (**WASD** = jalan, **E** = bicara, kamera bebas 360° dengan mouse) bisa dipilih di **⚙️ → Keyboard · Kontrol**.
 
-- **8 area:** Pusat Kota (Daily Life), Pelabuhan (Travel & Directions), Taman Bukit (Nature & Idioms), Distrik Kafe & Kantor (Work & Social), **Kampung Warga** (gang sempit, warung, pos ronda, musala, teras atas bertangga), **Taman Ria** di sudut timur laut, serta di sisi barat **Sekolah** (gedung sekolah, tiang bendera, kantin, lapangan sepak bola & basket — masuk dari Taman Bukit) dan **Stasiun Kereta** (gedung stasiun, 2 peron, papan jadwal, terowongan, dan 2 kereta yang datang & berangkat — masuk dari ujung barat Main Street / Sea Road).
+- **10 area:** Pusat Kota (Daily Life), Pelabuhan (Travel & Directions), Taman Bukit (Nature & Idioms), Distrik Kafe & Kantor (Work & Social), **Kampung Warga** (gang sempit, warung, pos ronda, musala, teras atas bertangga), **Taman Ria** di sudut timur laut, serta di sisi barat **Sekolah** (gedung sekolah, tiang bendera, kantin, lapangan sepak bola & basket — masuk dari Taman Bukit atau Kebun Binatang), **Kebun Binatang** (ujung barat Main Street), dan **Taman Bunga** (ujung barat Sea Road). **Stasiun Kereta Gantung** ada di sudut barat laut Pusat Kota.
+- **Kebun Binatang:** gajah, jerapah, singa, orangutan, pinguin, dan komodo berjalan di kandangnya masing-masing. Ada jalan tembus ke Sekolah dan Taman Bunga.
+- **Taman Bunga & danau:** hamparan bunga, rumah kaca, kincir angin, dan danau dengan pulau kecil. **Tiga perahu angsa** berkeliling pulau; tunggu perahu singgah di dermaga (paling lama ±10 detik), lalu tekan **F**. Satu putaran 50 detik.
+- **Kereta gantung:** dua gondola bolak-balik antara stasiun Pusat Kota dan **stasiun mini di Taman Ria**, bisa dinaiki dari kedua ujung dengan **F**. Perjalanan 36 detik; gondola berikutnya datang paling lama ±36 detik (hitung mundur tampil di layar). Selama perahu/gondola berjalan pemain tidak bisa turun. Jadwalnya memakai jam perangkat, jadi pemain lain melihat gondola di tempat yang sama selama jam perangkatnya tepat. Atur waktu di `CABLE` (`src/world/cablecar.ts`) dan `BOAT` (`src/world/garden.ts`).
 - **Taman Ria (wahana bisa dinaiki):** Bianglala, Komidi Putar, Ayunan Terbang — dekati papan wahana lalu tekan **F** untuk naik/turun; **Perosotan** (naik tangga, luncuran otomatis) dan **Trampolin** (memantul tinggi). Masuk lewat gerbang dari Distrik Kantor atau dari gang utara Kampung Warga.
-- **Sungai hutan:** ujung barat kanal berbelok ke utara masuk ke hutan Taman Bukit lalu mengalir ke gorong-gorong; ada jembatan kayu dari hutan ke gerbang Sekolah. Sekolah dan hutan dibatasi dinding; Stasiun dipagari besi dengan gerbang di Main Street & Sea Road. Stasiun & Sekolah punya parkiran mobil/motor serta meja-kursi (berpayung).
+- **Sungai hutan:** ujung barat kanal berbelok ke utara masuk ke hutan Taman Bukit lalu mengalir ke gorong-gorong; ada jembatan kayu dari hutan ke gerbang Sekolah. Sekolah dan hutan dibatasi dinding; Kebun Binatang & Taman Bunga dipagari besi dengan gerbang di Main Street & Sea Road. Sekolah punya parkiran mobil/motor serta meja-kursi (berpayung).
 - **Bundaran air mancur** di tengah kota menyambung Main Street dan Harbor Road.
 - **Lalu lintas:** mobil, taksi, angkot, dan motor berjalan di lajur kiri & memutari bundaran searah jarum jam. Jika Wira menghalangi, kendaraan berhenti dan membunyikan klakson dengan marah ("Hey! Watch out!", "Look both ways!").
 - **Jembatan penyeberangan** di atas Main Street dengan tangga di kedua ujung — Wira bisa naik, menyeberang, dan turun.
-- **26 misi idiom:** antar paket dengan membaca label, pilih jawaban dialog, kuis makna idiom, misi dengar (suara), koleksi barang, naik wahana.
+- **35 misi idiom:** antar paket dengan membaca label, pilih jawaban dialog, kuis makna idiom, misi dengar (suara), koleksi barang, naik wahana.
 - **Misi Kampung Warga (m17–m20):** *Home sweet home* (antar hadiah ke tetangga baru di teras atas), *Lend a hand* (cari 3 kemeja yang terbang dari jemuran), *Hit the sack* (minta kunci Mbah Darmo ke cucunya), *Many hands make light work* (kerja bakti: kumpulkan 4 kantong sampah lalu ikuti pesan suara ke tandon air).
-- **Misi Sekolah (m25) & Stasiun (m26):** *Practice makes perfect* (minta izin masuk ruang guru, antar soal latihan, cari 3 bola, beri saran dengan "should/must"), *Better late than never* (antar dompet penumpang; dengarkan pengumuman stasiun untuk menemukan peron yang benar; menyebut jam "a quarter past four").
+- **Misi Sekolah (m25):** *Practice makes perfect* (minta izin masuk ruang guru, antar soal latihan, cari 3 bola, beri saran dengan "should/must").
+- **Misi Stasiun (m26, m35):** *Better late than never* (antar dompet penumpang; dengarkan pengumuman untuk menemukan peron yang benar; menyebut jam "a quarter past four"), *The sky's the limit* (naik kereta gantung mengantar surat ke operator stasiun mini, lalu naik lagi untuk kembali).
+- **Misi Kebun Binatang (m27–m30):** *Hold your horses* (cari 3 keranjang daun, "taller than"), *Monkey business* (cari barang Bimo yang diambil orangutan), *The elephant in the room* (pesan suara, membicarakan masalah dengan sopan), *The lion's share* (membagi makanan, "the most").
+- **Misi Taman Bunga (m31–m34):** *Fresh as a daisy* (buket untuk Oma Ros), *Rock the boat* (naik perahu angsa, mendamaikan Pak Jaka & Kirana), *Nip it in the bud* (cabut 4 gulma, pesan suara ke kincir angin), *Turn over a new leaf* (benih untuk Tegar).
 - **Misi Taman Ria (m21–m24):** *Have a blast* (beli tiket, naik komidi putar), *On cloud nine* (beli gulali untuk Sekar, naik bianglala bersama), *Butterflies in my stomach* (naik ayunan terbang untuk menyemangati Dika), *Jump for joy* (cari 3 balon Om Popo, meluncur di perosotan, memantul di trampolin). Langkah wahana hanya dihitung bila dinaiki **sampai selesai**.
 - **Pilihan ganda = jawaban Wira:** setiap pilihan di dialog & kuis idiom tampil sebagai balon ucapan Wira. Setelah dipilih, Wira mengucapkannya (teks + suara + animasi bicara), lalu lawan bicara menanggapi — jawaban salah dikoreksi dan pemain bisa memilih lagi.
 - **Hadiah:** XP, koin, kostum (jaket/topi/tas/sepatu), dan kosakata baru di **Notebook**.
 - **Lemari (B):** setiap item tampil sebagai gambar 3D Wira yang memakainya (jaket, topi, tas dari belakang, sepatu dari dekat), plus pratinjau seluruh badan. Ketuk item terkunci untuk mencobanya di pratinjau sebelum membeli.
+- **Gaya lengkap:** pilih di layar login, layar judul, atau Lemari. Gaya gratis langsung dipakai; gaya terkunci (60–200 koin) bisa dicoba dulu lalu dibuka dengan koin. Harga gaya = jumlah harga item yang belum dimiliki. Atur daftarnya di `src/game/data/styles.ts` dan harga item di `src/game/data/items.ts`.
 - **Pengaturan ⚙️ → Visual style:** **Kartun** (garis tinta & warna pastel) atau **Klasik** (lebih ringan untuk HP lama).
 
 ## Multipemain
-- **Satu server, misi berbeda:** pemain baru langsung mendapat salah satu dari 9 misi pembuka yang paling sedikit dikerjakan pemain lain yang sedang online. Setelah misi selesai, server memilihkan misi berikutnya dengan cara yang sama. Misi yang sudah setengah jalan tidak diganti, dan pemain tetap bebas memilih misi lain di Checklist. Bila pemain lebih banyak daripada misi yang terbuka, sebagian akan mendapat misi yang sama.
+- **Satu server, misi berbeda:** pemain baru langsung mendapat salah satu dari 11 misi pembuka yang paling sedikit dikerjakan pemain lain yang sedang online. Setelah misi selesai, server memilihkan misi berikutnya dengan cara yang sama. Misi yang sudah setengah jalan tidak diganti, dan pemain tetap bebas memilih misi lain di Checklist. Bila pemain lebih banyak daripada misi yang terbuka, sebagian akan mendapat misi yang sama.
 - **NPC, paket, dan barang misi milik masing-masing pemain**, jadi pemain tidak saling berebut.
 - **Satu akun = satu permainan aktif.** Bila akun yang sama dibuka di perangkat lain, permainan di perangkat lama dihentikan.
 - **Batas pemain:** `MAX_PLAYERS` di `wrangler.toml` (bawaan 60 pemain online). Posisi dikirim maksimal 5× per detik dan hanya saat bergerak, untuk menghemat kuota Cloudflare. Untuk satu kelas yang bermain berjam-jam setiap hari, pantau pemakaian di Dashboard; paket gratis punya batas harian.
@@ -91,12 +102,13 @@ Pesan disaring **di server** sebelum dikirim ke pemain lain. Kata kasar diganti 
 ### Panel admin (`/admin`)
 - **Pemain:** nama, email, umur, alamat, status online, lokasi di dalam kota, misi terakhir + langkahnya, level.
 - **Peta** posisi pemain yang sedang online (diperbarui tiap 5 detik).
-- **Log:** daftar, masuk, keluar, pindah area, misi dimulai/selesai, dan chat. Klik satu pemain untuk melihat log miliknya saja.
+- **Log:** daftar, masuk, keluar, pindah area, misi dimulai/selesai, dan chat. Setiap catatan menampilkan email dan lokasi pemain di dalam kota. Klik satu pemain (di tabel atau di log) untuk melihat biodata, lokasi sekarang/terakhir (★ di peta), dan log miliknya saja. Lokasi yang dimaksud adalah lokasi **di dalam game**, bukan GPS.
+- **Bersihkan log:** tombol 🧹 menghapus log yang sedang ditampilkan — semua pemain atau satu pemain yang dipilih, semua jenis atau satu jenis — seluruhnya atau hanya yang lebih lama dari 7/30/90 hari. Jumlahnya ditampilkan dulu sebelum dihapus. Log yang dihapus tidak bisa dikembalikan; akun, biodata, koin, dan progres misi tidak berubah.
 
 ### Data pribadi
 Game menyimpan nama, email, alamat, umur, lokasi di dalam game, misi, dan chat. Pemain lain hanya melihat **nama**, posisi, misi, dan chat; email, alamat, dan umur hanya terlihat admin. Formulir meminta persetujuan, termasuk izin orang tua/wali untuk pemain di bawah 18 tahun. Data disimpan sampai Anda menghapusnya. Contoh di Console D1:
 ```sql
--- hapus log yang lebih lama dari 90 hari
+-- hapus log yang lebih lama dari 90 hari (sama dengan tombol Bersihkan log di panel admin)
 DELETE FROM activity_log WHERE at < (unixepoch() - 90*86400) * 1000;
 -- hapus seorang pemain beserta seluruh datanya
 DELETE FROM players WHERE id = (SELECT player_id FROM accounts WHERE email = 'pemain@gmail.com');
@@ -143,6 +155,7 @@ File bisa diunggah lewat Dashboard → **R2 → wirdan-assets → Upload** lalu 
 | `GET /api/leaderboard?limit=20` | **Login** — papan peringkat |
 | `GET /r2/<kunci>` | Unduh file dari R2 |
 | `GET /api/admin/players` · `/live` · `/logs?player=&type=&before=` | **Admin** — data untuk panel admin |
+| `DELETE /api/admin/logs?upto=&player=&type=&days=` · `GET /api/admin/logs/count` | **Admin** — bersihkan log / hitung dulu yang akan dihapus |
 | `GET /api/admin/report` | **Admin** — laporan guru: jumlah pemain, rata-rata XP, statistik per misi |
 | `GET /api/admin/assets` · `PUT` / `DELETE /api/admin/assets/<kunci>` | **Admin** — kelola file R2 |
 | `GET /api/admin/backups/:id` | **Admin** — daftar cadangan save seorang pemain |

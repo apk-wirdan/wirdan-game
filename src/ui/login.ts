@@ -13,7 +13,7 @@ export interface Account { email: string; admin: boolean; profile: Profile }
  * Pintu masuk game: login Google lalu isi biodata.
  * Mengembalikan akun pemain, atau null bila game berjalan tanpa server.
  */
-export async function requireAccount(root: HTMLElement, legacyId: string | null, onRegistered: (id: string) => void): Promise<Account | null> {
+export async function requireAccount(root: HTMLElement, legacyId: string | null, onRegistered: (id: string) => void, mountStyles: (box: HTMLElement) => void): Promise<Account | null> {
   for (;;) {
     let me: Me;
     try {
@@ -27,8 +27,10 @@ export async function requireAccount(root: HTMLElement, legacyId: string | null,
     }
     if (!me.session) {
       root.innerHTML = card(`<div class="font-head text-[22px] mt-2">City Courier · English Adventure</div>
-        <p class="text-[18px] mt-3 leading-snug">Main bersama teman dalam satu kota! Masuk dengan akun Gmail untuk mendaftar atau melanjutkan permainan.</p>
-        <div class="mt-4" data-signin></div>`);
+        <p class="text-[18px] mt-2 leading-snug">Pilih gayamu, lalu masuk dengan akun Gmail untuk bermain bersama teman.</p>
+        <div data-styles></div>
+        <div class="mt-3" data-signin></div>`);
+      mountStyles(root.querySelector<HTMLElement>('[data-styles]')!);
       await signIn(root.querySelector<HTMLElement>('[data-signin]')!, me);
       continue;
     }

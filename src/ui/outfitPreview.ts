@@ -14,12 +14,18 @@ export type PreviewView = 'full' | ItemSlot;
 interface Shot { target: [number, number, number]; yaw: number; dist: number; pitch: number; fov: number }
 
 const SHOTS: Record<PreviewView, Shot> = {
-  full: { target: [0, 0.86, 0], yaw: 0.45, dist: 4.1, pitch: 0.12, fov: 30 },
+  full: { target: [0, 0.98, 0], yaw: 0.45, dist: 4.6, pitch: 0.12, fov: 30 },
   jacket: { target: [0, 1.12, 0], yaw: 0.5, dist: 2.75, pitch: 0.1, fov: 30 },
   hat: { target: [0, 1.6, 0], yaw: 0.55, dist: 1.35, pitch: 0.22, fov: 30 },
   // tas dilihat dari belakang-samping kiri (sisi tempat tas selempang)
   bag: { target: [0, 1.0, -0.05], yaw: -2.35, dist: 2.1, pitch: 0.18, fov: 30 },
   shoes: { target: [0, 0.14, 0.02], yaw: 0.6, dist: 1.35, pitch: 0.35, fov: 30 },
+};
+/** item yang lebih besar dari bingkai bawaan */
+const WIDE: Record<string, Shot> = {
+  cape: { ...SHOTS.bag, dist: 2.9 }, wings: { target: [0, 1.15, -0.05], yaw: 2.7, dist: 2.7, pitch: 0.1, fov: 30 },
+  chef: { ...SHOTS.hat, target: [0, 1.7, 0], dist: 1.75 }, crown: { ...SHOTS.hat, target: [0, 1.66, 0], dist: 1.6 }, halo: { ...SHOTS.hat, target: [0, 1.68, 0], dist: 1.6 },
+  cat: { ...SHOTS.hat, target: [0, 1.62, 0], dist: 1.6 }, sunhat: { ...SHOTS.hat, dist: 1.6 },
 };
 
 export class OutfitPreview {
@@ -68,7 +74,7 @@ export class OutfitPreview {
     const c = curve.uCurveCenter.value;
     ch.root.position.set(c.x, c.y, c.z);
     ch.root.updateMatrixWorld(true);
-    const s = SHOTS[view];
+    const s = (view === 'hat' || view === 'bag') && WIDE[ITEM_BY_ID[equipped[view]].variant ?? ''] || SHOTS[view];
     const t = new THREE.Vector3(...s.target).multiplyScalar(ch.root.scale.x).add(ch.root.position);
     this.camera.fov = s.fov;
     this.camera.aspect = w / h;

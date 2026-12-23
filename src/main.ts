@@ -23,6 +23,8 @@ import { Remotes } from './game/remotes';
 import { MISSION_BY_ID } from './game/data/missions';
 import { ZONES, zoneAt } from './world/zones';
 import { ChatBox } from './ui/chat';
+import { mountStylePicker } from './ui/stylePicker';
+import { wearStyle, type Style } from './game/data/styles';
 import { profileForm, requireAccount, type Account } from './ui/login';
 
 async function boot(hotData: unknown) {
@@ -159,12 +161,14 @@ async function boot(hotData: unknown) {
   let talkTimer = 0;
   let carrying = 0;
   const setBone = (name: string, on: boolean) => wira.bones[name]?.scale.setScalar(on ? 1 : 0.0001);
+  let riding: { ride: Ride; run: RideRun } | null = null;
   const player: PlayerApi = {
     position: body.position,
     give() { giveTimer = 1.15; anim.play('Interact', 0.15, true); },
     talk() { talkTimer = 1.6; },
     setCarrying(n) { carrying = n; },
     teleport(x, z) { body.position.set(x, world.groundAt(x, z) + 0.35, z); body.velocity.set(0, 0, 0); },
+    restPos() { const p = riding ? riding.run.exit : body.position; return [p.x, p.y, p.z]; },
     applyLook() { dressWira(wira, saves.state.equipped); net.outfit(saves.state.equipped); },
   };
   player.applyLook();
@@ -173,7 +177,6 @@ async function boot(hotData: unknown) {
   const npcs = spawnNpcs(scene, world, city);
   const traffic = new Traffic();
   scene.add(traffic.group);
-  let riding: { ride: Ride; run: RideRun } | null = null;
   let slideT = 0;
   let honkToastAt = -1e9;
   const playHonks = (events: ReturnType<Traffic['update']>) => {
@@ -315,8 +318,9 @@ async function boot(hotData: unknown) {
     title.innerHTML = `<div class="paper p-6 text-center paper-tilt" style="max-width:560px;width:100%">
       <h1 class="logo">Wirdan-Game</h1>
       <div class="font-head text-[22px] mt-2">City Courier · English Adventure</div>
-      <p class="text-[18px] mt-3 leading-snug">Jadilah <b>Wira</b>, kurir muda di kota kecil yang hidup. Warga kota berbicara bahasa Inggris — baca label paket, pilih jawaban yang sopan, dengarkan pesan suara, dan pecahkan arti idiom!</p>
-      <div class="flex flex-col gap-2 mt-4">
+      <p class="text-[17px] mt-2 leading-snug">Jadilah <b>Wira</b>, kurir muda di kota kecil yang hidup. Warga kota berbicara bahasa Inggris — baca label paket, pilih jawaban yang sopan, dengarkan pesan suara, dan pecahkan arti idiom!</p>
+      <div data-styles></div>
+      <div class="flex flex-col gap-2 mt-3">
         ${has ? `<button class="ink-btn primary text-center" data-start="continue">Lanjutkan ▸ <span class="opacity-70">(${done}/${MISSIONS.length} jobs)</span></button>` : ''}
         <button class="ink-btn ${has ? '' : 'primary'} text-center" data-start="new">${has ? 'Mulai dari awal' : 'Mulai main ▸'}</button>
       </div>
@@ -326,9 +330,19 @@ async function boot(hotData: unknown) {
         <button class="mini" data-act="profile">Ubah biodata</button><button class="mini" data-act="logout">Keluar</button>
         ${account.admin ? '<a class="mini" href="/admin">Panel admin</a>' : ''}</div>` : ''}
     </div>`;
+    mountStylePicker(title.querySelector<HTMLElement>('[data-styles]')!, {
+      state: () => ({ ...saves.state, signedIn: true }),
+      onWear: (st) => { if (wearStyle(saves.state, st)) { player.applyLook(); saves.save(); game.refresh(); } },
+    });
   }
   void (async () => {
-    account = await requireAccount(title, saves.legacyId(), (id) => saves.adoptLegacy(id));
+    /** gaya gratis yang dipilih di layar login; dipakai setelah save pemain dimuat */
+    let chosen: Style | null = null;
+    const guest = newSave();
+    account = await requireAccount(title, saves.legacyId(), (id) => saves.adoptLegacy(id), (box) => mountStylePicker(box, {
+      state: () => ({ ...guest, signedIn: false }),
+      onWear: (st) => { if (wearStyle(guest, st)) chosen = st; },
+    }));
     document.getElementById('chat')!.hidden = !account;
     for (;;) {
       try { await saves.connect(account?.profile.id ?? null, hotSave); break; } catch {
@@ -336,6 +350,7 @@ async function boot(hotData: unknown) {
         await new Promise((ok) => title.querySelector('button')!.addEventListener('click', ok, { once: true }));
       }
     }
+    if (chosen && wearStyle(saves.state, chosen)) saves.save();
     applyQuality();
     player.applyLook();
     placePlayer();
@@ -427,13 +442,17 @@ async function boot(hotData: unknown) {
       speedNow = 0;
       anim.play('Sit', 0.3);
       anim.update(dt);
-      hud.setPrompt(input.isTouch ? '✋' : talkKey(), `Get off · Turun`);
+      const locked = riding.run.locked?.() ?? false;
+      if (locked) hud.setPrompt(null, '');
+      else hud.setPrompt(input.isTouch ? '✋' : talkKey(), `Get off · Turun`);
       input.consumeJump();
       const finished = riding.run.done(elapsed);
-      if (finished || (input.consumeAct() && !lock)) {
+      const wantsOff = input.consumeAct() && !lock && !finished;
+      if (wantsOff && locked) hud.toast('Please stay seated until we stop! <span class="opacity-70">Tetap duduk sampai berhenti ya!</span>', 2500);
+      if (finished || (wantsOff && !locked)) {
         body.position.copy(riding.run.exit).add(new THREE.Vector3(0, body.radius + 0.05, 0));
         body.lastSafe.copy(body.position);
-        hud.toast(`That was fun! <span class="opacity-70">Seru sekali!</span> 🎉`, 2500);
+        if (finished) hud.toast(`That was fun! <span class="opacity-70">Seru sekali!</span> 🎉`, 2500);
         // misi 'ride' hanya dihitung bila wahana dinaiki sampai selesai
         if (finished) void game.onActivity(riding.ride.id);
         else if (game.wantsActivity(riding.ride.id)) hud.toast('Stay until the ride stops to finish the job! <span class="opacity-70">Naik sampai wahana berhenti.</span>', 3500);
@@ -507,19 +526,22 @@ async function boot(hotData: unknown) {
       // interaksi: NPC atau wahana
       const near = game.nearNpc;
       let nearRide: Ride | null = null;
-      if (!near) for (const r of city.funfair.rides) if (Math.hypot(r.spot.x - body.position.x, r.spot.z - body.position.z) < 2.6) nearRide = r;
+      if (!near) for (const r of city.rides) if (Math.hypot(r.spot.x - body.position.x, r.spot.z - body.position.z) < 2.6) nearRide = r;
+      const rideWait = nearRide?.wait?.() ?? 0;
       const actKey = input.isTouch ? '✋' : talkKey();
       if (near && !lock) hud.setPrompt(actKey, `Talk to ${near.def.name}`);
-      else if (nearRide && !lock) hud.setPrompt(actKey, `Ride the ${nearRide.name} · Naik ${nearRide.nameId}`);
+      else if (nearRide && !lock) hud.setPrompt(actKey, rideWait > 0 ? `${nearRide.name}: next in ${rideWait}s · ${rideWait} detik lagi` : `Ride the ${nearRide.name} · Naik ${nearRide.nameId}`);
       else hud.setPrompt(null, '');
       if (input.consumeAct() && !lock) {
         if (near) {
           facing = Math.atan2(near.pos.x - body.position.x, near.pos.z - body.position.z);
           void game.interact(near.def.id);
+        } else if (nearRide && rideWait > 0) {
+          hud.toast(`⏳ The next ${nearRide.name} arrives in ${rideWait} seconds. <span class="opacity-70">Tunggu sebentar, ya!</span>`, 2500);
         } else if (nearRide) {
           riding = { ride: nearRide, run: nearRide.start(elapsed) };
           audio.sfx('ride');
-          hud.toast(`🎡 <b>${nearRide.name}</b> = ${nearRide.nameId}. Enjoy the ride! <span class="opacity-70">(${talkKey()} = get off · turun)</span>`, 4500);
+          hud.toast(`${{ boat: '🦢', cablecar: '🚡' }[nearRide.id] ?? '🎡'} <b>${nearRide.name}</b> = ${nearRide.nameId}. Enjoy the ride! <span class="opacity-70">(${talkKey()} = get off · turun)</span>`, 4500);
         }
       }
     }
@@ -582,7 +604,7 @@ async function boot(hotData: unknown) {
   game.refresh();
   applyQuality();
   // hook kecil untuk pengujian otomatis / debugging dari konsol
-  (window as unknown as Record<string, unknown>).__wirdan = { net, remotes, game, player, saves, traffic, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
+  (window as unknown as Record<string, unknown>).__wirdan = { net, remotes, city, world, body, npcs, game, player, saves, traffic, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
   addEventListener('pagehide', () => { if (started) { game.save(); void saves.flush(true); } });
   void ICON;
 }

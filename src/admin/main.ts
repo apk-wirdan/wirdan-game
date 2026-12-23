@@ -13,7 +13,7 @@ interface Row {
   mission_id: string | null; mission_step: number | null; mission_state: string | null; mission_at: number | null;
   level: number | null; missions_done: number | null;
 }
-interface Log { id: number; player_id: string; name: string; at: number; type: string; detail: string | null; original: string | null; zone: ZoneId | null; x: number | null; z: number | null }
+interface Log { id: number; player_id: string; name: string; email: string | null; at: number; type: string; detail: string | null; original: string | null; zone: ZoneId | null; x: number | null; z: number | null }
 
 const root = document.getElementById('admin')!;
 const LIVE_MS = 5000;
@@ -41,8 +41,8 @@ const LOG_TEXT: Record<string, (l: Log) => string> = {
 };
 
 class SignedOut extends Error {}
-async function get<T>(path: string): Promise<T> {
-  const r = await fetch(path, { cache: 'no-store' });
+async function get<T>(path: string, method = 'GET'): Promise<T> {
+  const r = await fetch(path, { method, cache: 'no-store' });
   if (r.status === 401 || r.status === 403) throw new SignedOut();
   if (!r.ok) throw new Error(`Server menjawab ${r.status}`);
   return await r.json() as T;
@@ -71,12 +71,21 @@ function dashboard(email: string): void {
       <input id="q" type="search" placeholder="Cari nama, email, alamat" aria-label="Cari pemain"></div>
       <div class="scroll"><table><thead><tr><th>Pemain</th><th>Umur</th><th>Alamat</th><th>Status</th><th>Lokasi</th><th>Misi terakhir</th><th>Kemajuan</th></tr></thead><tbody id="rows"></tbody></table></div></section>
     <div class="cols">
-      <section class="panel"><div class="head"><h2>Lokasi pemain online</h2></div><canvas id="map"></canvas></section>
+      <section class="panel"><div class="head"><h2>Lokasi pemain</h2></div><canvas id="map"></canvas></section>
       <section class="panel"><div class="head"><h2 id="log-title">Log semua pemain</h2>
-        <div style="display:flex;gap:8px"><button id="all" hidden>Semua pemain</button>
-        <select id="type" aria-label="Jenis log"><option value="">Semua</option><option value="misi">Misi</option><option value="chat">Chat</option><option value="disensor">Chat disensor</option><option value="pindah">Pindah lokasi</option><option value="masuk">Masuk</option><option value="keluar">Keluar</option><option value="daftar">Daftar</option></select></div></div>
+        <div class="tools"><button id="all" hidden>Semua pemain</button>
+        <select id="type" aria-label="Jenis log"><option value="">Semua</option><option value="misi">Misi</option><option value="chat">Chat</option><option value="disensor">Chat disensor</option><option value="pindah">Pindah lokasi</option><option value="masuk">Masuk</option><option value="keluar">Keluar</option><option value="daftar">Daftar</option></select>
+        <button id="clear" class="danger" disabled>🧹 Bersihkan log</button></div></div>
+        <p id="log-note" class="on" role="status" hidden></p>
+        <div id="bio"></div>
         <div class="scroll"><ul class="logs" id="logs"></ul><button id="more" hidden style="margin-top:10px">Muat lebih banyak</button></div></section>
-    </div>`;
+    </div>
+    <dialog id="clear-box" class="panel" aria-labelledby="clear-title"><h2 id="clear-title">Bersihkan log</h2>
+      <p>Pemain: <b id="clear-who"></b><br>Jenis: <b id="clear-type"></b></p>
+      <label>Hapus catatan <select id="clear-days"><option value="0">semuanya</option><option value="7">lebih lama dari 7 hari</option><option value="30">lebih lama dari 30 hari</option><option value="90">lebih lama dari 90 hari</option></select></label>
+      <p id="clear-count" aria-live="polite"></p>
+      <p class="muted">Yang dihapus hanya catatan log dan tidak bisa dikembalikan. Akun, biodata, koin, dan progres misi tetap ada.</p>
+      <div class="tools"><button id="clear-no">Batal</button><button id="clear-yes" class="danger" disabled>Hapus</button></div></dialog>`;
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   let players: Row[] = [];
   let live = new Map<string, PublicPlayer>();
@@ -111,16 +120,37 @@ function dashboard(email: string): void {
         <td>Lv ${p.level ?? 1}<small>${p.missions_done ?? 0} misi selesai</small></td></tr>`;
     }).join('') || `<tr><td colspan="7" class="muted">${players.length ? 'Tidak ada pemain yang cocok.' : 'Belum ada pemain yang mendaftar.'}</td></tr>`;
   };
-  const drawLive = () => drawMap($<HTMLCanvasElement>('map'), rects, null, 0, null, [...live.values()]);
+  /** posisi sekarang (online) atau terakhir (offline) di dalam kota */
+  const spot = (p: Row) => {
+    const at = live.get(p.id) ?? p;
+    return at.x !== null && at.z !== null ? { x: at.x, z: at.z } : null;
+  };
+  const drawLive = () => {
+    const p = players.find((x) => x.id === selected);
+    drawMap($<HTMLCanvasElement>('map'), rects, null, 0, p ? spot(p) : null, [...live.values()]);
+  };
+  /** kartu biodata pemain yang dipilih, di atas log-nya */
+  const drawBio = () => {
+    const p = players.find((x) => x.id === selected);
+    if (!p) { $('bio').innerHTML = ''; return; }
+    const at = spot(p), on = live.has(p.id);
+    const row = (k: string, v: string) => `<dt>${k}</dt><dd>${v}</dd>`;
+    $('bio').innerHTML = `<dl class="bio">${row('Nama', esc(p.name))}${row('Email', esc(p.email))}${row('Umur', `${p.age} tahun`)}${row('Alamat', esc(p.address))}
+      ${row('Terdaftar', when(p.created_at))}${row('Status', on ? '<span class="on">● Online</span>' : `Offline, terakhir ${when(p.seen_at)}`)}
+      ${row(on ? 'Lokasi sekarang' : 'Lokasi terakhir', at ? `${place(at.x, at.z)}<small>Ditandai ★ di peta</small>` : 'Belum pernah masuk kota')}</dl>`;
+  };
   const drawLogs = () => {
-    $('logs').innerHTML = logs.map((l) => `<li><time>${when(l.at)}</time><b>${esc(l.name)}</b> ${LOG_TEXT[l.type]?.(l) ?? esc(l.type)}</li>`).join('') || '<li class="muted">Belum ada catatan.</li>';
+    $<HTMLButtonElement>('clear').disabled = !logs.length;
+    $('logs').innerHTML = logs.map((l) => `<li><time>${when(l.at)}</time><button class="who" data-player="${esc(l.player_id)}" title="Lihat biodata">${esc(l.name)}</button> ${LOG_TEXT[l.type]?.(l) ?? esc(l.type)}
+      <small>${l.email ? `✉ ${esc(l.email)}` : ''}${l.x !== null && l.z !== null ? ` · 📍 ${zoneName(l.zone)} (x ${Math.round(l.x)}, z ${Math.round(l.z)})` : ''}</small></li>`).join('') || '<li class="muted">Belum ada catatan.</li>';
   };
 
-  const loadPlayers = () => guard(async () => { players = await get<Row[]>('/api/admin/players'); drawRows(); });
+  const loadPlayers = () => guard(async () => { players = await get<Row[]>('/api/admin/players'); drawRows(); drawBio(); });
   const loadLive = () => guard(async () => {
     live = new Map((await get<PublicPlayer[]>('/api/admin/live')).map((p) => [p.id, p]));
     if ([...live.keys()].some((id) => !players.some((p) => p.id === id))) await loadPlayers();
     drawRows();
+    drawBio();
     drawLive();
   });
   /** `older` = tambah halaman berikutnya; tanpa itu hanya mengambil yang terbaru */
@@ -143,7 +173,59 @@ function dashboard(email: string): void {
     $('all').hidden = !p;
     logs = [];
     drawRows();
+    drawBio();
+    drawLive();
     void loadLogs();
+  };
+
+  // ---------- bersihkan log (sesuai pemain & jenis yang sedang ditampilkan) ----------
+  const box = $<HTMLDialogElement>('clear-box'), yes = $<HTMLButtonElement>('clear-yes'), days = $<HTMLSelectElement>('clear-days');
+  /** saringan saat dialog dibuka, supaya yang dihapus persis yang tertulis di dialog */
+  let clearing = { player: '', type: '', upto: '' };
+  let countTicket = 0;
+  const clearQuery = () => new URLSearchParams({ ...clearing, days: days.value });
+  const countClear = async () => {
+    const ticket = ++countTicket;
+    yes.disabled = true;
+    $('clear-count').textContent = 'Menghitung…';
+    try {
+      const { count } = await get<{ count: number }>(`/api/admin/logs/count?${clearQuery()}`);
+      if (ticket !== countTicket) return;
+      $('clear-count').innerHTML = count ? `<b>${count.toLocaleString('id-ID')} catatan</b> akan dihapus.` : 'Tidak ada catatan yang cocok.';
+      yes.textContent = count ? `Hapus ${count.toLocaleString('id-ID')} catatan` : 'Hapus';
+      yes.disabled = !count;
+    } catch (e) {
+      if (e instanceof SignedOut) { location.reload(); return; }
+      if (ticket === countTicket) $('clear-count').textContent = `Gagal menghitung (${(e as Error).message}). Tutup lalu coba lagi.`;
+    }
+  };
+  $('clear').onclick = () => {
+    if (!logs.length) return;
+    const type = $<HTMLSelectElement>('type');
+    clearing = { player: selected, type: type.value, upto: String(logs[0].id) };
+    $('clear-who').textContent = players.find((p) => p.id === selected)?.name ?? 'semua pemain';
+    $('clear-type').textContent = type.value ? type.selectedOptions[0].text : 'semua jenis';
+    $('log-note').hidden = true;
+    days.value = '0';
+    box.showModal();
+    void countClear();
+  };
+  days.onchange = () => void countClear();
+  $('clear-no').onclick = () => box.close();
+  yes.onclick = async () => {
+    yes.disabled = days.disabled = true;
+    try {
+      const { deleted } = await get<{ deleted: number }>(`/api/admin/logs?${clearQuery()}`, 'DELETE');
+      box.close();
+      $('log-note').textContent = `${deleted.toLocaleString('id-ID')} catatan log dihapus.`;
+      $('log-note').hidden = false;
+      logs = [];
+      await loadLogs();
+    } catch (e) {
+      if (e instanceof SignedOut) { location.reload(); return; }
+      $('clear-count').textContent = `Log gagal dihapus (${(e as Error).message}). Coba lagi.`;
+      yes.disabled = false;
+    } finally { days.disabled = false; }
   };
 
   $('out').onclick = () => void logout().then(() => location.reload());
@@ -154,6 +236,11 @@ function dashboard(email: string): void {
   const pick = (e: Event) => { const id = ((e.target as HTMLElement).closest('[data-player]') as HTMLElement | null)?.dataset.player; if (id) select(id); };
   $('rows').addEventListener('click', pick);
   $('rows').addEventListener('keydown', (e) => { if (e.key === 'Enter') pick(e); });
+  // klik nama di log = buka biodatanya (tetap terbuka bila sudah dipilih)
+  $('logs').addEventListener('click', (e) => {
+    const id = (e.target as HTMLElement).closest<HTMLElement>('[data-player]')?.dataset.player;
+    if (id && id !== selected) select(id);
+  });
   addEventListener('resize', drawLive);
 
   void loadPlayers().then(loadLive);

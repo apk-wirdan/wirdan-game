@@ -12,6 +12,8 @@ import { ZONES, zoneAt, type City } from '../world/city';
 import type { NpcActor } from './npcs';
 import { drawMap } from '../ui/map';
 import { outfitPreview } from '../ui/outfitPreview';
+import { mountStylePicker } from '../ui/stylePicker';
+import { wearStyle } from './data/styles';
 import type { MissionEvent } from '../net/protocol';
 
 export interface PlayerApi {
@@ -22,6 +24,8 @@ export interface PlayerApi {
   applyLook(): void;
   setCarrying(n: number): void;
   teleport(x: number, z: number): void;
+  /** posisi yang aman untuk disimpan (saat naik wahana: tempat turunnya, bukan di udara) */
+  restPos(): [number, number, number];
 }
 
 const PARCELS: Record<string, Parcel> = {};
@@ -214,7 +218,7 @@ export class Game {
   }
 
   save(): void {
-    this.s.pos = [this.player.position.x, this.player.position.y, this.player.position.z];
+    this.s.pos = this.player.restPos();
     saves.save();
     this.refresh();
   }
@@ -479,7 +483,7 @@ export class Game {
     this.updateCompass(pos);
     // simpan posisi berkala
     const stats = `${Math.round(pos.x / 4)},${Math.round(pos.z / 4)}`;
-    if (stats !== this.lastStats) { this.lastStats = stats; this.s.pos = [pos.x, pos.y, pos.z]; }
+    if (stats !== this.lastStats) { this.lastStats = stats; this.s.pos = this.player.restPos(); }
   }
 
   /**
@@ -530,7 +534,11 @@ export class Game {
       case 'deliver': return hinted ? npc(st.target) : null;
       case 'listen': { const sp = this.city.spots[st.spot]; return hinted ? { x: sp.x, z: sp.z, label: sp.label } : null; }
       case 'ride': {
-        const sp = this.city.funfair.spots[st.ride];
+        // kereta gantung punya dua stasiun: tunjukkan yang terdekat
+        const here = this.player.position;
+        const near = this.city.rides.filter((r) => r.id === st.ride).map((r) => ({ x: r.spot.x, z: r.spot.z, label: r.name }))
+          .sort((a, c) => Math.hypot(a.x - here.x, a.z - here.z) - Math.hypot(c.x - here.x, c.z - here.z))[0];
+        const sp = near ?? this.city.funfair.spots[st.ride];
         return sp ? { x: sp.x, z: sp.z, label: sp.label } : null;
       }
       case 'collect': {
@@ -578,7 +586,18 @@ export class Game {
           <img class="wira-preview" src="${outfitPreview.render(look(), 'full', 180, 240)}" alt="Wira" draggable="false">
           <div><h2>Wira's Wardrobe</h2><div class="opacity-70 text-[16px]">Lemari pakaian · ${ICON.coin.replace('width="22" height="22"', 'width="16" height="16" style="display:inline;vertical-align:-2px"')} ${this.s.coins} coins</div>
           ${tryOn ? `<div class="text-[15px] mt-1" style="color:#9b2226">Trying on: <b>${esc(ITEM_BY_ID[tryOn].name)}</b> <span class="opacity-70">· sedang dicoba</span></div>` : '<div class="text-[15px] opacity-60 mt-1">Tap a locked item to try it on · Ketuk item terkunci untuk mencoba</div>'}</div>
-        </div><button class="ink-btn" data-close>Close ✕</button></div>${render()}`;
+        </div><button class="ink-btn" data-close>Close ✕</button></div>
+      <h3 class="font-head text-[20px] mt-3 mb-1">Full styles · Gaya lengkap</h3><div data-styles></div>${render()}`;
+    const mountStyles = () => mountStylePicker(document.querySelector<HTMLElement>('.modal [data-styles]')!, {
+      state: () => ({ ...this.s, signedIn: true }),
+      onWear: (st) => {
+        if (!wearStyle(this.s, st)) return;
+        tryOn = null;
+        this.player.applyLook();
+        this.save();
+        setTimeout(redraw); // setelah pemilih gaya selesai menggambar dirinya
+      },
+    });
     // gambar 3D tiap item dibuat bertahap agar lemari langsung terbuka
     const fill = () => {
       const list = pending();
@@ -590,7 +609,7 @@ export class Game {
       }
       requestAnimationFrame(fill);
     };
-    const redraw = () => { (document.querySelector('.modal') as HTMLElement).innerHTML = html(); requestAnimationFrame(fill); };
+    const redraw = () => { (document.querySelector('.modal') as HTMLElement).innerHTML = html(); mountStyles(); requestAnimationFrame(fill); };
     this.hud.modal(html(), (t) => {
       const b = t.closest('[data-item]') as HTMLElement | null;
       if (!b) return;
@@ -608,6 +627,7 @@ export class Game {
       this.save();
       redraw();
     });
+    mountStyles();
     requestAnimationFrame(fill);
   }
 

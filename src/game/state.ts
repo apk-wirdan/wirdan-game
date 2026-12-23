@@ -1,4 +1,4 @@
-import { DEFAULT_EQUIP, type ItemSlot } from './data/items';
+import { DEFAULT_EQUIP, FREE_ITEMS, type ItemSlot } from './data/items';
 
 export interface MissionProgress { step: number; done: boolean; mistakes: number; got: number }
 
@@ -18,6 +18,8 @@ export interface SaveState {
   pos: [number, number, number] | null;
   settings: { music: boolean; voice: boolean; hints: boolean; quality: 'high' | 'low'; style: 'comic' | 'classic'; keys: 'asde' | 'wasd' };
   started: boolean;
+  /** versi peta tempat `pos` disimpan (2 = stasiun pindah, ada kebun binatang & taman bunga) */
+  map?: number;
   /** misi pembuka yang dibagikan server (terbuka tanpa menunggu m1) */
   start?: string;
 }
@@ -25,12 +27,12 @@ export interface SaveState {
 export function newSave(): SaveState {
   return {
     v: 1, updatedAt: 0, xp: 0, coins: 20,
-    owned: Object.values(DEFAULT_EQUIP), equipped: { ...DEFAULT_EQUIP },
+    owned: [...FREE_ITEMS], equipped: { ...DEFAULT_EQUIP },
     missions: {}, tracked: 'm1', bag: [], words: [], phrases: [],
     stats: { deliveries: 0, correct: 0, wrong: 0, hints: 0 },
     pos: null,
     settings: { music: true, voice: true, hints: true, quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high', style: 'comic', keys: 'asde' },
-    started: false,
+    started: false, map: 2,
   };
 }
 
@@ -45,7 +47,13 @@ function migrate(raw: unknown): SaveState | null {
     const k = slot as keyof SaveState['equipped'];
     if (out.equipped[k] === id) out.equipped[k] = DEFAULT_EQUIP[k];
   }
-  out.owned = [...new Set([...(out.owned ?? []), ...Object.values(DEFAULT_EQUIP)])];
+  // peta berubah: posisi lama di bekas stasiun bisa jatuh di dalam kandang atau danau → mulai di alun-alun
+  if (s.map !== 2 && out.pos) {
+    const [x, , z] = out.pos;
+    if ((x < -100 && z > -43) || (x < -61 && z > -32 && z < -5) || (x > 138 && z > -69 && z < -56)) out.pos = null;
+  }
+  out.map = 2;
+  out.owned = [...new Set([...(out.owned ?? []), ...FREE_ITEMS])];
   return out;
 }
 

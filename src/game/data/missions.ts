@@ -16,8 +16,8 @@ export type Step =
   | { type: 'listen'; from: string; note: string; noteId: string; spot: string; arrive: DLine; obj: string }
   | { type: 'collect'; items: [number, number][]; what: string; obj: string;
       /** nama tunggal untuk notifikasi, mis. 'a shirt' */ one?: string; color?: string; size?: [number, number, number]; lift?: number }
-  /** naik wahana / perosotan / trampolin di Taman Ria sampai selesai */
-  | { type: 'ride'; ride: 'ferris' | 'carousel' | 'swing' | 'slide' | 'trampoline'; npc: string; obj: string; after?: DLine[] };
+  /** naik wahana, perosotan, trampolin, perahu, atau kereta gantung sampai selesai */
+  | { type: 'ride'; ride: 'ferris' | 'carousel' | 'swing' | 'slide' | 'trampoline' | 'boat' | 'cablecar'; npc: string; obj: string; after?: DLine[] };
 
 export interface Mission {
   id: string;
@@ -555,32 +555,262 @@ export const MISSIONS: Mission[] = [
       quiz('practice makes perfect', 'You get better by doing something many times', 'Teachers are always perfect', 'Practice is only for sport', '"Practice makes perfect" means you improve by doing something again and again.'),
     ],
   },
-  // ======================= STASIUN KERETA (Time & Schedules) =======================
+  // ======================= STASIUN KERETA GANTUNG (Time & Schedules) =======================
   {
     id: 'm26', title: 'Better late than never', meaning: 'it is better to do something late than not at all', meaningId: 'lebih baik terlambat daripada tidak sama sekali',
     example: 'He finished his homework at midnight — better late than never!', zone: 'station', level: 'B1', requires: ['m1'], xp: 90, coins: 50, item: 'hat_conductor', words: ['platform', 'wallet', 'announcement', 'quarter past'],
     steps: [
-      { type: 'talk', npc: 'yusuf', obj: 'Talk to Pak Yusuf at the Train Station', lines: [
-        ['Wira! A passenger ran to catch his train and dropped his wallet.', 'Wira! Seorang penumpang berlari mengejar keretanya dan menjatuhkan dompetnya.'],
-        ['He was late, but maybe he can still catch the train to Harbor City.', 'Dia terlambat, tapi mungkin dia masih bisa naik kereta ke Harbor City.'],
+      { type: 'talk', npc: 'yusuf', obj: 'Talk to Pak Yusuf at the Cable Car Station', lines: [
+        ['Wira! A passenger ran to catch the cable car and dropped his wallet.', 'Wira! Seorang penumpang berlari mengejar kereta gantung dan menjatuhkan dompetnya.'],
+        ['He was late, but maybe he can still catch the cable car to Taman Ria.', 'Dia terlambat, tapi mungkin dia masih bisa naik kereta gantung ke Taman Ria.'],
       ] },
       { type: 'pickup', npc: 'yusuf', obj: 'Take the wallet from Pak Yusuf', lines: [
         ['Here is the wallet. Listen to the station announcement — it tells you the platform!', 'Ini dompetnya. Dengarkan pengumuman stasiun — di situ disebutkan peronnya!'],
-      ], parcel: { id: 'p_wallet', label: 'For: the man in a BROWN COAT\nwith GLASSES and a LAPTOP BAG.\nHe is taking the train to HARBOR CITY.\n(Which platform? Listen to the announcement!)', labelId: 'Untuk: pria bermantel COKELAT, BERKACAMATA, dan membawa TAS LAPTOP. Dia naik kereta ke HARBOR CITY. (Peron berapa? Dengarkan pengumumannya!)' } },
+      ], parcel: { id: 'p_wallet', label: 'For: the man in a BROWN COAT\nwith GLASSES and a LAPTOP BAG.\nHe is taking the cable car to TAMAN RIA.\n(Which platform? Listen to the announcement!)', labelId: 'Untuk: pria bermantel COKELAT, BERKACAMATA, dan membawa TAS LAPTOP. Dia naik kereta gantung ke TAMAN RIA. (Peron berapa? Dengarkan pengumumannya!)' } },
       { type: 'listen', from: 'Station announcement', spot: 'platform2', obj: 'Listen to the announcement and go to the right platform',
-        note: 'Attention, please. The train to Hill Town will leave from platform 1 at half past four. The train to Harbor City is delayed. It will leave from platform 2 at a quarter past four. Thank you.',
-        noteId: 'Mohon perhatian. Kereta ke Hill Town akan berangkat dari peron 1 pukul setengah lima. Kereta ke Harbor City terlambat. Kereta itu akan berangkat dari peron 2 pukul empat lewat seperempat. Terima kasih.',
-        arrive: ['Platform 2 — the train to Harbor City! I see a man in a brown coat.', 'Peron 2 — kereta ke Harbor City! Aku melihat pria bermantel cokelat.'] },
+        note: 'Attention, please. The city tour group will meet on platform 1 at half past four. The cable car to Taman Ria is delayed. It will leave from platform 2 at a quarter past four. Thank you.',
+        noteId: 'Mohon perhatian. Rombongan wisata kota berkumpul di peron 1 pukul setengah lima. Kereta gantung ke Taman Ria terlambat. Kereta itu akan berangkat dari peron 2 pukul empat lewat seperempat. Terima kasih.',
+        arrive: ['Platform 2 — the cable car to Taman Ria! I see a man in a brown coat.', 'Peron 2 — kereta gantung ke Taman Ria! Aku melihat pria bermantel cokelat.'] },
       { type: 'deliver', parcel: 'p_wallet', target: 'surya', thanks: [
         ['My wallet! I thought I lost it forever. Thank you so much!', 'Dompetku! Kukira hilang selamanya. Terima kasih banyak!'],
       ] },
-      { type: 'choice', npc: 'surya', obj: 'Answer Pak Surya', intro: [['Oh no, what time is it? Did I miss my train?', 'Aduh, jam berapa sekarang? Apa aku ketinggalan kereta?']],
-        q: ['What time does my train leave?', 'Jam berapa keretaku berangkat?'], options: [
+      { type: 'choice', npc: 'surya', obj: 'Answer Pak Surya', intro: [['Oh no, what time is it? Did I miss my cable car?', 'Aduh, jam berapa sekarang? Apa aku ketinggalan kereta gantung?']],
+        q: ['What time does my cable car leave?', 'Jam berapa kereta gantungku berangkat?'], options: [
           { t: "Don't worry! It leaves at a quarter past four, from this platform.", ok: true, r: ['Phew! A quarter past four — I still have time.', 'Fiuh! Jam empat lewat seperempat — masih ada waktu.'] },
           { t: 'It leave at four fifteen.', r: ['With "it", add -s: "It leaveS".', 'Dengan "it", tambahkan -s: "It leaveS".'] },
-          { t: 'It left at a quarter past four.', r: ['"Left" is the past — the train hasn\'t gone yet! Use "leaves".', '"Left" bentuk lampau — keretanya belum berangkat! Pakai "leaves".'] },
-        ], after: [['I was late today, but I found my wallet AND my train. Better late than never!', 'Aku terlambat hari ini, tapi dompet DAN keretaku ketemu. Lebih baik terlambat daripada tidak sama sekali!']] },
-      quiz('better late than never', 'Doing something late is better than not doing it', 'Always arrive late', 'Never take the train', '"Better late than never" means it is better to do something late than not at all.'),
+          { t: 'It left at a quarter past four.', r: ['"Left" is the past — the cable car hasn\'t gone yet! Use "leaves".', '"Left" bentuk lampau — kereta gantungnya belum berangkat! Pakai "leaves".'] },
+        ], after: [['I was late today, but I found my wallet AND my cable car. Better late than never!', 'Aku terlambat hari ini, tapi dompet DAN kereta gantungku ketemu. Lebih baik terlambat daripada tidak sama sekali!']] },
+      quiz('better late than never', 'Doing something late is better than not doing it', 'Always arrive late', 'Never take the cable car', '"Better late than never" means it is better to do something late than not at all.'),
+    ],
+  },
+  {
+    id: 'm35', title: "The sky's the limit", meaning: 'there is no limit to what you can do', meaningId: 'tidak ada batas untuk apa yang bisa kamu capai',
+    example: "Study hard and the sky's the limit!", zone: 'station', level: 'A2', requires: ['m26'], xp: 80, coins: 45, item: 'jacket_sky', words: ['cable car', 'cabin', 'view', 'ahead'],
+    steps: [
+      { type: 'talk', npc: 'yusuf', obj: 'Talk to Pak Yusuf at the Cable Car Station', lines: [
+        ['Wira! Gita is our new operator at the mini station. It is her first week.', 'Wira! Gita operator baru kami di stasiun mini. Ini minggu pertamanya.'],
+        ['I wrote her a letter. She works hard, so the sky\'s the limit for her!', 'Aku menulis surat untuknya. Dia rajin bekerja, jadi tidak ada batas untuknya!'],
+      ] },
+      { type: 'pickup', npc: 'yusuf', obj: "Take Pak Yusuf's letter", lines: [
+        ['Take the cable car to Taman Ria. She is on the platform there.', 'Naiklah kereta gantung ke Taman Ria. Dia ada di peron sana.'],
+      ], parcel: { id: 'p_letter_gita', label: 'For: the cable car operator.\nShe wears a PURPLE uniform and YELLOW headphones.\nMINI STATION — in Taman Ria.', labelId: 'Untuk: operator kereta gantung. Dia memakai seragam UNGU dan headphone KUNING. STASIUN MINI — di Taman Ria.' } },
+      { type: 'ride', ride: 'cablecar', npc: 'gita', obj: 'Ride the cable car to the end of the line', after: [['What a view! The whole city looks so small from up here.', 'Pemandangannya luar biasa! Seluruh kota terlihat kecil dari atas sini.', 'wira']] },
+      { type: 'deliver', parcel: 'p_letter_gita', target: 'gita', thanks: [
+        ['A letter from Pak Yusuf? "The sky\'s the limit." Oh, that is so kind!', 'Surat dari Pak Yusuf? "Tidak ada batas untukmu." Oh, baik sekali!'],
+      ] },
+      { type: 'choice', npc: 'gita', obj: 'Encourage Mbak Gita', intro: [['One day I want to be a station master, too.', 'Suatu hari aku juga ingin jadi kepala stasiun.']],
+        q: ['Do you think I can do it?', 'Menurutmu aku bisa?'], options: [
+          { t: "Of course! If you work hard, the sky's the limit.", ok: true, r: ['Thank you! Now I feel ready for anything.', 'Terima kasih! Sekarang aku merasa siap untuk apa saja.'] },
+          { t: 'Yes, you can to do it.', r: ['After "can", use the base verb without "to": "You can do it".', 'Setelah "can", pakai kata kerja dasar tanpa "to": "You can do it".'] },
+          { t: 'If you will work hard, you succeed.', r: ['Use the present after "if": "If you WORK hard, you WILL succeed".', 'Setelah "if" pakai bentuk sekarang: "If you WORK hard, you WILL succeed".'] },
+        ], after: [['Please ride back and tell Pak Yusuf I said thank you!', 'Tolong naik lagi dan sampaikan terima kasihku ke Pak Yusuf!']] },
+      { type: 'ride', ride: 'cablecar', npc: 'gita', obj: 'Ride the cable car back to the City Center', after: [['Back in the City Center! Time to find Pak Yusuf.', 'Kembali di Pusat Kota! Waktunya menemui Pak Yusuf.', 'wira']] },
+      { type: 'talk', npc: 'yusuf', obj: 'Tell Pak Yusuf what Gita said', lines: [
+        ['Gita loved your letter. She said thank you!', 'Gita suka sekali surat Bapak. Dia bilang terima kasih!', 'wira'],
+        ['Wonderful! And for you too, Wira — the sky\'s the limit.', 'Bagus sekali! Dan untukmu juga, Wira — tidak ada batasnya.'],
+      ] },
+      quiz("the sky's the limit", 'There is no limit to what you can do', 'The weather is bad for flying', 'You must not go too high', '"The sky\'s the limit" means anything is possible for you.'),
+    ],
+  },
+  // ======================= KEBUN BINATANG (Animals & Comparisons) =======================
+  {
+    id: 'm27', title: 'Hold your horses', meaning: 'wait; be patient', meaningId: 'tunggu dulu; sabar',
+    example: "Hold your horses! The food isn't ready yet.", zone: 'zoo', level: 'A2', requires: ['m1'], xp: 60, coins: 35, item: 'hat_ranger', words: ['zookeeper', 'giraffe', 'feed', 'patient'],
+    steps: [
+      { type: 'choice', npc: 'nia', obj: 'Talk to Mbak Nia at the zoo gate', intro: [['Welcome to the City Zoo! It is free for couriers today.', 'Selamat datang di Kebun Binatang Kota! Hari ini gratis untuk kurir.']],
+        q: ['How can I help you?', 'Ada yang bisa kubantu?'], options: [
+          { t: 'Excuse me, where can I find the zookeeper?', ok: true, r: ['He is between the elephants and the giraffes. Go straight, then turn right.', 'Dia di antara gajah dan jerapah. Jalan lurus, lalu belok kanan.'] },
+          { t: 'Where is live the zookeeper?', r: ['Try "Where IS the zookeeper?" or "Where can I find the zookeeper?"', 'Coba "Where IS the zookeeper?" atau "Where can I find the zookeeper?"'] },
+          { t: 'Zookeeper! Now!', r: ['Oh, please be polite. Start with "Excuse me".', 'Aduh, yang sopan ya. Mulailah dengan "Excuse me".'] },
+        ] },
+      { type: 'talk', npc: 'dedi', obj: 'Find Mas Dedi, the zookeeper, near the elephants', lines: [
+        ['Can I feed the giraffes now? I want to do it right away!', 'Boleh aku memberi makan jerapah sekarang? Aku mau langsung!', 'wira'],
+        ['Hold your horses, Wira! First we need their food.', 'Sabar dulu, Wira! Kita butuh makanannya dulu.'],
+        ['I left three baskets of leaves around the zoo. Can you find them?', 'Aku meninggalkan tiga keranjang daun di sekitar kebun binatang. Bisa kamu cari?'],
+      ] },
+      { type: 'collect', items: [[-147, -22], [-124, -36], [-128, 8]], what: 'baskets of leaves', one: 'a basket of leaves', color: '#52b788', size: [0.8, 0.6, 0.8], obj: 'Find 3 green baskets of leaves in the zoo' },
+      { type: 'choice', npc: 'dedi', obj: 'Bring the leaves back to Mas Dedi', intro: [['Great, now we can feed them. Look at that long neck!', 'Bagus, sekarang kita bisa memberi makan. Lihat leher panjang itu!']],
+        q: ['Which animal is taller, the giraffe or the elephant?', 'Hewan mana yang lebih tinggi, jerapah atau gajah?'], options: [
+          { t: 'The giraffe is taller than the elephant.', ok: true, r: ['Exactly! "Taller than" — perfect comparison.', 'Tepat! "Taller than" — perbandingan yang sempurna.'] },
+          { t: 'The giraffe is more tall than the elephant.', r: ['For short words add -er: "tallER", not "more tall".', 'Untuk kata pendek tambahkan -er: "tallER", bukan "more tall".'] },
+          { t: 'The giraffe is taller that the elephant.', r: ['Almost! We compare with "thaN", not "thaT".', 'Hampir! Kita membandingkan dengan "thaN", bukan "thaT".'] },
+        ], after: [['You waited, and now they are eating from your hand. Good job!', 'Kamu mau menunggu, dan sekarang mereka makan dari tanganmu. Hebat!']] },
+      quiz('hold your horses', 'Wait and be patient', 'Ride a horse carefully', 'Run as fast as you can', '"Hold your horses" tells someone to slow down and wait.'),
+    ],
+  },
+  {
+    id: 'm28', title: 'Monkey business', meaning: 'silly or naughty behavior', meaningId: 'kelakuan jahil; ulah iseng',
+    example: 'Stop that monkey business and do your homework!', zone: 'zoo', level: 'A2', requires: ['m27'], xp: 70, coins: 40, item: 'bag_safari', words: ['camera', 'steal', 'naughty', 'behind'],
+    steps: [
+      { type: 'talk', npc: 'bimo', obj: 'Talk to Bimo near the lions', lines: [
+        ['Oh no! An orangutan opened my bag and took my things!', 'Aduh! Seekor orangutan membuka tasku dan mengambil barang-barangku!'],
+        ['He threw my camera, my hat box and my lunch box everywhere. What monkey business!', 'Dia melempar kamera, kotak topi, dan kotak makanku ke mana-mana. Benar-benar ulah jahil!'],
+      ] },
+      { type: 'collect', items: [[-127.5, -39.5], [-122.8, -12], [-130.8, -9]], what: 'lost things', one: "one of Bimo's things", color: '#f4a261', size: [0.6, 0.45, 0.45], obj: "Find Bimo's 3 lost things around the orangutans and lions" },
+      { type: 'choice', npc: 'bimo', obj: 'Give the things back to Bimo', intro: [['My camera! Where was it?', 'Kameraku! Tadi di mana?']],
+        q: ['What did the orangutan do?', 'Apa yang dilakukan orangutan itu?'], options: [
+          { t: 'He took your things and ran away!', ok: true, r: ['Ha ha! He is so naughty, but very smart.', 'Ha ha! Dia nakal sekali, tapi sangat pintar.'] },
+          { t: 'He taked your things.', r: ['"Take" is irregular: take – TOOK – taken.', '"Take" tidak beraturan: take – TOOK – taken.'] },
+          { t: 'He was take your things.', r: ['For a finished action, just use the past: "He TOOK your things".', 'Untuk kejadian yang sudah selesai, cukup bentuk lampau: "He TOOK your things".'] },
+        ], after: [['Please bring this funny photo to the boy who loves penguins!', 'Tolong bawa foto lucu ini ke anak yang suka pinguin!']],
+        gives: { id: 'p_photo', label: 'For: the boy with SPIKY hair\nand a YELLOW T-shirt.\nHe is watching the PENGUINS.', labelId: 'Untuk: anak laki-laki berambut JABRIK dengan kaus KUNING. Dia sedang menonton PINGUIN.' } },
+      { type: 'deliver', parcel: 'p_photo', target: 'gilang', thanks: [
+        ['Ha ha ha! The orangutan is wearing a hat! What monkey business!', 'Ha ha ha! Orangutannya pakai topi! Jahil sekali!'],
+      ] },
+      quiz('monkey business', 'Silly or naughty behavior', 'A shop that sells monkeys', 'A very serious job', '"Monkey business" means naughty or silly behavior.'),
+    ],
+  },
+  {
+    id: 'm29', title: 'The elephant in the room', meaning: 'a big problem that everyone sees but nobody talks about', meaningId: 'masalah besar yang diketahui semua orang tetapi tidak dibicarakan',
+    example: "Nobody studied for the test. That's the elephant in the room.", zone: 'zoo', level: 'B1', requires: ['m27'], xp: 90, coins: 50, item: 'shoes_safari', words: ['vet', 'medicine', 'heavy', 'problem'],
+    steps: [
+      { type: 'talk', npc: 'ratih', obj: 'Talk to Dr. Ratih, the zoo vet', lines: [
+        ['Wira, there is a problem, but nobody wants to talk about it.', 'Wira, ada masalah, tapi tidak ada yang mau membicarakannya.'],
+        ['The big elephant is getting too heavy. It really is the elephant in the room!', 'Gajah besar itu makin kelebihan berat. Itu benar-benar masalah besar yang didiamkan!'],
+        ['Someone gives her cake every day. I left a voice message about it.', 'Seseorang memberinya kue setiap hari. Aku meninggalkan pesan suara tentang itu.'],
+      ] },
+      { type: 'listen', from: 'Dr. Ratih', spot: 'elephants', obj: 'Listen to the voice message and go to the right place',
+        note: 'Hello, Wira. Please go to the animal with the longest nose and the biggest ears. Stand in front of its fence, across from the giraffes. The zookeeper is there. Ask him about the cake.',
+        noteId: 'Halo, Wira. Tolong pergi ke hewan dengan hidung terpanjang dan telinga terbesar. Berdirilah di depan pagarnya, di seberang jerapah. Penjaga hewan ada di sana. Tanyakan soal kue itu.',
+        arrive: ['The longest nose and the biggest ears... the elephants! And there is Mas Dedi.', 'Hidung terpanjang dan telinga terbesar... gajah! Dan itu Mas Dedi.'] },
+      { type: 'choice', npc: 'dedi', obj: 'Talk to Mas Dedi about the elephant', intro: [['H-hi, Wira. The elephant? She is... fine. Totally fine!', 'H-hai, Wira. Gajahnya? Dia... baik. Baik-baik saja!']],
+        q: ['(How do you talk about the problem politely?)', '(Bagaimana membicarakan masalahnya dengan sopan?)'], options: [
+          { t: "Let's talk about the elephant in the room. Do you give her cake?", ok: true, r: ["Oh... yes. It's me. She looks so happy when she eats cake!", 'Oh... ya. Itu aku. Dia kelihatan bahagia sekali kalau makan kue!'] },
+          { t: 'You are giving her cake every days, right?', r: ['Close! "Every day" has no -s. And ask more gently.', 'Hampir! "Every day" tanpa -s. Dan tanyakan dengan lebih halus.'] },
+          { t: 'You are a bad zookeeper!', r: ['That hurts! Talk about the problem, not about the person.', 'Itu menyakitkan! Bicarakan masalahnya, bukan orangnya.'] },
+        ], after: [['You are right. From today: only leaves and fruit. Please give Dr. Ratih this food plan.', 'Kamu benar. Mulai hari ini hanya daun dan buah. Tolong berikan rencana makan ini ke Dr. Ratih.']],
+        gives: { id: 'p_plan', label: 'For: the VET.\nShe wears a WHITE COAT and GREEN glasses.\nShe is between the LIONS and the ORANGUTANS.', labelId: 'Untuk: DOKTER HEWAN. Dia memakai JAS PUTIH dan kacamata HIJAU. Dia di antara SINGA dan ORANGUTAN.' } },
+      { type: 'deliver', parcel: 'p_plan', target: 'ratih', thanks: [
+        ['A new food plan! Thank you for talking about the elephant in the room.', 'Rencana makan baru! Terima kasih sudah berani membicarakan masalah ini.'],
+      ] },
+      quiz('the elephant in the room', 'A big problem nobody wants to talk about', 'A very large pet', 'A room that is too small', '"The elephant in the room" is an obvious problem that people avoid talking about.'),
+    ],
+  },
+  {
+    id: 'm30', title: "The lion's share", meaning: 'the biggest part of something', meaningId: 'bagian terbesar dari sesuatu',
+    example: "My brother ate the lion's share of the pizza.", zone: 'zoo', level: 'B1', requires: ['m27'], xp: 90, coins: 50, item: 'jacket_safari', words: ['share', 'meat', 'hungry', 'smallest'],
+    steps: [
+      { type: 'talk', npc: 'komang', obj: 'Talk to Bli Komang near the Komodo dragons', lines: [
+        ['Lunch time at the zoo! I must share the meat today.', 'Waktunya makan siang di kebun binatang! Hari ini aku harus membagi daging.'],
+        ['Ten kilos for the lions, three for the Komodo dragon... and one fish for each penguin.', 'Sepuluh kilo untuk singa, tiga untuk komodo... dan satu ikan untuk tiap pinguin.'],
+      ] },
+      { type: 'choice', npc: 'komang', obj: 'Help Bli Komang share the food', intro: [["So who gets the lion's share?", 'Jadi siapa yang dapat bagian terbesar?']],
+        q: ['Which animals get the most meat?', 'Hewan mana yang mendapat daging paling banyak?'], options: [
+          { t: 'The lions get the most meat.', ok: true, r: ["Right! They really get the lion's share.", 'Benar! Mereka benar-benar dapat bagian terbesar.'] },
+          { t: 'The lions get the more meat.', r: ['Comparing three or more? Use "the MOST".', 'Membandingkan tiga atau lebih? Pakai "the MOST".'] },
+          { t: 'The penguins get the most meat.', r: ['One little fish each? Listen to the numbers again!', 'Satu ikan kecil per ekor? Perhatikan lagi angkanya!'] },
+        ], after: [['Three meat boxes fell off my cart. Can you pick them up?', 'Tiga kotak daging jatuh dari gerobakku. Bisa kamu ambilkan?']] },
+      { type: 'collect', items: [[-121.4, -34], [-104, -22], [-133, -4.8]], what: 'meat boxes', one: 'a meat box', color: '#c1121f', size: [0.7, 0.5, 0.7], obj: 'Find 3 red meat boxes in the zoo' },
+      { type: 'pickup', npc: 'komang', obj: 'Bring the boxes to Bli Komang', lines: [
+        ['Perfect, thank you! One more thing: a lunch box for a person this time.', 'Sempurna, terima kasih! Satu lagi: kali ini kotak makan untuk orang.'],
+      ], parcel: { id: 'p_lunch', label: 'For: the photographer with a RED BERET.\nHe is hungry! He waits near the LIONS.', labelId: 'Untuk: fotografer dengan BARET MERAH. Dia lapar! Dia menunggu dekat SINGA.' } },
+      { type: 'deliver', parcel: 'p_lunch', target: 'bimo', thanks: [
+        ["Lunch! Sit down, Wira. We'll share it — but I'm so hungry, I want the lion's share!", 'Makan siang! Duduk, Wira. Kita bagi — tapi aku lapar sekali, aku mau bagian terbesarnya!'],
+      ] },
+      quiz("the lion's share", 'The biggest part of something', 'Food for a lion', 'An equal part for everyone', '"The lion\'s share" is the largest part.'),
+    ],
+  },
+  // ======================= TAMAN BUNGA & DANAU (Flowers & Weather) =======================
+  {
+    id: 'm31', title: 'Fresh as a daisy', meaning: 'full of energy; clean and fresh', meaningId: 'segar bugar; penuh energi',
+    example: 'After a good sleep, I felt fresh as a daisy.', zone: 'garden', level: 'A1', requires: ['m1'], xp: 50, coins: 30, item: 'hat_flower', words: ['garden', 'daisy', 'bouquet', 'lake'],
+    steps: [
+      { type: 'talk', npc: 'melati', obj: 'Talk to Bu Melati at the Flower Garden', lines: [
+        ['Good morning! You look fresh as a daisy today, Wira.', 'Selamat pagi! Kamu kelihatan segar bugar hari ini, Wira.'],
+        ['Good morning, Bu Melati! Your garden is beautiful.', 'Selamat pagi, Bu Melati! Kebun Ibu indah sekali.', 'wira'],
+      ] },
+      { type: 'choice', npc: 'melati', obj: 'Choose flowers with Bu Melati', intro: [['I want to make a bouquet for my friend. She loves white flowers.', 'Aku mau membuat buket untuk temanku. Dia suka bunga putih.']],
+        q: ['Which flowers should I use?', 'Bunga mana yang sebaiknya kupakai?'], options: [
+          { t: 'These white daisies are beautiful.', ok: true, r: ['Good choice! Daisies it is.', 'Pilihan bagus! Bunga daisy kalau begitu.'] },
+          { t: 'This white daisies are beautiful.', r: ['For more than one, say "THESE daisies".', 'Kalau lebih dari satu, pakai "THESE daisies".'] },
+          { t: 'These red roses are beautiful.', r: ['They are, but she loves WHITE flowers.', 'Memang, tapi dia suka bunga PUTIH.'] },
+        ], gives: { id: 'p_bouquet', label: 'For: my old friend.\nShe has WHITE hair and a PURPLE coat.\nShe is sitting on a bench by the LAKE.', labelId: 'Untuk: teman lamaku. Rambutnya PUTIH dan mantelnya UNGU. Dia duduk di bangku tepi DANAU.' } },
+      { type: 'deliver', parcel: 'p_bouquet', target: 'oma', thanks: [
+        ['Daisies! Oh, thank you, dear. Now I feel fresh as a daisy, too!', 'Bunga daisy! Oh, terima kasih, Nak. Sekarang Oma juga merasa segar bugar!'],
+      ] },
+      quiz('fresh as a daisy', 'Full of energy and fresh', 'Very sleepy', 'Wearing a flower', '"Fresh as a daisy" means healthy, clean, and full of energy.'),
+    ],
+  },
+  {
+    id: 'm32', title: 'Rock the boat', meaning: 'to cause trouble in a calm situation', meaningId: 'membuat masalah saat keadaan sedang tenang',
+    example: "Everyone is happy, so please don't rock the boat.", zone: 'garden', level: 'B1', requires: ['m31'], xp: 90, coins: 50, item: 'hat_sailor', words: ['swan', 'island', 'calm', 'on board'],
+    steps: [
+      { type: 'talk', npc: 'jaka', obj: 'Talk to Pak Jaka at the boat dock', lines: [
+        ['Welcome to the lake! The water is calm today.', 'Selamat datang di danau! Airnya tenang hari ini.'],
+        ['On my boats there is one rule: don\'t rock the boat!', 'Di perahuku ada satu aturan: jangan mengguncang perahu!'],
+        ['People also say it when everything is fine and somebody wants to make trouble.', 'Orang juga mengatakannya ketika semua baik-baik saja lalu ada yang mau membuat masalah.'],
+      ] },
+      { type: 'ride', ride: 'boat', npc: 'jaka', obj: 'Ride a swan boat around the island', after: [['That was so calm and beautiful. I sat still and didn\'t rock the boat!', 'Tenang dan indah sekali. Aku duduk diam dan tidak mengguncang perahu!', 'wira']] },
+      { type: 'choice', npc: 'jaka', obj: 'Tell Pak Jaka about the boat ride', intro: [['You are back! Did you enjoy the lake?', 'Kamu kembali! Kamu menikmati danaunya?']],
+        q: ['What did you see from the boat?', 'Apa yang kamu lihat dari perahu?'], options: [
+          { t: 'I saw a small island with a pink roof.', ok: true, r: ['Yes, the little pavilion! I built it myself.', 'Ya, gazebo kecil itu! Aku membangunnya sendiri.'] },
+          { t: 'I seen a small island.', r: ['"Seen" needs "have". For the past, say "I SAW".', '"Seen" butuh "have". Untuk masa lampau pakai "I SAW".'] },
+          { t: 'I see a small island before.', r: ['It is finished, so use the past: "I SAW".', 'Itu sudah selesai, jadi pakai bentuk lampau: "I SAW".'] },
+        ], after: [['The artist and I disagree about the boat colors. She wants pink boats. I want white ones.', 'Aku dan si pelukis tidak sepakat soal warna perahu. Dia mau merah muda. Aku mau putih.']] },
+      { type: 'choice', npc: 'kirana', obj: 'Talk to Kirana, the artist, south of the lake', intro: [['Pak Jaka wants only white boats. I am so angry! I will shout at him!', 'Pak Jaka cuma mau perahu putih. Aku kesal sekali! Akan kumarahi dia!']],
+        q: ['What should I do?', 'Aku harus bagaimana?'], options: [
+          { t: "Don't rock the boat. Why don't you use both colors?", ok: true, r: ['Both colors? That is a great idea! Everyone will be happy.', 'Dua warna? Ide bagus! Semua orang akan senang.'] },
+          { t: "Don't to shout at him.", r: ['After "don\'t", use the base verb: "Don\'t shout".', 'Setelah "don\'t", pakai kata kerja dasar: "Don\'t shout".'] },
+          { t: 'Yes! Shout at him now!', r: ['Hmm, that would really rock the boat. Try a calm suggestion.', 'Hmm, itu justru memperkeruh keadaan. Coba saran yang tenang.'] },
+        ] },
+      { type: 'talk', npc: 'jaka', obj: 'Tell Pak Jaka the good news', lines: [
+        ['Kirana agrees: white boats AND pink boats!', 'Kirana setuju: perahu putih DAN merah muda!', 'wira'],
+        ['Wonderful. A calm lake and a calm crew. Thank you, Wira!', 'Bagus sekali. Danau tenang, kru pun tenang. Terima kasih, Wira!'],
+      ] },
+      quiz('rock the boat', 'Cause trouble when things are calm', 'Listen to music on a boat', 'Fall into the water', '"Rock the boat" means to upset a calm situation.'),
+    ],
+  },
+  {
+    id: 'm33', title: 'Nip it in the bud', meaning: 'to stop a small problem before it becomes big', meaningId: 'menghentikan masalah kecil sebelum menjadi besar',
+    example: 'He started coming late, so the teacher nipped it in the bud.', zone: 'garden', level: 'B1', requires: ['m31'], xp: 90, coins: 50, item: 'jacket_garden', words: ['weed', 'bud', 'windmill', 'grow'],
+    steps: [
+      { type: 'talk', npc: 'melati', obj: 'Talk to Bu Melati about the garden', lines: [
+        ['Look, Wira — weeds! They are small now, but they grow very fast.', 'Lihat, Wira — gulma! Sekarang masih kecil, tapi tumbuhnya cepat sekali.'],
+        ['We must nip it in the bud. Can you pull out four weeds for me?', 'Kita harus menghentikannya sejak awal. Bisa cabutkan empat gulma untukku?'],
+      ] },
+      { type: 'collect', items: [[-109.5, 55], [-135, 59.4], [-143, 18.2], [-109.5, 23]], what: 'weeds', one: 'a weed', color: '#606c38', size: [0.4, 0.7, 0.4], obj: 'Pull out 4 dark green weeds on the garden paths' },
+      { type: 'listen', from: 'Bu Melati', spot: 'windmill', obj: 'Listen to the voice message and go to the right place',
+        note: 'Wonderful work, Wira! Now the flowers need water. Please go to the tall white tower on the west side of the lake. It has a red roof, and its arms turn in the wind. The keeper is next to it.',
+        noteId: 'Kerja bagus, Wira! Sekarang bunga-bunga butuh air. Tolong pergi ke menara putih tinggi di sisi barat danau. Atapnya merah, dan lengannya berputar ditiup angin. Penjaganya ada di sebelahnya.',
+        arrive: ['A white tower with turning arms... this is the windmill!', 'Menara putih dengan lengan berputar... ini kincir angin!'] },
+      { type: 'choice', npc: 'made', obj: 'Ask Pak Made for water', intro: [['A small hole in my water pipe. It is only a little hole...', 'Ada lubang kecil di pipa airku. Cuma lubang kecil...']],
+        q: ['Should I fix it today or next month?', 'Kuperbaiki hari ini atau bulan depan?'], options: [
+          { t: "You should fix it today, before it gets bigger.", ok: true, r: ['You are right. Nip it in the bud!', 'Kamu benar. Hentikan sejak awal!'] },
+          { t: 'You should fix it today, before it gets more big.', r: ['"Big" is short: "biggER", not "more big".', '"Big" kata pendek: "biggER", bukan "more big".'] },
+          { t: 'Next month. A small hole is no problem.', r: ['Hmm, small problems grow — just like weeds!', 'Hmm, masalah kecil bisa membesar — seperti gulma!'] },
+        ], after: [['There, the pipe is fixed. The water is running again!', 'Nah, pipanya beres. Airnya mengalir lagi!']] },
+      { type: 'talk', npc: 'melati', obj: 'Go back to Bu Melati', lines: [
+        ['No weeds, no broken pipe. We nipped every problem in the bud!', 'Tak ada gulma, tak ada pipa bocor. Kita menghentikan semua masalah sejak awal!'],
+      ] },
+      quiz('nip it in the bud', 'Stop a problem while it is still small', 'Pick a beautiful flower', 'Wait for a problem to end', '"Nip it in the bud" means stopping a problem early.'),
+    ],
+  },
+  {
+    id: 'm34', title: 'Turn over a new leaf', meaning: 'to change your behavior and start again', meaningId: 'membuka lembaran baru; memperbaiki kebiasaan',
+    example: 'I was lazy last year, but now I will turn over a new leaf.', zone: 'garden', level: 'A2', requires: ['m31'], xp: 70, coins: 40, item: 'shoes_garden', words: ['greenhouse', 'seeds', 'habit', 'promise'],
+    steps: [
+      { type: 'talk', npc: 'tegar', obj: 'Talk to Tegar near the greenhouse', lines: [
+        ['I used to play games all day. I never helped anyone.', 'Dulu aku main game seharian. Aku tidak pernah membantu siapa pun.'],
+        ['But this year I want to turn over a new leaf. I will grow flowers!', 'Tapi tahun ini aku mau membuka lembaran baru. Aku akan menanam bunga!'],
+        ['Can you ask the windmill keeper for some seeds, please?', 'Bisa tolong mintakan benih ke penjaga kincir angin?'],
+      ] },
+      { type: 'choice', npc: 'made', obj: 'Ask Pak Made at the windmill for seeds', intro: [['Hello! What brings you to my windmill?', 'Halo! Ada perlu apa ke kincirku?']],
+        q: ['What do you need?', 'Kamu butuh apa?'], options: [
+          { t: 'Could I have some flower seeds, please?', ok: true, r: ['Of course! Here are some sunflower seeds.', 'Tentu! Ini benih bunga matahari.'] },
+          { t: 'Could I have a seeds, please?', r: ['"Seeds" is plural: "SOME seeds", not "a seeds".', '"Seeds" jamak: "SOME seeds", bukan "a seeds".'] },
+          { t: 'Give me seeds.', r: ['A little more polite: "Could I have..., please?"', 'Lebih sopan sedikit: "Could I have..., please?"'] },
+        ],
+        gives: { id: 'p_seeds', label: 'For: the boy in an ORANGE hoodie\nwith black HEADPHONES.\nHe is near the GREENHOUSE.', labelId: 'Untuk: anak laki-laki berhoodie ORANYE dengan HEADPHONE hitam. Dia dekat RUMAH KACA.' } },
+      { type: 'deliver', parcel: 'p_seeds', target: 'tegar', thanks: [
+        ['My seeds! Thank you, Wira. I will water them every morning.', 'Benihku! Terima kasih, Wira. Aku akan menyiramnya setiap pagi.'],
+      ] },
+      { type: 'choice', npc: 'tegar', obj: 'Encourage Tegar', intro: [['It is hard to change old habits...', 'Susah mengubah kebiasaan lama...']],
+        q: ['Do you have a new habit, too?', 'Kamu juga punya kebiasaan baru?'], options: [
+          { t: 'Yes! I will read English every day.', ok: true, r: ["Cool! Let's turn over a new leaf together.", 'Keren! Ayo kita buka lembaran baru bersama.'] },
+          { t: 'Yes! I will to read English every day.', r: ['After "will", use the base verb: "I will READ".', 'Setelah "will", pakai kata kerja dasar: "I will READ".'] },
+          { t: 'Yes! I will reading English every day.', r: ['After "will", no -ing: "I will READ".', 'Setelah "will", tanpa -ing: "I will READ".'] },
+        ] },
+      quiz('turn over a new leaf', 'Change your behavior and start again', 'Clean the garden', 'Read the next page of a book', '"Turn over a new leaf" means starting fresh with better habits.'),
     ],
   },
 ];

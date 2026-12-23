@@ -1,5 +1,5 @@
 /** Pembagian area kota. Tanpa Three.js agar bisa dipakai juga oleh Worker dan panel admin. */
-export type ZoneId = 'downtown' | 'harbor' | 'park' | 'office' | 'kampung' | 'funfair' | 'school' | 'station';
+export type ZoneId = 'downtown' | 'harbor' | 'park' | 'office' | 'kampung' | 'funfair' | 'school' | 'station' | 'zoo' | 'garden';
 
 export const ZONES: Record<ZoneId, { name: string; nameId: string; theme: string; color: string; center: [number, number] }> = {
   downtown: { name: 'City Center', nameId: 'Pusat Kota', theme: 'Daily Life', color: '#e07a5f', center: [0, 0] },
@@ -9,12 +9,15 @@ export const ZONES: Record<ZoneId, { name: string; nameId: string; theme: string
   kampung: { name: 'Residential Kampung', nameId: 'Kampung Warga', theme: 'Neighbors & Home', color: '#c27c4a', center: [126, 12] },
   funfair: { name: 'Funfair', nameId: 'Taman Ria', theme: 'Fun & Games', color: '#d63384', center: [126, -72] },
   school: { name: 'Sunrise School', nameId: 'Sekolah', theme: 'School & Sports', color: '#1d4e89', center: [-126, -72] },
-  station: { name: 'Train Station', nameId: 'Stasiun Kereta', theme: 'Time & Schedules', color: '#6d597a', center: [-126, 12] },
+  station: { name: 'Cable Car Station', nameId: 'Stasiun Kereta Gantung', theme: 'Time & Schedules', color: '#6d597a', center: [-80, -18] },
+  zoo: { name: 'City Zoo', nameId: 'Kebun Binatang', theme: 'Animals & Comparisons', color: '#b5651d', center: [-126, 2] },
+  garden: { name: 'Flower Garden', nameId: 'Taman Bunga', theme: 'Flowers & Weather', color: '#b5446e', center: [-126, 42] },
 };
 
 export function zoneAt(x: number, z: number): ZoneId {
   if (x > 100) return z < -42.4 ? 'funfair' : 'kampung';
-  if (x < -100) return z < -42.4 ? 'school' : 'station';
+  if (x < -100) return z < -42.4 ? 'school' : z < 12.5 ? 'zoo' : 'garden';
+  if (x < -61 && z > -32 && z < -5) return 'station'; // sudut barat laut Pusat Kota
   if (z > 44) return 'harbor';
   if (z < -46 && x < 2) return 'park';
   if (x > 44 || z < -46) return 'office';

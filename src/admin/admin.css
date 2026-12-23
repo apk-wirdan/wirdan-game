@@ -40,3 +40,18 @@ button:hover, .btn:hover { background: #fff3d6; }
 .err, .form-err { color: var(--bad); }
 .login { max-width: 440px; margin: 12vh auto; text-align: center; }
 .login p { margin: 10px 0 16px; }
+.logs small { display: block; color: var(--soft); font-size: 14px; }
+.logs .who { display: inline; min-height: 0; padding: 0; border: 0; background: none; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.bio { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 0 0 12px; padding: 10px 12px; background: #fff1c9; border: 2px solid var(--ink); border-radius: 4px; font-size: 15px; }
+.bio dt { color: var(--soft); }
+.bio dd { margin: 0; overflow-wrap: anywhere; }
+.bio small { display: block; color: var(--soft); font-size: 14px; }
+.tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.danger { color: var(--bad); border-color: var(--bad); }
+.danger:hover { background: #fbe4e2; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+dialog.panel { width: min(460px, calc(100vw - 32px)); margin: auto; color: inherit; }
+dialog::backdrop { background: rgb(29 26 43 / .5); }
+dialog .tools { justify-content: flex-end; }
+#log-note { margin: 0 0 8px; }
+dialog label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }

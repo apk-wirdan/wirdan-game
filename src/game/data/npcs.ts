@@ -354,24 +354,104 @@ export const NPCS: NpcDef[] = [
     self: ["I'm a student here. No parcels for me, sorry!", 'Aku murid di sini. Tidak ada paket untukku, maaf!'],
     chatter: [["I'm studying for the English test tomorrow.", 'Aku belajar untuk ujian bahasa Inggris besok.'], ["The fried rice at the canteen is the best!", 'Nasi goreng di kantin paling enak!']],
   },
-  // ================= STASIUN KERETA =================
+  // ================= STASIUN KERETA GANTUNG =================
   {
-    id: 'yusuf', name: 'Pak Yusuf', role: 'Station master', x: -114.6, z: 2.4, ry: E,
+    id: 'yusuf', name: 'Pak Yusuf', role: 'Station master', x: -85.4, z: -14.6, ry: E,
     look: { skin: SK[3], hair: '#d9d4c7', hairStyle: 'short', hat: { type: 'captain', color: '#1d3557' }, top: '#1d3557', topStyle: 'jacket', trim: '#e9c46a', bottom: '#1d3557', shoes: '#2b2a33', beard: '#d9d4c7' },
-    self: ["I'm the station master. I check the trains, not parcels.", 'Aku kepala stasiun. Aku mengurus kereta, bukan paket.'],
-    chatter: [["Trains in this city are always on time... almost!", 'Kereta di kota ini selalu tepat waktu... hampir!'], ["Please stand behind the yellow line.", 'Harap berdiri di belakang garis kuning.']],
+    self: ["I'm the station master. I check the cable cars, not parcels.", 'Aku kepala stasiun. Aku mengurus kereta gantung, bukan paket.'],
+    chatter: [["The cable car goes to Taman Ria and back all day!", 'Kereta gantung bolak-balik ke Taman Ria sepanjang hari!'], ["Please stand behind the yellow line.", 'Harap berdiri di belakang garis kuning.']],
   },
   {
-    id: 'surya', name: 'Pak Surya', role: 'Passenger', x: -139.5, z: 9, ry: E,
+    id: 'surya', name: 'Pak Surya', role: 'Passenger', x: -71.6, z: -23, ry: W,
     look: { skin: SK[2], hair: '#1f1a1c', hairStyle: 'short', top: '#8b5e34', topStyle: 'coat', bottom: '#2b2f3a', shoes: '#3b2f2f', glasses: '#2b2a33', bag: { type: 'laptop', color: '#2b2a33' } },
-    self: ["I'm waiting for my train. That's not mine!", 'Aku menunggu kereta. Itu bukan milikku!'],
-    chatter: [["I hope my train is on time.", 'Semoga keretaku tepat waktu.'], ["I work in Harbor City.", 'Aku bekerja di Harbor City.']],
+    self: ["I'm waiting for my cable car. That's not mine!", 'Aku menunggu kereta gantung. Itu bukan milikku!'],
+    chatter: [["I hope my cable car is on time.", 'Semoga kereta gantungku tepat waktu.'], ["I work near Taman Ria.", 'Aku bekerja di dekat Taman Ria.']],
   },
   {
-    id: 'intan', name: 'Mbak Intan', role: 'Traveler', x: -130.4, z: -5, ry: W,
+    id: 'intan', name: 'Mbak Intan', role: 'Traveler', x: -71.6, z: -13, ry: W,
     look: { skin: SK[1], hair: '#6d3b2a', hairStyle: 'long', hat: { type: 'sunhat', color: '#f4a261' }, top: '#a8dadc', topStyle: 'tshirt', bottom: '#457b9d', shoes: '#f1faee', skirt: true, bag: { type: 'backpack', color: '#e76f51' } },
-    self: ["I'm going to Hill Town. That parcel isn't mine.", 'Aku mau ke Hill Town. Paket itu bukan milikku.'],
-    chatter: [["The train to Hill Town leaves at half past four.", 'Kereta ke Hill Town berangkat jam setengah lima.'], ["I love traveling by train!", 'Aku suka bepergian naik kereta!']],
+    self: ["I'm a tourist. That parcel isn't mine.", 'Aku turis. Paket itu bukan milikku.'],
+    chatter: [["You can see the whole city from the cable car.", 'Dari kereta gantung kamu bisa melihat seluruh kota.'], ["Sit down and hold on. It goes very high!", 'Duduk dan berpeganganlah. Tinggi sekali!']],
+  },
+  {
+    id: 'gita', name: 'Mbak Gita', role: 'Cable car operator', x: 149.2, z: -60.4, ry: W,
+    look: { skin: SK[2], hair: '#2b2024', hairStyle: 'ponytail', hat: { type: 'cap', color: '#9b5de5' }, top: '#9b5de5', topStyle: 'jacket', trim: '#ffd166', bottom: '#2b2f3a', shoes: '#f1faee', headphones: '#ffd166' },
+    self: ["I run the mini station. My uniform is purple!", 'Aku mengurus stasiun mini. Seragamku ungu!'],
+    chatter: [["Next stop: the City Center!", 'Perhentian berikutnya: Pusat Kota!'], ["Please wait until the cabin stops.", 'Tunggu sampai kabinnya berhenti, ya.']],
+  },
+  // ================= KEBUN BINATANG =================
+  {
+    id: 'nia', name: 'Mbak Nia', role: 'Zoo ticket seller', x: -104.6, z: 5.6, ry: N,
+    look: { skin: SK[1], hair: '#2b2024', hairStyle: 'bun', hijab: '#74c69d', top: '#2d6a4f', topStyle: 'shirt', bottom: '#5e503f', shoes: '#3b2f2f', skirt: true },
+    self: ["I sell the zoo tickets. That isn't for me.", 'Aku menjual tiket kebun binatang. Itu bukan untukku.'],
+    chatter: [["Please don't feed the animals.", 'Tolong jangan memberi makan hewan.'], ["The penguins are the smallest animals here.", 'Pinguin adalah hewan terkecil di sini.']],
+  },
+  {
+    id: 'dedi', name: 'Mas Dedi', role: 'Zookeeper', x: -135, z: -22.4, ry: E,
+    look: { skin: SK[3], hair: '#1f1a1c', hairStyle: 'short', hat: { type: 'bucket', color: '#a3b18a' }, top: '#a3b18a', topStyle: 'shirt', bottom: '#5e503f', shoes: '#3b2f2f' },
+    self: ["I'm the zookeeper. I only carry food for the animals!", 'Aku penjaga kebun binatang. Aku cuma membawa makanan hewan!'],
+    chatter: [["Elephants eat all day long.", 'Gajah makan sepanjang hari.'], ["The giraffe is taller than my house!", 'Jerapah lebih tinggi daripada rumahku!']],
+  },
+  {
+    id: 'ratih', name: 'Dr. Ratih', role: 'Zoo vet', x: -116.5, z: -21.9, ry: W,
+    look: { skin: SK[0], hair: '#6d3b2a', hairStyle: 'ponytail', glasses: '#2d6a4f', top: '#ffffff', topStyle: 'coat', trim: '#74c69d', bottom: '#2d6a4f', shoes: '#f6f3ea' },
+    self: ["I'm the animal doctor. I'm waiting for something else.", 'Aku dokter hewan. Aku menunggu barang lain.'],
+    chatter: [["A healthy animal is a happy animal.", 'Hewan yang sehat adalah hewan yang bahagia.'], ["The baby elephant is growing fast.", 'Bayi gajah itu tumbuh cepat.']],
+  },
+  {
+    id: 'bimo', name: 'Bimo', role: 'Photographer', x: -108, z: -22.4, ry: N,
+    look: { skin: SK[2], hair: '#1f1a1c', hairStyle: 'shaggy', hat: { type: 'beret', color: '#c1121f' }, top: '#3d405b', topStyle: 'jacket', trim: '#e9c46a', bottom: '#5c677d', shoes: '#e63946', bag: { type: 'messenger', color: '#8a5a3c' } },
+    self: ["I'm a photographer with a red beret. That's not mine.", 'Aku fotografer dengan baret merah. Itu bukan milikku.'],
+    chatter: [["Shh! The lion is sleeping. Perfect photo!", 'Ssst! Singanya tidur. Foto yang sempurna!'], ["Orangutans are smarter than you think.", 'Orangutan lebih pintar daripada dugaanmu.']],
+  },
+  {
+    id: 'gilang', name: 'Gilang', role: 'Young visitor', x: -140.5, z: 3.7, ry: S,
+    look: { skin: SK[2], hair: '#1f1a1c', hairStyle: 'spiky', top: '#ffd166', topStyle: 'tshirt', bottom: '#457b9d', shoes: '#e63946', scale: 0.8, bag: { type: 'backpack', color: '#2a9d8f' } },
+    self: ["I'm just watching the penguins!", 'Aku cuma menonton pinguin!'],
+    chatter: [["Penguins walk like my little brother!", 'Pinguin berjalan seperti adikku!'], ["Which animal do you like best?", 'Hewan mana yang paling kamu suka?']],
+  },
+  {
+    id: 'komang', name: 'Bli Komang', role: 'Reptile guide', x: -114.5, z: 3.7, ry: S,
+    look: { skin: SK[4], hair: '#1f1a1c', hairStyle: 'short', hat: { type: 'headband', color: '#f4a261' }, top: '#f4a261', topStyle: 'shirt', bottom: '#6b4f3a', shoes: '#3b2f2f', beard: '#1f1a1c' },
+    self: ["I look after the Komodo dragons. That's not for me.", 'Aku merawat komodo. Itu bukan untukku.'],
+    chatter: [["Komodo dragons are the biggest lizards in the world.", 'Komodo adalah kadal terbesar di dunia.'], ["They look slow, but they can run fast!", 'Mereka kelihatan lambat, tapi bisa lari cepat!']],
+  },
+  // ================= TAMAN BUNGA =================
+  {
+    id: 'melati', name: 'Bu Melati', role: 'Gardener', x: -107.2, z: 47.5, ry: W,
+    look: { skin: SK[2], hair: '#2b2024', hairStyle: 'bun', hat: { type: 'straw', color: '#e9c46a' }, top: '#ff8fab', topStyle: 'shirt', apron: '#52b788', bottom: '#5e503f', shoes: '#2d6a4f' },
+    self: ["I'm the gardener. I give flowers, I don't get them!", 'Aku tukang kebun. Aku memberi bunga, bukan menerimanya!'],
+    chatter: [["Water the flowers in the morning.", 'Siram bunga di pagi hari.'], ["Roses are red, and these ones smell wonderful.", 'Mawar itu merah, dan yang ini harum sekali.']],
+  },
+  {
+    id: 'jaka', name: 'Pak Jaka', role: 'Boatman', x: -111.4, z: 40, ry: E,
+    look: { skin: SK[4], hair: '#8d8d8d', hairStyle: 'short', hat: { type: 'captain', color: '#ffffff' }, top: '#ffffff', topStyle: 'tshirt', trim: '#1d4e89', bottom: '#1d4e89', shoes: '#f6f3ea', beard: '#8d8d8d' },
+    self: ["I'm the boatman. I'm only waiting for passengers.", 'Aku tukang perahu. Aku cuma menunggu penumpang.'],
+    chatter: [["The swan boats go around the island.", 'Perahu angsa berkeliling pulau.'], ["Sit down slowly, please. The boat moves!", 'Duduk pelan-pelan, ya. Perahunya bergoyang!']],
+  },
+  {
+    id: 'oma', name: 'Oma Ros', role: 'Grandmother', x: -131, z: 56.4, ry: N, pose: 'sit',
+    look: { skin: SK[1], hair: '#e5e5e5', hairStyle: 'bun', glasses: '#9d4edd', scarf: '#c8b6ff', top: '#9d8cd6', topStyle: 'coat', bottom: '#5c5470', shoes: '#3b2f2f', skirt: true },
+    self: ["I'm just an old lady looking at the lake, dear.", 'Oma cuma nenek yang memandangi danau, Nak.'],
+    chatter: [["I met my husband by this lake.", 'Oma bertemu suami Oma di danau ini.'], ["Flowers make every day better.", 'Bunga membuat setiap hari lebih baik.']],
+  },
+  {
+    id: 'kirana', name: 'Kirana', role: 'Artist', x: -122, z: 59, ry: N,
+    look: { skin: SK[1], hair: '#3d2b1f', hairStyle: 'long', hat: { type: 'beret', color: '#f15bb5' }, top: '#577590', topStyle: 'shirt', apron: '#fdf6e3', bottom: '#3d405b', shoes: '#f4a261', held: 'brush' },
+    self: ["I'm painting the lake. That's not for me!", 'Aku sedang melukis danau. Itu bukan untukku!'],
+    chatter: [["The light on the water is beautiful today.", 'Cahaya di atas air indah sekali hari ini.'], ["Pink and purple are my favorite colors.", 'Merah muda dan ungu warna favoritku.']],
+  },
+  {
+    id: 'tegar', name: 'Tegar', role: 'Student', x: -106.2, z: 21.7, ry: W,
+    look: { skin: SK[3], hair: '#1f1a1c', hairStyle: 'shaggy', top: '#e76f51', topStyle: 'hoodie', bottom: '#264653', shoes: '#ffd166', scale: 0.92, headphones: '#2b2a33' },
+    self: ["I help in the greenhouse. It isn't for me.", 'Aku membantu di rumah kaca. Itu bukan untukku.'],
+    chatter: [["This little plant is mine!", 'Tanaman kecil ini milikku!'], ["I used to play games all day.", 'Dulu aku main game seharian.']],
+  },
+  {
+    id: 'made', name: 'Pak Made', role: 'Windmill keeper', x: -144, z: 23.6, ry: S,
+    look: { skin: SK[4], hair: '#cfcfcf', hairStyle: 'bald', beard: '#e5e5e5', top: '#c8553d', topStyle: 'shirt', bottom: '#5e503f', shoes: '#3b2f2f', hat: { type: 'songkok', color: '#1f1f27' } },
+    self: ["I look after the windmill. I didn't order that.", 'Aku merawat kincir angin. Aku tidak memesan itu.'],
+    chatter: [["No wind, no water. The windmill does the work!", 'Tak ada angin, tak ada air. Kincir yang bekerja!'], ["Bees are a gardener's best friends.", 'Lebah adalah sahabat tukang kebun.']],
   },
 ];
 

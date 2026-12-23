@@ -21,6 +21,8 @@
  *   GET    /api/admin/players         -> biodata, lokasi & misi terakhir semua pemain
  *   GET    /api/admin/live            -> posisi pemain yang sedang online
  *   GET    /api/admin/logs            -> ?player= &type= &before= (log aktivitas, terbaru dulu)
+ *   GET    /api/admin/logs/count   -> ?player= &type= &upto= &days= jumlah log yang akan dibersihkan
+ *   DELETE /api/admin/logs         -> parameter sama; `upto` (id log terbaru yang dilihat admin) wajib
  *   GET    /api/admin/report          -> statistik per misi + jumlah pemain
  *   GET    /api/admin/backups/:id     -> daftar cadangan save seorang pemain
  *   GET/PUT/DELETE /api/admin/assets  -> kelola aset R2
@@ -43,6 +45,9 @@ interface SaveLike {
 
 const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const KEY_RE = /^[A-Za-z0-9._\/-]{1,200}$/;
+/** saringan log menurut pemain (?2) dan jenis (?3); dipakai untuk menampilkan dan membersihkan */
+const LOG_FILTER = `(?2 = '' OR l.player_id = ?2)
+         AND (?3 = '' OR l.type = ?3 OR (?3 = 'misi' AND l.type LIKE 'misi_%') OR (?3 = 'disensor' AND l.original IS NOT NULL))`;
 const MAX_SAVE = 200_000;
 const MAX_ASSET = 50 * 1024 * 1024;
 
@@ -157,13 +162,27 @@ async function admin(req: Request, url: URL, env: Env): Promise<Response> {
   if (path === '/api/admin/logs' && req.method === 'GET') {
     const q = url.searchParams;
     const { results } = await env.DB.prepare(
-      `SELECT l.id, l.player_id, p.name, l.at, l.type, l.detail, l.original, l.zone, l.x, l.z
-       FROM activity_log l JOIN players p ON p.id = l.player_id
-       WHERE l.id < ?1 AND (?2 = '' OR l.player_id = ?2)
-         AND (?3 = '' OR l.type = ?3 OR (?3 = 'misi' AND l.type LIKE 'misi_%') OR (?3 = 'disensor' AND l.original IS NOT NULL))
+      `SELECT l.id, l.player_id, p.name, a.email, l.at, l.type, l.detail, l.original, l.zone, l.x, l.z
+       FROM activity_log l JOIN players p ON p.id = l.player_id LEFT JOIN accounts a ON a.player_id = p.id
+       WHERE l.id < ?1 AND ${LOG_FILTER}
        ORDER BY l.id DESC LIMIT 100`,
     ).bind(Number(q.get('before')) || Number.MAX_SAFE_INTEGER, q.get('player') ?? '', q.get('type') ?? '').all();
     return json(results);
+  }
+  // Bersihkan log: hanya catatan yang cocok dengan saringan. `upto` menjaga agar catatan yang
+  // masuk setelah admin membuka daftar tidak ikut terhapus. Akun, progres, dan lokasi terakhir tidak disentuh.
+  if ((path === '/api/admin/logs/count' && req.method === 'GET') || (path === '/api/admin/logs' && req.method === 'DELETE')) {
+    const q = url.searchParams, upto = Number(q.get('upto')), days = Number(q.get('days') ?? 0);
+    const player = q.get('player') ?? '', type = q.get('type') ?? '';
+    if (!Number.isSafeInteger(upto) || upto < 1 || !Number.isInteger(days) || days < 0 || (player && !ID_RE.test(player))) return json({ error: 'parameter tidak sah' }, 400);
+    const args = [upto, player, type, days ? Date.now() - days * 86_400_000 : Number.MAX_SAFE_INTEGER];
+    const where = `l.id <= ?1 AND ${LOG_FILTER} AND l.at < ?4`;
+    if (req.method === 'GET') {
+      const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM activity_log l WHERE ${where}`).bind(...args).first<{ n: number }>();
+      return json({ count: r?.n ?? 0 });
+    }
+    const r = await env.DB.prepare(`DELETE FROM activity_log AS l WHERE ${where}`).bind(...args).run();
+    return json({ ok: true, deleted: r.meta.changes });
   }
   const bucket = env.BUCKET;
   const needR2 = path.startsWith('/api/admin/assets') || path.startsWith('/api/admin/backups');

@@ -4,7 +4,10 @@ import { sharedMaterials } from '../engine/materials';
 import { palette } from '../engine/palette';
 import { SignAtlas } from './signs';
 import { createWaterMaterial } from './environment';
-import { buildWestSide } from './westside';
+import { buildSchool } from './westside';
+import { buildZoo } from './zoo';
+import { buildGarden } from './garden';
+import { buildCableCar } from './cablecar';
 import { buildFunfair, type ActivitySpots, type Ride, type Slide, type Trampoline } from './funfair';
 
 export { ZONES, zoneAt, type ZoneId } from './zones';
@@ -27,7 +30,9 @@ export interface City {
   heightAt: (x: number, z: number) => number;
   update: (t: number) => void;
   benches: Record<string, { x: number; z: number; ry: number }>;
-  funfair: { rides: Ride[]; slide: Slide; trampoline: Trampoline; spots: ActivitySpots };
+  /** semua wahana & kendaraan yang bisa dinaiki dengan tombol bicara */
+  rides: Ride[];
+  funfair: { slide: Slide; trampoline: Trampoline; spots: ActivitySpots };
 }
 
 /** bundaran tengah kota */
@@ -478,11 +483,11 @@ export function buildCity(): City {
     }
   }
 
-  // ---------- PERUMAHAN BARAT ----------
+  // ---------- PERUMAHAN BARAT (blok utaranya dipakai stasiun kereta gantung) ----------
   const houseCols = ['#f2b880', '#9ccfd8', '#e5989b', '#b5e48c', '#ffd6a5', '#cdb4db', '#a0c4ff', '#f6bd60'];
   let hc = 0;
   for (const xx of [-70, -84]) {
-    for (const [zz, face] of [[-22, 'n'], [-10, 's'], [12, 'n'], [24, 's']] as [number, Face][]) {
+    for (const [zz, face] of [[12, 'n'], [24, 's']] as [number, Face][]) {
       building({ x: xx, z: zz, w: 9, d: 8, h: 5 + (hc % 3), color: houseCols[hc % houseCols.length], face, roof: 'gable', roofColor: ['#c8553d', '#4f6d7a', '#6d597a'][hc % 3], label: 'House' });
       hc++;
     }
@@ -527,12 +532,15 @@ export function buildCity(): City {
   const gaps: [number, number][] = [[-34.2, -25.8], [5.8, 12.2], [71.8, 78.2]];
   for (let x = -100; x < 100; x += 2) {
     const mid = x + 1;
-    if (gaps.some(([a, bb]) => mid > a - 1 && mid < bb + 1)) continue;
+    if (gaps.some(([a, bb]) => mid > a && mid < bb)) continue;
     b.box(mid, 0.15, 67.8, 2, 0.08, 0.08, C.white);
     b.box(x + 0.05, 0.15, 67.8, 0.1, 1.0, 0.1, C.white, { collide: true });
     b.box(mid, 1.1, 67.8, 2, 0.1, 0.12, C.white, { collide: true });
   }
-  b.addCollider(GEO.box, trs(0, 0.15 + 0.5, 67.8, 0, 200, 1.0, 0.1));
+  // penghalang di antara dermaga; jalan masuk ke tiap dermaga dibiarkan terbuka
+  [-100, ...gaps.flat(), 100].forEach((x0, i, xs) => {
+    if (i % 2 === 0) b.addCollider(GEO.box, trs((x0 + xs[i + 1]) / 2, 0.15 + 0.5, 67.8, 0, xs[i + 1] - x0, 1.0, 0.1));
+  });
   for (let x = -96; x <= 96; x += 12) if (!gaps.some(([a, bb]) => x > a - 2 && x < bb + 2)) b.cyl(x, 0, 66.5, 0.25, 0.6, C.black, { seg: 6, collide: true });
   for (let x = -90; x <= 90; x += 20) lamp(x, 59);
   for (const x of [-80, -60, -50, 0, 35, 90]) tree(x, 44.5, 1.1, 'palm');
@@ -546,6 +554,8 @@ export function buildCity(): City {
   pier(-34, -26, 92);
   pier(6, 12, 86);
   pier(72, 78, 88, C.stone, 0.4);
+  // tanjakan landai ke dermaga batu yang lebih tinggi (y 0,04 → 0,4)
+  b.add(GEO.box, C.stone, trs(75, 0.17, 66.85, 0, 6, 0.1, Math.hypot(1.6, 0.36), -Math.atan2(0.36, 1.6)), { collide: true });
   // mercusuar
   {
     const x = 75, z = 93;
@@ -984,29 +994,31 @@ export function buildCity(): City {
   const funfair = buildFunfair({ b, group, signs, rect, stairs, tree, lamp, bench: (x, z, ry) => bench(x, z, ry) });
   animated.push(funfair.update);
 
-  // ================= SEKOLAH & STASIUN KERETA (sisi barat) =================
-  const west = buildWestSide({ b, group, signs, spots, rect, road, building, stairs, tree, lamp, bench: (x, z, ry) => bench(x, z, ry) });
-  animated.push(west.update);
-  // tembok batas sekolah–stasiun (gerbang di x -127.6…-124.4)
+  // ================= SEKOLAH, KEBUN BINATANG, TAMAN BUNGA (sisi barat) & KERETA GANTUNG =================
+  const ctx = { b, group, signs, spots, rect, road, building, stairs, tree, lamp, bench: (x: number, z: number, ry: number) => bench(x, z, ry) };
+  buildSchool(ctx);
+  const zoo = buildZoo(ctx), garden = buildGarden(ctx), cable = buildCableCar(ctx);
+  animated.push(zoo.update, garden.update, cable.update);
+  // tembok batas sekolah–kebun binatang (gerbang di x -127.6…-124.4)
   for (const [x0, x1] of [[-152, -128.6], [-123.4, -100]]) b.slab(x0, x1, -43.2, -42.8, 0, 1.6, '#d9b38c', { collide: true });
 
   // ---------- BATAS PETA ----------
   for (let z = -96; z < 60; z += 7) {
     if (z > -52 && z < -40) continue;
-    // celah ke Sekolah (z -84…-76) dan ke Stasiun (Main Street & Sea Road)
+    // celah ke Sekolah (z -84…-76) dan ke Kebun Binatang & Taman Bunga (Main Street & Sea Road)
     if (!(z > -88 && z < -72) && !(z > -12 && z < 10) && !(z > 28 && z < 48) && riverDist(-97.5, z) > 2.5) tree(-97.5, z + rr(-1, 1), rr(0.9, 1.3), z < -50 ? 'pine' : 'round');
     if (z > -96 && z < 66) tree(-156, z + rr(-1, 1), rr(1, 1.4), rnd() > 0.5 ? 'pine' : 'round');
     if (z > -40 && !(z > -12 && z < 10) && !(z > 28 && z < 48)) tree(97.5, z + rr(-1, 1), rr(0.9, 1.3));
   }
   for (let x = -90; x < 100; x += 8) if (x > 4) tree(x, -97.5, rr(1, 1.4), 'pine');
   const wall = (x: number, z: number, w: number, d: number) => b.addCollider(GEO.box, trs(x, 2, z, 0, w, 20, d));
-  // tepi barat kota lama: celah ke Sekolah (z -84…-76) & Stasiun (Main St z -4…4, Sea Rd z 34…42)
+  // tepi barat kota lama: celah ke Sekolah (z -84…-76) & Kebun Binatang/Taman Bunga (Main St z -4…4, Sea Rd z 34…42)
   for (const [z0, z1] of [[-136, -84], [-76, -4], [4, 34], [42, 104]]) wall(-101, (z0 + z1) / 2, 2, z1 - z0);
-  wall(-153, -16, 2, 240);    // tepi barat Sekolah & Stasiun
-  wall(-139.8, -43, 24.4, 2); // batas sekolah–stasiun (gerbang di tengah)
+  wall(-153, -16, 2, 240);    // tepi barat Sekolah, Kebun Binatang & Taman Bunga
+  wall(-139.8, -43, 24.4, 2); // batas sekolah–kebun binatang (gerbang di tengah)
   wall(-112.2, -43, 24.4, 2);
   wall(-126, -101, 54, 2);    // tepi utara sekolah
-  wall(-126, 69, 52, 2);      // tepi laut stasiun
+  wall(-126, 69, 52, 2);      // tepi laut Taman Bunga
   wall(101, -82.5, 2, 41);    // tepi barat Taman Ria (celah gerbang z -62…-66)
   wall(101, -52.5, 2, 19);
   wall(101, 85, 2, 34);       // tepi timur di laut
@@ -1080,7 +1092,8 @@ export function buildCity(): City {
     spots,
     map,
     heightAt: groundH,
-    funfair: { rides: funfair.rides, slide: funfair.slide, trampoline: funfair.trampoline, spots: funfair.spots },
+    rides: [...funfair.rides, ...garden.rides, ...cable.rides],
+    funfair: { slide: funfair.slide, trampoline: funfair.trampoline, spots: funfair.spots },
     benches,
     update: (t) => animated.forEach((f) => f(t)),
   };

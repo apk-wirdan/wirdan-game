@@ -6,10 +6,11 @@ import type { BOpts, MapRect, Spot } from './city';
 import { parkVehicle, type Kind } from './vehicles';
 
 /**
- * SISI BARAT KOTA (x -152…-100), dibangun seperti Kampung & Taman Ria di timur:
- *  - SEKOLAH & LAPANGAN OLAHRAGA (utara, z -100…-42.4) — masuk dari Taman Bukit atau dari stasiun.
- *  - STASIUN KERETA (selatan, z -42…67.6) — masuk dari Main Street & Sea Road.
- * Dua kereta keluar-masuk terowongan dan berhenti di peron 1 & 2.
+ * SISI BARAT KOTA (x -152…-100), dari utara ke selatan:
+ *  - SEKOLAH & LAPANGAN OLAHRAGA (z -100…-42.4) — dibangun di berkas ini.
+ *  - KEBUN BINATANG (z -42…12.5) — zoo.ts, masuk dari Main Street.
+ *  - TAMAN BUNGA & DANAU (z 12.5…67.6) — garden.ts, masuk dari Sea Road.
+ * Stasiun kereta gantung berada di sudut barat laut Pusat Kota — cablecar.ts.
  */
 export interface WestCtx {
   b: WorldBuilder;
@@ -31,15 +32,14 @@ const W = {
   stone: '#a8a293', dark: '#1d1a22', white: '#f6f3ea', metal: '#9aa3ab',
 };
 
-const mkGroup = (fn: (b: WorldBuilder) => void): THREE.Group => {
+export const mkGroup = (fn: (b: WorldBuilder) => void): THREE.Group => {
   const wb = new WorldBuilder();
   fn(wb);
   return wb.build(sharedMaterials.world, sharedMaterials.outline).group;
 };
 
-export function buildWestSide(ctx: WestCtx): { update: (t: number) => void } {
-  const { b, group, signs, spots, rect, road, building, stairs, tree, lamp, bench } = ctx;
-  const updates: ((t: number) => void)[] = [];
+export function buildSchool(ctx: WestCtx): void {
+  const { b, signs, spots, rect, building, tree, lamp, bench } = ctx;
   const X0 = -152, X1 = -100;
 
   // ---------- perabot: meja + 4 kursi (opsional payung) ----------
@@ -63,15 +63,6 @@ export function buildWestSide(ctx: WestCtx): { update: (t: number) => void } {
   // ---------- parkir: garis petak + kendaraan ----------
   const CAR_COLS = ['#e63946', '#457b9d', '#f6f3ea', '#2a9d8f', '#6d597a', '#3d405b', '#f4a261', '#9aa3ab'];
   let carK = 0;
-  const parkRow = (x0: number, z: number, n: number, step: number, ry: number, kinds: (Kind | null)[]) => {
-    for (let i = 0; i < n; i++) {
-      const x = x0 + i * step;
-      b.slab(x - step / 2 - 0.05, x - step / 2 + 0.05, z - 2.4, z + 2.4, 0.03, 0.045, W.line, { outline: false });
-      if (i === n - 1) b.slab(x + step / 2 - 0.05, x + step / 2 + 0.05, z - 2.4, z + 2.4, 0.03, 0.045, W.line, { outline: false });
-      const k = kinds[i % kinds.length];
-      if (k) parkVehicle(b, k, k === 'taxi' ? '#ffd166' : k === 'angkot' ? '#4361ee' : CAR_COLS[carK++ % CAR_COLS.length], x, z, ry);
-    }
-  };
   const motoRow = (x0: number, z: number, n: number, ry: number) => {
     b.slab(x0 - 0.8, x0 + (n - 1) * 1.1 + 0.8, z - 1.1, z + 1.1, 0.03, 0.04, '#c9c3b5', { outline: false });
     for (let i = 0; i < n; i++) if (i % 4 !== 2) parkVehicle(b, 'moto', CAR_COLS[(i * 3 + 1) % CAR_COLS.length], x0 + i * 1.1, z, ry);
@@ -104,7 +95,7 @@ export function buildWestSide(ctx: WestCtx): { update: (t: number) => void } {
     // halaman depan sekolah (tersambung ke Taman Bukit lewat celah di x -101, z -84…-76)
     b.slab(-150, X1, -86, -73.5, 0, 0.03, W.pave2, { outline: false });
     rect(-150, -86, X1, -73.5, W.pave2, 'plaza', 'Schoolyard');
-    // jalan setapak dari gerbang stasiun ke halaman
+    // jalan setapak dari gerbang Kebun Binatang ke halaman
     b.slab(-128, -124, -73.5, Z1, 0, 0.03, W.path, { outline: false });
     rect(-128, -73.5, -124, Z1, W.path, 'plaza');
 
@@ -168,7 +159,7 @@ export function buildWestSide(ctx: WestCtx): { update: (t: number) => void } {
         b.add(new THREE.TorusGeometry(0.24, 0.03, 6, 16).rotateX(Math.PI / 2), '#e63946', trs(cx, 3.05, hz + s * 0.6), { outline: false });
       }
     }
-    // gerbang sekolah dari stasiun
+    // gerbang sekolah dari Kebun Binatang
     for (const gx of [-128.2, -123.8]) { b.box(gx, 0, -43, 0.8, 3.6, 0.8, '#1d4e89', { collide: true }); b.sphere(gx, 3.9, -43, 0.4, '#e9c46a'); }
     b.box(-126, 3.2, -43, 5.2, 0.7, 0.4, '#1d4e89');
     signs.add('SCHOOL', trs(-126, 3.55, -42.78), 3.2, '#1d4e89');
@@ -197,177 +188,15 @@ export function buildWestSide(ctx: WestCtx): { update: (t: number) => void } {
     for (const [x, z] of [[-147.5, -89.5], [-147.5, -94.5]]) tableSet(x, z, Math.PI / 2, '#f6f3ea', '#1d4e89', '#e9c46a');
     for (const [x, z] of [[-116, -49.6], [-110, -49.6]]) tableSet(x, z, 0, '#a8774e', '#2a9d8f');
     for (let x = -148; x < -100; x += 7) tree(x, -98.6, 1.0, 'round');
-    for (const [x, z] of [[-150, -80], [-150, -74], [-104, -48], [-131.5, -45], [-104, -72]]) tree(x, z, 0.9);
+    for (const [x, z] of [[-150, -80], [-150, -74], [-104, -48], [-131.5, -45], [-104, -72], [-148, -45.5], [-142, -45], [-137, -46]]) tree(x, z, 0.9);
     for (const [x, z] of [[-130, -74], [-122, -74], [-110, -86], [-140, -74]]) lamp(x, z);
     spots.school_gate = { id: 'school_gate', x: -126, y: 0, z: -45, r: 3, label: 'School gate' };
   }
 
   // ================================================================
-  // STASIUN KERETA (Train Station)
+  // PAGAR & GERBANG Kebun Binatang (Main Street) dan Taman Bunga (Sea Road)
   // ================================================================
-  {
-    const Z0 = -42, Z1 = 67.6;
-    b.slab(X0, X1, Z0, Z1, -6, 0, W.pave, { collide: true, outline: false });
-    rect(X0, Z0, X1, Z1, W.pave, 'plaza');
-    b.slab(X0, X1, 67.6, 68.1, -5, 0.15, W.stone, { collide: true });
-    road(-116, -4, X1, 4);
-    road(-106, 34, X1, 42);
-    // pelataran depan stasiun
-    b.slab(-116, -101, -16, -4, 0, 0.03, W.pave2, { outline: false });
-    b.slab(-116, -101, 4, 16, 0, 0.03, W.pave2, { outline: false });
-
-    building({ x: -121, z: 0, w: 20, d: 9, h: 7, color: '#b5543c', face: 'e', sign: 'TRAIN STATION', signBg: '#1d3557', columns: true, trim: '#f6f3ea', label: 'Train Station' });
-    // jam besar di atas pintu
-    {
-      const cx = -116.3, cy = 5.7;
-      b.add(GEO.cyl16, W.white, trs(cx, cy, 0, 0, 0.85, 0.14, 0.85, 0, Math.PI / 2), {});
-      b.add(GEO.box, W.dark, trs(cx + 0.09, cy + 0.25, 0, 0, 0.03, 0.5, 0.07), { outline: false });
-      b.add(GEO.box, W.dark, trs(cx + 0.09, cy, 0.18, 0, 0.03, 0.06, 0.36), { outline: false });
-    }
-    // papan jadwal keberangkatan
-    {
-      const bx = -110, bz = -12;
-      for (const dz of [-1.8, 1.8]) b.box(bx, 0, bz + dz, 0.15, 2.6, 0.15, W.dark, { collide: true });
-      b.box(bx, 1.4, bz, 0.15, 1.9, 4.0, '#1d3557');
-      const face = (y: number, text: string, w: number, bg: string) => {
-        signs.add(text, trs(bx + 0.09, y, bz, Math.PI / 2), w, bg);
-        signs.add(text, trs(bx - 0.09, y, bz, -Math.PI / 2), w, bg);
-      };
-      face(3.0, 'DEPARTURES', 3.2, '#1d3557');
-      face(2.5, 'HARBOR CITY  4:15  P2', 3.6, '#22325c');
-      face(2.0, 'HILL TOWN  4:30  P1', 3.6, '#22325c');
-    }
-
-    // ---- rel & peron ----
-    const TZ0 = -36, TZ1 = 63;
-    const track = (cx: number) => {
-      b.slab(cx - 2, cx + 2, TZ0, TZ1, 0, 0.06, W.ballast, { outline: false });
-      for (let z = TZ0 + 0.6; z < TZ1; z += 1.4) b.slab(cx - 1.25, cx + 1.25, z - 0.18, z + 0.18, 0.06, 0.12, W.sleeper, { outline: false });
-      for (const dx of [-0.75, 0.75]) b.slab(cx + dx - 0.06, cx + dx + 0.06, TZ0, TZ1, 0.12, 0.24, W.rail, { outline: false });
-      // penahan ujung rel
-      b.box(cx, 0, TZ1 - 0.5, 2.6, 1.0, 0.6, '#e63946', { collide: true });
-      b.box(cx, 1.0, TZ1 - 0.5, 2.6, 0.2, 0.62, W.white, { outline: false });
-      rect(cx - 2, TZ0, cx + 2, TZ1, '#8a857b', 'road');
-    };
-    track(-135);
-    track(-144);
-    const PZ0 = -26, PZ1 = 40, PH = 0.32;
-    const platform = (x0: number, x1: number, n: number, edges: number[]) => {
-      b.slab(x0, x1, PZ0, PZ1, 0, PH, W.plat, { collide: true });
-      for (const ex of edges) b.slab(ex - 0.2, ex + 0.2, PZ0, PZ1, PH, PH + 0.012, W.edge, { outline: false });
-      const cx = (x0 + x1) / 2, w = x1 - x0 - 0.4;
-      stairs(cx, PZ0 - 1.4, 'z+', w, 0, PH, 1.4, '#bdb4a0', false);
-      stairs(cx, PZ1 + 1.4, 'z-', w, 0, PH, 1.4, '#bdb4a0', false);
-      // atap peron (visual saja, bukan collider)
-      for (let z = -12; z <= 28; z += 8) b.cyl(cx, PH, z, 0.12, 3.2, W.metal, { seg: 6, collide: true });
-      b.slab(x0 - 0.3, x1 + 0.3, -15, 31, PH + 3.2, PH + 3.4, '#3d5a80', { castShadow: true });
-      for (const [sz, ry] of [[-2.6, Math.PI / 2], [-2.6, -Math.PI / 2], [18, Math.PI / 2], [18, -Math.PI / 2]] as [number, number][]) {
-        b.box(cx, PH + 2.3, sz, 0.1, 0.7, 2.4, '#1d3557', { outline: false });
-        signs.add(`PLATFORM ${n}`, trs(cx + (ry > 0 ? 0.06 : -0.06), PH + 2.65, sz, ry), 2.2, '#1d3557');
-      }
-      for (const z of [-20, 4, 34]) bench(cx, z, ry0(n));
-      rect(x0, PZ0, x1, PZ1, W.plat, 'pier', `Platform ${n}`);
-    };
-    const ry0 = (n: number) => (n === 1 ? -Math.PI / 2 : Math.PI / 2);
-    platform(-133, -128, 1, [-132.8]);
-    platform(-142, -137, 2, [-141.8, -137.2]);
-    // tanjakan dari sisi pelataran ke peron 1
-    for (const z of [-14, 14]) stairs(-126.6, z, 'x-', 3, 0, PH, 1.4, '#bdb4a0', false);
-    // penyeberangan pejalan kaki di atas rel (zebra)
-    for (const zc of [-31.5, 44.5]) {
-      for (let x = -146; x < -128; x += 1.1) b.slab(x, x + 0.6, zc - 1.4, zc + 1.4, 0.245, 0.26, W.line, { outline: false });
-      signs.add('LOOK BOTH WAYS!', trs(-127.4, 1.7, zc, Math.PI / 2), 2.4, '#c1121f');
-      b.box(-127.4, 0, zc - 1.0, 0.1, 1.5, 0.1, W.dark, { outline: false });
-      b.box(-127.4, 0, zc + 1.0, 0.1, 1.5, 0.1, W.dark, { outline: false });
-    }
-    // terowongan (menembus ke bawah halaman sekolah)
-    {
-      b.slab(-148.5, -130.5, -47, -36, 0, 6.2, '#7a9e6e', { collide: true });
-      b.slab(-149, -130, -36.6, -36, 0, 6.4, W.stone, { collide: true });
-      for (const cx of [-135, -144]) {
-        b.box(cx, 0, -35.95, 3.6, 4.4, 0.08, W.dark, { outline: false });
-        b.box(cx, 4.4, -35.9, 4.2, 0.5, 0.2, '#8c8678');
-      }
-      signs.add('TUNNEL', trs(-139.5, 5.3, -35.85), 2.4, '#5c5a55');
-      rect(-148.5, -47, -130.5, -36, '#7a9e6e', 'building', 'Tunnel');
-    }
-    // pagar barat & dekorasi
-    for (let z = -34; z < 66; z += 2.2) b.box(-148.8, 0, z, 0.1, 1.1, 0.1, W.dark, { outline: false });
-    b.slab(-148.85, -148.75, -34, 66, 0.9, 0.98, W.dark, { outline: false });
-    for (let z = -30; z < 66; z += 9) tree(-150.6, z, 0.9, 'pine');
-    for (const [x, z] of [[-104, -18], [-104, 18], [-124, 44], [-103, 66]]) tree(x, z, 0.95);
-    for (const [x, z] of [[-114, -8], [-114, 8], [-118, 22], [-118, -22], [-103, 45]]) lamp(x, z);
-    // ---- pagar batas & gerbang masuk stasiun (Main Street & Sea Road) ----
-    for (const [z0, z1] of [[-42, -5.2], [5.2, 32.8], [43.2, 67.4]]) fenceX(-100.5, z0, z1);
-    gateArch(-100.5, 0, 5.2, 'TRAIN STATION', '#1d3557');
-    gateArch(-100.5, 38, 5.2, 'STATION PARKING', '#6d597a');
-    // ---- parkir mobil (selatan) ----
-    b.slab(-127, -103, 45.5, 65, 0.03, 0.035, '#bdb6a6', { outline: false });
-    rect(-127, 45.5, -103, 65, '#bdb6a6', 'plaza', 'Parking');
-    parkRow(-124.4, 50, 8, 2.8, 0, ['car', 'taxi', 'car', null, 'car', 'angkot', 'car', 'taxi']);
-    parkRow(-124.4, 60.5, 8, 2.8, Math.PI, ['car', 'car', 'taxi', 'car', null, 'car', 'angkot', 'car']);
-    signs.add('P', trs(-103.4, 2.2, 46, Math.PI / 2), 1.0, '#1d4e89');
-    b.box(-103.4, 0, 46.8, 0.1, 2.0, 0.1, W.dark, { outline: false });
-    // ---- parkir motor beratap (utara) ----
-    motoRow(-124, -36, 16, 0);
-    for (const x of [-124.5, -116, -107.5]) for (const z of [-37.6, -34.4]) b.cyl(x, 0, z, 0.08, 2.6, W.metal, { seg: 6, collide: true });
-    b.slab(-125.2, -106.8, -38.2, -33.8, 2.6, 2.75, '#3d5a80');
-    rect(-125.2, -38.2, -106.8, -33.8, '#3d5a80', 'building', 'Motorbike Parking');
-    // ---- ruang tunggu terbuka & kafe dekat kios (meja + kursi) ----
-    for (const [x, z, u] of [[-111, -27, '#e63946'], [-105, -27, '#2a9d8f'], [-111, -21.5, '#ffd166'], [-105, -21.5, '#9b5de5']] as [number, number, string][]) tableSet(x, z, 0, '#f6f3ea', '#3d405b', u);
-    for (const [x, z] of [[-111, 25], [-106, 25], [-111, 31], [-106, 31]]) tableSet(x, z, Math.PI / 2, '#a8774e', '#f4a261', '#f6f3ea');
-    for (const [x, z, r] of [[-112, -6.5, Math.PI / 2], [-112, 6.5, Math.PI / 2]] as number[][]) bench(x, z, r);
-    // kios kecil
-    building({ x: -118, z: 30, w: 5, d: 4, h: 3.0, color: '#f6bd60', face: 'e', sign: 'KIOSK', signBg: '#2a9d8f', awning: ['#2a9d8f', '#fdf6e3'], label: 'Kiosk' });
-    spots.platform2 = { id: 'platform2', x: -139.5, y: PH, z: 7, r: 4.5, label: 'Platform 2' };
-
-    // ---- kereta: datang dari terowongan, berhenti di peron, lalu kembali ----
-    const makeTrain = (body: string, stripe: string) => {
-      const parts: { g: THREE.Group; off: number; len: number }[] = [];
-      const car = (len: number, loco: boolean) => mkGroup((w) => {
-        w.box(0, 0.5, 0, 2.7, 2.9, len, body);
-        w.box(0, 1.2, 0, 2.74, 0.35, len - 0.2, stripe, { outline: false });
-        w.box(0, 3.4, 0, 2.5, 0.25, len - 0.4, '#d9d4c7');
-        const nWin = Math.floor((len - 1.5) / 1.6);
-        for (let k = 0; k < nWin; k++) {
-          const z = -len / 2 + 1.2 + k * 1.6 + 0.4;
-          for (const s of [-1, 1]) w.box(s * 1.37, 1.75, z, 0.04, 0.9, 1.1, '#bfe0ec', { outline: false });
-        }
-        for (const s of [-1, 1]) for (const z of [-len / 2 + 1.3, len / 2 - 1.3]) w.add(GEO.cyl10, W.dark, trs(s * 0.75, 0.45, z, 0, 0.42, 0.25, 0.42, 0, Math.PI / 2), { outline: false });
-        if (loco) {
-          w.box(0, 1.6, len / 2 + 0.02, 2.3, 1.1, 0.05, '#bfe0ec', { outline: false });
-          w.box(0, 0.35, len / 2 + 0.3, 2.4, 0.5, 0.5, '#ffd166');
-          for (const s of [-0.75, 0.75]) w.sphere(s, 0.95, len / 2 + 0.05, 0.16, '#fff3b0', { detail: 0 });
-        }
-      });
-      for (const [off, len, loco] of [[0, 8.5, true], [-9.2, 8.5, false], [-18.4, 8.5, false]] as [number, number, boolean][]) {
-        const g = car(len, loco);
-        group.add(g);
-        parts.push({ g, off, len });
-      }
-      return parts;
-    };
-    const runTrain = (cx: number, parts: ReturnType<typeof makeTrain>, phase: number, stopZ: number) => {
-      const T = 70, HID = -72;
-      const ease = (u: number) => u * u * (3 - 2 * u);
-      updates.push((t) => {
-        const e = ((t + phase) % T + T) % T;
-        let z: number;
-        if (e < 6) z = HID;
-        else if (e < 18) z = HID + (stopZ - HID) * (1 - Math.pow(1 - (e - 6) / 12, 2));
-        else if (e < 42) z = stopZ;
-        else if (e < 54) z = stopZ + (HID - stopZ) * ease((e - 42) / 12);
-        else z = HID;
-        for (const p of parts) {
-          const pz = z + p.off;
-          p.g.position.set(cx, 0.2, pz);
-          p.g.visible = pz > -41;
-        }
-      });
-    };
-    runTrain(-144, makeTrain('#2a9d8f', '#f6f3ea'), 0, 16);
-    runTrain(-135, makeTrain('#e63946', '#ffd166'), 35, 16);
-  }
-
-  return { update: (t) => updates.forEach((f) => f(t)) };
+  for (const [z0, z1] of [[-42, -5.2], [5.2, 32.8], [43.2, 67.4]]) fenceX(-100.5, z0, z1);
+  gateArch(-100.5, 0, 5.2, 'ZOO · KEBUN BINATANG', '#2d6a4f');
+  gateArch(-100.5, 38, 5.2, 'FLOWER GARDEN', '#b5446e');
 }

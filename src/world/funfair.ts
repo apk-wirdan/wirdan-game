@@ -10,12 +10,15 @@ import type { SignAtlas } from './signs';
  */
 
 export interface RideSeat { pos: THREE.Vector3; yaw: number }
-export interface RideRun { seat(t: number): RideSeat; done(t: number): boolean; exit: THREE.Vector3 }
+export interface RideRun { seat(t: number): RideSeat; done(t: number): boolean; readonly exit: THREE.Vector3;
+  /** true = sedang di tengah perjalanan, belum boleh turun */ locked?(): boolean }
 export interface Ride {
   id: string;
   name: string;
   nameId: string;
   spot: THREE.Vector3;
+  /** detik sampai kendaraan berikutnya datang (0 = bisa naik sekarang); tanpa ini selalu bisa naik */
+  wait?(): number;
   start(t: number): RideRun;
 }
 export interface Slide { x0: number; x1: number; z0: number; z1: number; dir: THREE.Vector3; top: number }
@@ -81,7 +84,7 @@ export function buildFunfair(ctx: FunfairCtx): { rides: Ride[]; slide: Slide; tr
     signs.add('TAMAN RIA', trs(gx - 0.32, 5.65, -64, -Math.PI / 2), 5.6, '#5a189a');
     signs.add('TAMAN RIA', trs(gx + 0.32, 5.65, -64, Math.PI / 2), 5.6, '#5a189a');
   }
-  // tali bendera segitiga
+  // tali bendera segitiga (sisi timur kosong: jalur kereta gantung)
   const bunting = (xa: number, za: number, xb: number, zb: number, y: number) => {
     const n = 14;
     for (let i = 0; i < n; i++) {
@@ -92,8 +95,8 @@ export function buildFunfair(ctx: FunfairCtx): { rides: Ride[]; slide: Slide; tr
     }
     b.add(GEO.box, '#2b2a33', trs((xa + xb) / 2, y - 0.4, (za + zb) / 2, Math.atan2(xb - xa, zb - za) + Math.PI / 2, Math.hypot(xb - xa, zb - za), 0.03, 0.03), { outline: false });
   };
-  for (const [x, z] of [[104, -62], [112, -62], [120, -62], [130, -62], [138, -62], [146, -62]]) b.cyl(x, 0, z, 0.1, 5.2, '#f6f3ea', { seg: 6, collide: true });
-  for (const [xa, xb] of [[104, 112], [112, 120], [130, 138], [138, 146]]) bunting(xa, -62, xb, -62, 5.1);
+  for (const [x, z] of [[104, -62], [112, -62], [120, -62]]) b.cyl(x, 0, z, 0.1, 5.2, '#f6f3ea', { seg: 6, collide: true });
+  for (const [xa, xb] of [[104, 112], [112, 120]]) bunting(xa, -62, xb, -62, 5.1);
 
   // ======================================================
   // BIANGLALA (Ferris wheel) — roda di bidang X-Y, menghadap selatan
@@ -338,8 +341,8 @@ export function buildFunfair(ctx: FunfairCtx): { rides: Ride[]; slide: Slide; tr
     }
   }
   for (const [x, z, ry] of [[120, -68, 0], [130, -68, 0], [140, -68, 0], [124, -96, 0], [134, -96, 0]] as number[][]) bench(x, z, ry);
-  for (const [x, z] of [[104, -88], [104, -76], [150, -64], [150, -54], [128, -76], [104, -48], [140, -46]]) tree(x, z, 0.9);
-  for (const [x, z] of [[110, -66], [122, -66], [134, -66], [146, -66], [126, -50], [126, -90]]) lamp(x, z);
+  for (const [x, z] of [[104, -88], [104, -76], [150, -54], [128, -76], [104, -48], [140, -46]]) tree(x, z, 0.9);
+  for (const [x, z] of [[110, -66], [122, -66], [132, -69], [126, -50], [126, -90]]) lamp(x, z);
 
   const tmp = new THREE.Vector3();
   const rides: Ride[] = [

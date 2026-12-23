@@ -95,7 +95,16 @@ INSERT OR REPLACE INTO missions (id, idiom, zone, cefr) VALUES
  ('m23','Butterflies in my stomach','funfair','A2'),
  ('m24','Jump for joy','funfair','B1'),
  ('m25','Practice makes perfect','school','A2'),
- ('m26','Better late than never','station','B1');
+ ('m26','Better late than never','station','B1'),
+ ('m27','Hold your horses','zoo','A2'),
+ ('m28','Monkey business','zoo','A2'),
+ ('m29','The elephant in the room','zoo','B1'),
+ ('m30','The lion''s share','zoo','B1'),
+ ('m31','Fresh as a daisy','garden','A1'),
+ ('m32','Rock the boat','garden','B1'),
+ ('m33','Nip it in the bud','garden','B1'),
+ ('m34','Turn over a new leaf','garden','A2'),
+ ('m35','The sky''s the limit','station','A2');
 
 
 -- ================= MULTIPEMAIN: akun, sesi, dan pemantauan admin =================
