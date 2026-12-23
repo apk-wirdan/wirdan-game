@@ -7,6 +7,8 @@
     "build": "vite build",
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
+    "test": "node --test worker/test/*.test.ts",
+    "db:local": "wrangler d1 execute wirdan-db --local --file db/schema_dan_seed_d1.sql",
     "cf:dev": "npm run build && wrangler dev",
     "cf:deploy": "npm run build && wrangler deploy"
   },

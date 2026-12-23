@@ -10,5 +10,6 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
     assetsInlineLimit: 0,
+    rolldownOptions: { input: { game: 'index.html', admin: 'admin.html' } },
   },
 });

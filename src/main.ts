@@ -9,7 +9,7 @@ import { curve, time, sharedMaterials, setToonStyle } from './engine/materials';
 import { ComicPipeline } from './engine/comic';
 import { audio } from './engine/audio';
 import { voice } from './engine/voice';
-import { Hud, ICON } from './ui/hud';
+import { Hud, ICON, esc } from './ui/hud';
 import { spawnNpcs } from './game/npcs';
 import { Game, type PlayerApi } from './game/game';
 import { saves, newSave, type SaveState } from './game/state';
@@ -17,6 +17,13 @@ import { WIRA_LOOK, dressWira } from './game/outfit';
 import { MISSIONS } from './game/data/missions';
 import { Traffic } from './game/traffic';
 import type { Ride, RideRun } from './world/funfair';
+import { NetClient } from './net/client';
+import { logout } from './net/account';
+import { Remotes } from './game/remotes';
+import { MISSION_BY_ID } from './game/data/missions';
+import { ZONES, zoneAt } from './world/zones';
+import { ChatBox } from './ui/chat';
+import { profileForm, requireAccount, type Account } from './ui/login';
 
 async function boot(hotData: unknown) {
   const app = document.getElementById('app')!;
@@ -25,9 +32,7 @@ async function boot(hotData: unknown) {
   await document.fonts.load('20px "Patrick Hand"').catch(() => {});
 
   // ---------- simpanan ----------
-  const hotSave = (hotData as { save?: SaveState } | null)?.save;
-  const local = saves.loadLocal();
-  saves.use(hotSave ?? local ?? newSave());
+  const hotSave = (hotData as { save?: SaveState } | null)?.save ?? null;
   window.claude?.hot?.snapshot(() => ({ save: saves.state }));
 
   // ---------- renderer & scene ----------
@@ -88,7 +93,13 @@ async function boot(hotData: unknown) {
     curve.uCurvature.value = comicOn ? 0.0017 : 0.0011;
     resize();
   };
-  const draw = () => { if (comicOn) comic.render(); else renderer.render(scene, camera); };
+  const draw = () => {
+    if (comicOn) comic.render(); else renderer.render(scene, camera);
+    if (!remotes.players.size) return;
+    renderer.autoClear = false;
+    renderer.render(remotes.labels, camera);
+    renderer.autoClear = true;
+  };
 
   function talkKey(): string { return saves.state.settings.keys === 'wasd' ? 'E' : 'F'; }
   function keysText(): string {
@@ -123,15 +134,26 @@ async function boot(hotData: unknown) {
   addEventListener('resize', resize);
   resize();
 
+  // ---------- dunia bersama ----------
+  const remotes = new Remotes(scene);
+  const net = new NetClient(() => {
+    const m = saves.state.tracked, p = wira.root.position;
+    return { x: p.x, y: p.y, z: p.z, r: facing, a: anim.current, outfit: saves.state.equipped, mission: m, step: m ? saves.state.missions[m]?.step ?? 0 : 0 };
+  });
+
   // ---------- Wira ----------
   const wira = buildCharacter(WIRA_LOOK, true);
   scene.add(wira.root);
   const anim = new Animator(wira.root);
   anim.play('Idle', 0);
   const body = new CapsuleController(world);
-  const spawn = saves.state.pos ?? [-15, 0.5, -5];
-  body.position.set(spawn[0], spawn[1] + 0.3, spawn[2]);
-  body.lastSafe.copy(body.position);
+  /** posisi tersimpan, atau alun-alun (sedikit acak agar pemain baru tidak bertumpuk) */
+  const placePlayer = () => {
+    const [x, y, z] = saves.state.pos ?? [-15 + Math.random() * 3, 0.5, -6 + Math.random() * 2];
+    body.position.set(x, y + 0.3, z);
+    body.lastSafe.copy(body.position);
+  };
+  placePlayer();
   let facing = Math.PI;
   let giveTimer = 0;
   let talkTimer = 0;
@@ -143,7 +165,7 @@ async function boot(hotData: unknown) {
     talk() { talkTimer = 1.6; },
     setCarrying(n) { carrying = n; },
     teleport(x, z) { body.position.set(x, world.groundAt(x, z) + 0.35, z); body.velocity.set(0, 0, 0); },
-    applyLook() { dressWira(wira, saves.state.equipped); },
+    applyLook() { dressWira(wira, saves.state.equipped); net.outfit(saves.state.equipped); },
   };
   player.applyLook();
 
@@ -171,15 +193,66 @@ async function boot(hotData: unknown) {
   hud.onUiClick = () => audio.sfx('click');
   if (innerWidth < 700) hud.toggleChecklist(false);
 
-  saves.onRemoteLoaded = (remote) => {
-    if (remote.updatedAt > (saves.state.updatedAt || 0) && !started) {
-      saves.use(remote);
-      player.applyLook();
-      if (remote.pos) body.position.set(remote.pos[0], remote.pos[1] + 0.3, remote.pos[2]);
-      renderTitle();
+  // ---------- multipemain ----------
+  let account: Account | null = null;
+  const chat = new ChatBox(document.getElementById('hud')!, () => net.id);
+  chat.onSend = (text) => net.chat(text);
+  chat.onFocus = () => input.releaseKeys();
+  chat.onBlur = () => canvas.focus();
+  chat.onPlayers = () => openPanel(showPlayers);
+  if (innerWidth < 700) chat.toggle(false);
+  const updateCount = () => chat.setCount(remotes.players.size + (net.status === 'online' ? 1 : 0));
+
+  function showPlayers() {
+    const row = (name: string, x: number, z: number, mission: string | null, me = false) => {
+      const m = mission ? MISSION_BY_ID[mission] : null;
+      return `<div class="card mb-2 flex justify-between gap-3 flex-wrap"><b>${esc(name)}${me ? ' (kamu)' : ''}</b>
+        <span class="text-[16px]">📍 ${ZONES[zoneAt(x, z)].nameId} · 🎯 ${m ? esc(m.title) : '—'}</span></div>`;
+    };
+    hud.modal(`<div class="flex justify-between items-start gap-2 mb-3"><h2>Pemain online</h2><button class="ink-btn" data-close>Close ✕</button></div>
+      ${account ? row(account.profile.name, body.position.x, body.position.z, saves.state.tracked, true) : ''}
+      ${[...remotes.players.values()].map((p) => row(p.info.name, p.pos.x, p.pos.z, p.mission)).join('')}`);
+  }
+
+  net.onMessage = (m) => {
+    switch (m.t) {
+      case 'welcome':
+        remotes.clear();
+        m.players.forEach((p) => remotes.add(p));
+        chat.history(m.chat);
+        break;
+      case 'join': remotes.add(m.player); chat.system(`${m.player.name} masuk ke kota.`); break;
+      case 'leave': { const p = remotes.remove(m.id); if (p) chat.system(`${p.info.name} keluar.`); break; }
+      case 'moves': for (const row of m.rows) remotes.players.get(row[0])?.move(row); break;
+      case 'outfit': remotes.players.get(m.id)?.dress(m.outfit); break;
+      case 'mission': { const p = remotes.players.get(m.id); if (p) p.mission = m.mission; break; }
+      case 'chat': chat.add(m.msg); remotes.players.get(m.msg.id)?.say(m.msg.text); break;
+      case 'notice':
+        hud.toast(m.kind === 'slow' ? '✋ Pelan-pelan, tunggu sebentar sebelum mengirim lagi.' : '⚠️ Kata yang kurang pantas disensor. Yuk, pakai bahasa yang sopan.', 4000);
+        break;
+    }
+    updateCount();
+  };
+  net.onStatus = (st) => {
+    if (st !== 'online') { remotes.clear(); updateCount(); }
+    if (st === 'offline') chat.system('Sambungan terputus. Menyambung ulang…');
+    if (st === 'full') chat.system('Server sedang penuh. Kamu bermain sendiri dulu; dicoba lagi otomatis.');
+    if (st === 'replaced') {
+      saves.stop();
+      started = false;
+      showNotice('Akun ini dibuka di tab atau perangkat lain, jadi permainan di sini dihentikan.', 'Main di sini');
     }
   };
-  void saves.connectRemote();
+  saves.onSignedOut = () => showNotice('Sesi login sudah habis. Masuk lagi untuk melanjutkan.', 'Masuk lagi');
+  function showNotice(text: string, button: string) {
+    hud.closeModal();
+    title.innerHTML = `<div class="paper p-6 text-center paper-tilt" style="max-width:480px"><p class="text-[20px]">${text}</p><button class="ink-btn primary mt-3">${button}</button></div>`;
+    title.querySelector('button')!.addEventListener('click', () => location.reload());
+    app.appendChild(title);
+  }
+  game.onMission = (id, step, ev) => net.mission(id, step, ev);
+  game.claimMission = (ids) => net.claim(ids);
+  game.others = () => [...remotes.players.values()].map((p) => ({ x: p.pos.x, z: p.pos.z, name: p.info.name }));
 
   // ---------- kamera ----------
   let camYaw = Math.PI * 0.08, camPitch = 0.32, camDist = 6.2;
@@ -228,6 +301,7 @@ async function boot(hotData: unknown) {
     if (k === 'n') openPanel(() => game.openNotebook());
     if (k === 'm') openPanel(() => game.openMap());
     if (k === 'v' && !riding) toggleFrontView();
+    if (k === 't' && account) setTimeout(() => chat.focus()); // setelah huruf 't' selesai diproses
   };
 
   // ---------- layar judul ----------
@@ -243,22 +317,46 @@ async function boot(hotData: unknown) {
       <div class="font-head text-[22px] mt-2">City Courier · English Adventure</div>
       <p class="text-[18px] mt-3 leading-snug">Jadilah <b>Wira</b>, kurir muda di kota kecil yang hidup. Warga kota berbicara bahasa Inggris — baca label paket, pilih jawaban yang sopan, dengarkan pesan suara, dan pecahkan arti idiom!</p>
       <div class="flex flex-col gap-2 mt-4">
-        ${has ? `<button class="ink-btn primary text-center" data-start="continue">Continue ▸ <span class="opacity-70">(${done}/${MISSIONS.length} jobs)</span></button>` : ''}
-        <button class="ink-btn ${has ? '' : 'primary'} text-center" data-start="new">${has ? 'New game' : 'Start game ▸'}</button>
+        ${has ? `<button class="ink-btn primary text-center" data-start="continue">Lanjutkan ▸ <span class="opacity-70">(${done}/${MISSIONS.length} jobs)</span></button>` : ''}
+        <button class="ink-btn ${has ? '' : 'primary'} text-center" data-start="new">${has ? 'Mulai dari awal' : 'Mulai main ▸'}</button>
       </div>
       <div class="text-[15px] mt-4 opacity-75">${input.isTouch ? 'Geser kiri = jalan · geser kanan = kamera · tombol ✋ = bicara' : keysText()}</div>
-      <div class="text-[13px] mt-1 opacity-60">Level A1–B1 · 16 jobs · 4 zones · progress saved automatically</div>
+      <div class="text-[13px] mt-1 opacity-60">Level A1–B1 · ${MISSIONS.length} jobs · ${Object.keys(ZONES).length} zones · progress saved automatically</div>
+      ${account ? `<div class="flex gap-2 mt-3 flex-wrap justify-center items-center text-[16px]">Halo, <b>${esc(account.profile.name)}</b>
+        <button class="mini" data-act="profile">Ubah biodata</button><button class="mini" data-act="logout">Keluar</button>
+        ${account.admin ? '<a class="mini" href="/admin">Panel admin</a>' : ''}</div>` : ''}
     </div>`;
   }
-  renderTitle();
-  title.addEventListener('click', (e) => {
+  void (async () => {
+    account = await requireAccount(title, saves.legacyId(), (id) => saves.adoptLegacy(id));
+    document.getElementById('chat')!.hidden = !account;
+    for (;;) {
+      try { await saves.connect(account?.profile.id ?? null, hotSave); break; } catch {
+        title.innerHTML = '<div class="paper p-6 text-center"><p class="text-[20px]">Progres belum bisa dimuat dari server.</p><button class="ink-btn primary mt-3">Coba lagi</button></div>';
+        await new Promise((ok) => title.querySelector('button')!.addEventListener('click', ok, { once: true }));
+      }
+    }
+    applyQuality();
+    player.applyLook();
+    placePlayer();
+    game.refresh();
+    renderTitle();
+  })();
+  title.addEventListener('click', async (e) => {
+    const act = ((e.target as HTMLElement).closest('[data-act]') as HTMLElement | null)?.dataset.act;
+    if (act === 'logout') { await logout().catch(() => {}); location.reload(); return; }
+    if (act === 'profile' && account) {
+      account.profile = await profileForm(title, account.email, account.profile) ?? account.profile;
+      renderTitle();
+      return;
+    }
     const b = (e.target as HTMLElement).closest('[data-start]') as HTMLElement | null;
     if (!b) return;
     if (b.dataset.start === 'new' && saves.state.started) {
-      if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'Tap again to erase progress'; return; }
+      if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'Ketuk sekali lagi untuk menghapus progres'; return; }
       saves.use(newSave());
       player.applyLook();
-      body.position.set(-15, 0.8, -5);
+      placePlayer();
     }
     audio.start();
     applyQuality();
@@ -267,9 +365,10 @@ async function boot(hotData: unknown) {
     started = true;
     title.remove();
     hud.show();
-    game.save();
     canvas.focus();
-    if (!saves.state.missions.m1?.step) hud.toast(`Talk to <b>Bu Sari</b> (the "!" marker) — press <span class="prompt-key">${talkKey()}</span>`, 6000);
+    wira.root.position.set(body.position.x, body.position.y - body.radius, body.position.z);
+    if (account) await net.connect();
+    await game.assignMission();
   });
   if (loading) loading.remove();
 
@@ -427,6 +526,8 @@ async function boot(hotData: unknown) {
     playHonks(traffic.update(dt, body.position, body.feetY));
 
     for (const n of Object.values(npcs)) n.update(dt, elapsed, body.position);
+    remotes.update(dt, body.position);
+    net.update();
     game.cameraYaw = camYaw;
     game.update(dt, elapsed);
 
@@ -481,8 +582,8 @@ async function boot(hotData: unknown) {
   game.refresh();
   applyQuality();
   // hook kecil untuk pengujian otomatis / debugging dari konsol
-  (window as unknown as Record<string, unknown>).__wirdan = { game, player, saves, traffic, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
-  addEventListener('pagehide', () => game.save());
+  (window as unknown as Record<string, unknown>).__wirdan = { net, remotes, game, player, saves, traffic, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
+  addEventListener('pagehide', () => { if (started) { game.save(); void saves.flush(true); } });
   void ICON;
 }
 

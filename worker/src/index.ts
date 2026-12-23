@@ -1,31 +1,36 @@
 /**
- * Wirdan-Game API · Cloudflare Worker + D1 + R2
+ * Wirdan-Game API · Cloudflare Worker + D1 + R2 + Durable Object
  *
  * Semua file game (dist/) dilayani otomatis oleh Static Assets; Worker hanya
  * menerima permintaan yang tidak cocok dengan file.
  *
- * Publik (dipakai game):
- *   GET  /api/health                  -> cek status { ok, dbConnected, r2Connected }
- *   GET  /api/progress/:id            -> SaveState JSON (atau null)
- *   PUT  /api/progress/:id            -> simpan SaveState; perbarui tabel ringkas + cadangan R2 harian
- *   PUT  /api/players/:id/name        -> { name } ganti nama di papan peringkat
- *   GET  /api/leaderboard?limit=20    -> peringkat XP
- *   GET  /r2/<kunci>                  -> file aset dari R2 (model .glb, audio .mp3/.ogg, gambar)
+ * Akun (sesi disimpan di cookie HttpOnly):
+ *   GET  /api/health                  -> cek status
+ *   GET  /api/me                      -> { googleClientId, devLogin, session, profile }
+ *   POST /api/auth/google             -> { credential } masuk dengan ID token Google
+ *   POST /api/auth/logout
+ *   POST /api/register                -> { name, address, age, consent } daftar / ubah biodata
  *
- * Admin (header Authorization: Bearer <ADMIN_TOKEN>):
- *   PUT    /api/admin/assets/<kunci>  -> unggah aset ke R2 (body = isi file)
- *   DELETE /api/admin/assets/<kunci>  -> hapus aset
- *   GET    /api/admin/assets?prefix=  -> daftar aset
+ * Pemain terdaftar:
+ *   GET/PUT /api/progress             -> ambil / simpan SaveState pemain yang login
+ *   GET  /api/ws                      -> WebSocket ke dunia bersama (lihat world.ts)
+ *   GET  /api/leaderboard?limit=20    -> peringkat XP
+ *   GET  /r2/<kunci>                  -> file aset dari R2 (publik)
+ *
+ * Admin (login dengan email di ADMIN_EMAILS, atau header Authorization: Bearer <ADMIN_TOKEN>):
+ *   GET    /api/admin/players         -> biodata, lokasi & misi terakhir semua pemain
+ *   GET    /api/admin/live            -> posisi pemain yang sedang online
+ *   GET    /api/admin/logs            -> ?player= &type= &before= (log aktivitas, terbaru dulu)
  *   GET    /api/admin/report          -> statistik per misi + jumlah pemain
  *   GET    /api/admin/backups/:id     -> daftar cadangan save seorang pemain
+ *   GET/PUT/DELETE /api/admin/assets  -> kelola aset R2
  */
+import { createSession, emailAllowed, endSession, getSession, type Session } from './auth';
+import type { Env } from './env';
+import { cleanText, makeFilter } from './filter';
+import { verifyGoogleToken } from './google';
 
-export interface Env {
-  DB: D1Database;
-  BUCKET?: R2Bucket;
-  ADMIN_TOKEN?: string;
-  ALLOWED_ORIGINS?: string;
-}
+export { World } from './world';
 
 interface SaveLike {
   v?: number;
@@ -55,23 +60,19 @@ function levelOf(xp: number): number {
   return level;
 }
 
-function corsHeaders(req: Request, env: Env): Record<string, string> {
-  const origin = req.headers.get('Origin') ?? '';
-  const allowed = (env.ALLOWED_ORIGINS ?? '*').split(',').map((s) => s.trim());
-  const allow = allowed.includes('*') ? '*' : allowed.includes(origin) ? origin : allowed[0] ?? '';
-  return {
-    'Access-Control-Allow-Origin': allow,
-    'Access-Control-Allow-Methods': 'GET,PUT,DELETE,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type,Authorization',
-    'Vary': 'Origin',
-  };
+const NO_STORE = { 'Cache-Control': 'no-store' };
+
+function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(data), { status, headers: { ...NO_STORE, 'Content-Type': 'application/json', ...headers } });
 }
 
-function json(data: unknown, cors: Record<string, string>, status = 200): Response {
-  return new Response(JSON.stringify(data), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+/** Permintaan yang memakai cookie harus berasal dari halaman game sendiri. */
+function sameOrigin(req: Request, url: URL): boolean {
+  const o = req.headers.get('Origin');
+  return !o || o === url.origin;
 }
 
-function isAdmin(req: Request, env: Env): boolean {
+function hasAdminToken(req: Request, env: Env): boolean {
   if (!env.ADMIN_TOKEN) return false;
   const h = req.headers.get('Authorization') ?? '';
   const a = new TextEncoder().encode(h);
@@ -107,17 +108,17 @@ async function saveProgress(id: string, text: string, env: Env, ctx: ExecutionCo
     ).bind(id, text, xp, levelOf(xp), Math.floor(Number(s.coins) || 0), done.length, words.length,
       Math.floor(Number(st.deliveries) || 0), Math.floor(Number(st.correct) || 0), Math.floor(Number(st.wrong) || 0), now),
   ];
-  for (const [mid, m] of done) {
-    if (!/^m\d{1,3}$/.test(mid)) continue;
-    stmts.push(env.DB.prepare(
-      `INSERT OR IGNORE INTO mission_log (player_id, mission_id, mistakes, completed_at) VALUES (?, ?, ?, ?)`
-    ).bind(id, mid, Math.floor(Number(m.mistakes) || 0), now));
-  }
-  for (const w of words) {
-    stmts.push(env.DB.prepare(
-      `INSERT OR IGNORE INTO vocab_progress (player_id, word, unlocked_at) VALUES (?, ?, ?)`
-    ).bind(id, w.slice(0, 60), now));
-  }
+  // satu perintah per tabel (json_each) agar tidak melewati batas jumlah query per permintaan
+  const log = done.filter(([mid]) => /^m\d{1,3}$/.test(mid)).map(([mid, m]) => [mid, Math.floor(Number(m.mistakes) || 0)]);
+  stmts.push(
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO mission_log (player_id, mission_id, mistakes, completed_at)
+       SELECT ?1, json_extract(value, '$[0]'), json_extract(value, '$[1]'), ?3 FROM json_each(?2)`,
+    ).bind(id, JSON.stringify(log), now),
+    env.DB.prepare(
+      'INSERT OR IGNORE INTO vocab_progress (player_id, word, unlocked_at) SELECT ?1, value, ?3 FROM json_each(?2)',
+    ).bind(id, JSON.stringify(words.map((w) => w.slice(0, 60))), now),
+  );
   await env.DB.batch(stmts);
 
   // Cadangan harian di R2: saves/<id>/<YYYY-MM-DD>.json (ditimpa dalam hari yang sama)
@@ -125,11 +126,11 @@ async function saveProgress(id: string, text: string, env: Env, ctx: ExecutionCo
   if (env.BUCKET) ctx.waitUntil(env.BUCKET.put(`saves/${id}/${day}.json`, text, { httpMetadata: { contentType: 'application/json' } }));
 }
 
-async function serveAsset(req: Request, key: string, env: Env, cors: Record<string, string>): Promise<Response> {
-  if (!env.BUCKET || !KEY_RE.test(key) || key.includes('..') || key.startsWith('saves/')) return new Response('Not found', { status: 404, headers: cors });
+async function serveAsset(req: Request, key: string, env: Env): Promise<Response> {
+  if (!env.BUCKET || !KEY_RE.test(key) || key.includes('..') || key.startsWith('saves/')) return new Response('Not found', { status: 404 });
   const obj = await env.BUCKET.get(key, { onlyIf: req.headers, range: req.headers });
-  if (!obj) return new Response('Not found', { status: 404, headers: cors });
-  const headers = new Headers(cors);
+  if (!obj) return new Response('Not found', { status: 404 });
+  const headers = new Headers();
   obj.writeHttpMetadata(headers);
   headers.set('ETag', obj.httpEtag);
   headers.set('Cache-Control', 'public, max-age=86400');
@@ -138,10 +139,115 @@ async function serveAsset(req: Request, key: string, env: Env, cors: Record<stri
   return new Response(obj.body, { status: req.headers.has('Range') ? 206 : 200, headers });
 }
 
+async function admin(req: Request, url: URL, env: Env): Promise<Response> {
+  const path = url.pathname;
+  if (path === '/api/admin/live' && req.method === 'GET') return json(await env.WORLD.getByName('kota').live());
+  if (path === '/api/admin/players' && req.method === 'GET') {
+    const { results } = await env.DB.prepare(
+      `SELECT p.id, p.name, a.email, a.address, a.age, a.created_at,
+              s.zone, s.x, s.z, s.seen_at, s.mission_id, s.mission_step, s.mission_state, s.mission_at,
+              g.xp, g.level, g.missions_done
+       FROM accounts a JOIN players p ON p.id = a.player_id
+       LEFT JOIN player_status s ON s.player_id = p.id
+       LEFT JOIN progress g ON g.player_id = p.id
+       ORDER BY COALESCE(s.seen_at, a.created_at) DESC LIMIT 1000`,
+    ).all();
+    return json(results);
+  }
+  if (path === '/api/admin/logs' && req.method === 'GET') {
+    const q = url.searchParams;
+    const { results } = await env.DB.prepare(
+      `SELECT l.id, l.player_id, p.name, l.at, l.type, l.detail, l.original, l.zone, l.x, l.z
+       FROM activity_log l JOIN players p ON p.id = l.player_id
+       WHERE l.id < ?1 AND (?2 = '' OR l.player_id = ?2)
+         AND (?3 = '' OR l.type = ?3 OR (?3 = 'misi' AND l.type LIKE 'misi_%') OR (?3 = 'disensor' AND l.original IS NOT NULL))
+       ORDER BY l.id DESC LIMIT 100`,
+    ).bind(Number(q.get('before')) || Number.MAX_SAFE_INTEGER, q.get('player') ?? '', q.get('type') ?? '').all();
+    return json(results);
+  }
+  const bucket = env.BUCKET;
+  const needR2 = path.startsWith('/api/admin/assets') || path.startsWith('/api/admin/backups');
+  if (needR2 && !bucket) return json({ error: 'R2 belum dihubungkan (binding BUCKET)' }, 503);
+
+  if (path === '/api/admin/assets' && req.method === 'GET') {
+    const list = await bucket!.list({ prefix: url.searchParams.get('prefix') ?? '', limit: 1000 });
+    return json(list.objects.map((o) => ({ key: o.key, size: o.size, uploaded: o.uploaded })));
+  }
+  let m = path.match(/^\/api\/admin\/assets\/(.+)$/);
+  if (m) {
+    const key = decodeURIComponent(m[1]);
+    if (!KEY_RE.test(key) || key.includes('..')) return json({ error: 'bad key' }, 400);
+    if (req.method === 'PUT') {
+      const len = Number(req.headers.get('Content-Length') ?? 0);
+      if (len > MAX_ASSET) return json({ error: 'too large' }, 413);
+      const sent = req.headers.get('Content-Type');
+      const type = MIME[key.split('.').pop()!.toLowerCase()]
+        ?? (sent && !sent.startsWith('application/x-www-form-urlencoded') ? sent : 'application/octet-stream');
+      await bucket!.put(key, req.body, { httpMetadata: { contentType: type } });
+      return json({ ok: true, key });
+    }
+    if (req.method === 'DELETE') {
+      await bucket!.delete(key);
+      return json({ ok: true });
+    }
+  }
+  if (path === '/api/admin/report' && req.method === 'GET') {
+    const [players, missions] = await env.DB.batch([
+      env.DB.prepare('SELECT COUNT(*) AS players, ROUND(AVG(xp),1) AS avg_xp, SUM(deliveries) AS deliveries, SUM(correct) AS correct, SUM(wrong) AS wrong FROM progress'),
+      env.DB.prepare('SELECT * FROM mission_stats ORDER BY CAST(substr(id, 2) AS INTEGER)'),
+    ]);
+    return json({ summary: players.results[0], missions: missions.results });
+  }
+  m = path.match(/^\/api\/admin\/backups\/([^/]+)$/);
+  if (m && req.method === 'GET' && ID_RE.test(m[1])) {
+    const list = await bucket!.list({ prefix: `saves/${m[1]}/` });
+    return json(list.objects.map((o) => ({ key: o.key, size: o.size, uploaded: o.uploaded })));
+  }
+  return json({ error: 'not found' }, 404);
+}
+
+interface Profile { id: string; name: string; address: string; age: number }
+
+const profileOf = (sub: string, env: Env) => env.DB.prepare(
+  'SELECT a.player_id AS id, p.name, a.address, a.age FROM accounts a JOIN players p ON p.id = a.player_id WHERE a.google_sub = ?',
+).bind(sub).first<Profile>();
+
+async function register(req: Request, session: Session, env: Env): Promise<Response> {
+  const body = await req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+  const name = cleanText(body.name, 24), address = cleanText(body.address, 200), age = Number(body.age);
+  if ([...name].length < 2 || !/\p{L}/u.test(name)) return json({ error: 'Nama minimal 2 huruf.' }, 400);
+  if (makeFilter(env.BLOCKED_WORDS)(name).flagged) return json({ error: 'Nama mengandung kata yang kurang pantas.' }, 400);
+  if ([...address].length < 5) return json({ error: 'Alamat terlalu pendek.' }, 400);
+  if (!Number.isInteger(age) || age < 5 || age > 100) return json({ error: 'Umur harus antara 5 dan 100 tahun.' }, 400);
+  if (body.consent !== true) return json({ error: 'Persetujuan penyimpanan data belum dicentang.' }, 400);
+
+  const now = Date.now();
+  const old = await profileOf(session.sub, env);
+  if (old) {
+    await env.DB.batch([
+      env.DB.prepare('UPDATE players SET name = ? WHERE id = ?').bind(name, old.id),
+      env.DB.prepare('UPDATE accounts SET address = ?, age = ?, email = ? WHERE player_id = ?').bind(address, age, session.email, old.id),
+    ]);
+    return json({ ok: true, profile: { id: old.id, name, address, age } });
+  }
+  // Pemain lama (sebelum ada akun) membawa ID acaknya agar progres di D1 ikut pindah ke akun barunya.
+  let id = crypto.randomUUID() as string;
+  const legacy = String(body.legacyId ?? '');
+  if (/^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(legacy)) {
+    const free = await env.DB.prepare('SELECT 1 FROM players p LEFT JOIN accounts a ON a.player_id = p.id WHERE p.id = ? AND a.player_id IS NULL').bind(legacy).first();
+    if (free) id = legacy;
+  }
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO players (id, name, created_at, last_seen) VALUES (?1, ?2, ?3, ?3) ON CONFLICT(id) DO UPDATE SET name = ?2, last_seen = ?3').bind(id, name, now),
+    env.DB.prepare('INSERT INTO accounts (player_id, google_sub, email, address, age, consent_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)')
+      .bind(id, session.sub, session.email, address, age, now),
+    env.DB.prepare("INSERT INTO activity_log (player_id, at, type) VALUES (?, ?, 'daftar')").bind(id, now),
+  ]);
+  return json({ ok: true, profile: { id, name, address, age } });
+}
+
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const cors = corsHeaders(req, env);
-    if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     const url = new URL(req.url);
     const path = url.pathname;
 
@@ -150,108 +256,92 @@ export default {
         let dbConnected = false, tables = 0;
         try {
           const r = await env.DB.prepare(
-            "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('players','progress','mission_log','vocab_progress','missions')"
+            "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('players','progress','mission_log','vocab_progress','missions','accounts','sessions','player_status','activity_log')"
           ).first<{ n: number }>();
           tables = r?.n ?? 0;
-          dbConnected = tables === 5;
+          dbConnected = tables === 9;
         } catch { dbConnected = false; }
         let r2Connected = false;
         if (env.BUCKET) { try { await env.BUCKET.head('health-check'); r2Connected = true; } catch { r2Connected = false; } }
-        return json({ ok: true, dbConnected, tables, r2Connected, time: Date.now() }, cors);
+        return json({ ok: true, dbConnected, tables, r2Connected, googleLogin: !!env.GOOGLE_CLIENT_ID, admins: !!env.ADMIN_EMAILS, time: Date.now() });
       }
 
-      // ---- Progres pemain ----
-      let m = path.match(/^\/api\/progress\/([^/]+)$/);
-      if (m) {
-        const id = m[1];
-        if (!ID_RE.test(id)) return json({ error: 'bad id' }, cors, 400);
-        if (req.method === 'GET') {
-          const row = await env.DB.prepare('SELECT data FROM progress WHERE player_id = ?').bind(id).first<{ data: string }>();
-          return new Response(row?.data ?? 'null', { headers: { ...cors, 'Content-Type': 'application/json' } });
-        }
-        if (req.method === 'PUT') {
-          const text = await req.text();
-          if (text.length > MAX_SAVE) return json({ error: 'too large' }, cors, 413);
-          let parsed: SaveLike;
-          try { parsed = JSON.parse(text); } catch { return json({ error: 'bad json' }, cors, 400); }
-          if (!parsed || typeof parsed !== 'object' || parsed.v !== 1) return json({ error: 'bad save version' }, cors, 400);
-          await saveProgress(id, text, env, ctx);
-          return json({ ok: true }, cors);
-        }
-        return json({ error: 'method not allowed' }, cors, 405);
+      if (path.startsWith('/r2/') && (req.method === 'GET' || req.method === 'HEAD')) {
+        return await serveAsset(req, decodeURIComponent(path.slice('/r2/'.length)), env);
+      }
+      if (!path.startsWith('/api/')) return new Response('Not found', { status: 404 });
+      if (!sameOrigin(req, url)) return json({ error: 'bad origin' }, 403);
+
+      // ---- Akun ----
+      const devLogin = env.DEV_LOGIN === '1' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
+      if (path === '/api/auth/google' && req.method === 'POST') {
+        const { credential } = await req.json<{ credential?: string }>().catch(() => ({ credential: '' }));
+        const user = await verifyGoogleToken(String(credential ?? ''), env.GOOGLE_CLIENT_ID ?? '');
+        if (!user) return json({ error: 'Login Google tidak sah atau kedaluwarsa. Coba lagi.' }, 401);
+        if (!emailAllowed(user.email, env)) return json({ error: 'Gunakan akun Gmail (@gmail.com) untuk mendaftar.' }, 403);
+        return json({ ok: true }, 200, { 'Set-Cookie': await createSession(req, user, env) });
+      }
+      if (path === '/api/auth/dev' && req.method === 'POST' && devLogin) {
+        const { email } = await req.json<{ email: string }>();
+        const e = String(email).toLowerCase();
+        if (!emailAllowed(e, env)) return json({ error: 'Gunakan akun Gmail (@gmail.com) untuk mendaftar.' }, 403);
+        return json({ ok: true }, 200, { 'Set-Cookie': await createSession(req, { sub: `dev:${e}`, email: e }, env) });
+      }
+      if (path === '/api/auth/logout' && req.method === 'POST') {
+        return json({ ok: true }, 200, { 'Set-Cookie': await endSession(req, env) });
       }
 
-      m = path.match(/^\/api\/players\/([^/]+)\/name$/);
-      if (m && req.method === 'PUT') {
-        if (!ID_RE.test(m[1])) return json({ error: 'bad id' }, cors, 400);
-        const body = await req.json<{ name?: string }>().catch(() => ({} as { name?: string }));
-        const name = String(body.name ?? '').replace(/[<>]/g, '').trim().slice(0, 24);
-        if (!name) return json({ error: 'name required' }, cors, 400);
-        const r = await env.DB.prepare('UPDATE players SET name = ? WHERE id = ?').bind(name, m[1]).run();
-        return json({ ok: r.meta.changes > 0 }, cors);
+      const session = await getSession(req, env);
+      if (path === '/api/me') {
+        return json({
+          ok: true, googleClientId: env.GOOGLE_CLIENT_ID ?? '', devLogin,
+          session: session && { email: session.email, admin: session.admin },
+          profile: session && await profileOf(session.sub, env),
+        });
       }
 
+      // ---- Admin ----
+      if (path.startsWith('/api/admin/')) {
+        if (!session?.admin && !hasAdminToken(req, env)) return json({ error: 'unauthorized' }, session ? 403 : 401);
+        return await admin(req, url, env);
+      }
+
+      // ---- Pemain ----
+      if (!session) return json({ error: 'login required' }, 401);
+      if (path === '/api/register' && req.method === 'POST') return await register(req, session, env);
+      const me = await profileOf(session.sub, env);
+      if (!me) return json({ error: 'registration required' }, 403);
+
+      if (path === '/api/ws') {
+        if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'websocket only' }, 426);
+        const headers = new Headers(req.headers);
+        headers.set('x-player', encodeURIComponent(JSON.stringify({ id: me.id, name: me.name })));
+        return await env.WORLD.getByName('kota').fetch(new Request(req, { headers }));
+      }
+      if (path === '/api/progress' && req.method === 'GET') {
+        const row = await env.DB.prepare('SELECT data FROM progress WHERE player_id = ?').bind(me.id).first<{ data: string }>();
+        return new Response(row?.data ?? 'null', { headers: { ...NO_STORE, 'Content-Type': 'application/json' } });
+      }
+      if (path === '/api/progress' && req.method === 'PUT') {
+        const text = await req.text();
+        if (text.length > MAX_SAVE) return json({ error: 'too large' }, 413);
+        let parsed: SaveLike;
+        try { parsed = JSON.parse(text); } catch { return json({ error: 'bad json' }, 400); }
+        if (!parsed || typeof parsed !== 'object' || parsed.v !== 1) return json({ error: 'bad save version' }, 400);
+        await saveProgress(me.id, text, env, ctx);
+        return json({ ok: true });
+      }
       if (path === '/api/leaderboard' && req.method === 'GET') {
         const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 20));
         const { results } = await env.DB.prepare(
           'SELECT name, xp, level, missions_done, words_count FROM leaderboard LIMIT ?'
         ).bind(limit).all();
-        return json(results, cors);
+        return json(results);
       }
-
-      // ---- Aset R2 ----
-      if (path.startsWith('/r2/') && (req.method === 'GET' || req.method === 'HEAD')) {
-        return serveAsset(req, decodeURIComponent(path.slice('/r2/'.length)), env, cors);
-      }
-
-      // ---- Admin ----
-      if (path.startsWith('/api/admin/')) {
-        if (!isAdmin(req, env)) return json({ error: 'unauthorized' }, cors, 401);
-        const bucket = env.BUCKET;
-        const needR2 = path.startsWith('/api/admin/assets') || path.startsWith('/api/admin/backups');
-        if (needR2 && !bucket) return json({ error: 'R2 belum dihubungkan (binding BUCKET)' }, cors, 503);
-
-        if (path === '/api/admin/assets' && req.method === 'GET') {
-          const list = await bucket!.list({ prefix: url.searchParams.get('prefix') ?? '', limit: 1000 });
-          return json(list.objects.map((o) => ({ key: o.key, size: o.size, uploaded: o.uploaded })), cors);
-        }
-        m = path.match(/^\/api\/admin\/assets\/(.+)$/);
-        if (m) {
-          const key = decodeURIComponent(m[1]);
-          if (!KEY_RE.test(key) || key.includes('..')) return json({ error: 'bad key' }, cors, 400);
-          if (req.method === 'PUT') {
-            const len = Number(req.headers.get('Content-Length') ?? 0);
-            if (len > MAX_ASSET) return json({ error: 'too large' }, cors, 413);
-            const sent = req.headers.get('Content-Type');
-            const type = MIME[key.split('.').pop()!.toLowerCase()]
-              ?? (sent && !sent.startsWith('application/x-www-form-urlencoded') ? sent : 'application/octet-stream');
-            await bucket!.put(key, req.body, { httpMetadata: { contentType: type } });
-            return json({ ok: true, key }, cors);
-          }
-          if (req.method === 'DELETE') {
-            await bucket!.delete(key);
-            return json({ ok: true }, cors);
-          }
-        }
-        if (path === '/api/admin/report' && req.method === 'GET') {
-          const [players, missions] = await env.DB.batch([
-            env.DB.prepare('SELECT COUNT(*) AS players, ROUND(AVG(xp),1) AS avg_xp, SUM(deliveries) AS deliveries, SUM(correct) AS correct, SUM(wrong) AS wrong FROM progress'),
-            env.DB.prepare('SELECT * FROM mission_stats ORDER BY CAST(substr(id, 2) AS INTEGER)'),
-          ]);
-          return json({ summary: players.results[0], missions: missions.results }, cors);
-        }
-        m = path.match(/^\/api\/admin\/backups\/([^/]+)$/);
-        if (m && req.method === 'GET' && ID_RE.test(m[1])) {
-          const list = await bucket!.list({ prefix: `saves/${m[1]}/` });
-          return json(list.objects.map((o) => ({ key: o.key, size: o.size, uploaded: o.uploaded })), cors);
-        }
-        return json({ error: 'not found' }, cors, 404);
-      }
-
-      return json({ error: 'not found' }, cors, 404);
+      return json({ error: 'not found' }, 404);
     } catch (err) {
       console.error(err);
-      return json({ error: 'server error' }, cors, 500);
+      return json({ error: 'server error' }, 500);
     }
   },
 } satisfies ExportedHandler<Env>;

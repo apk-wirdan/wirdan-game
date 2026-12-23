@@ -1,16 +1,16 @@
 import type * as THREE from 'three';
 import type { MapRect } from '../world/city';
-import { ZONES } from '../world/city';
+import { WORLD_BOUNDS, ZONES } from '../world/zones';
 
 /** Peta 2D kota (kanvas) dari data tata letak yang sama dengan dunia 3D. */
-export function drawMap(cv: HTMLCanvasElement, rects: MapRect[], player: THREE.Vector3, yaw: number, star: { x: number; z: number } | null): void {
+export function drawMap(cv: HTMLCanvasElement, rects: MapRect[], player: THREE.Vector3 | null, yaw: number, star: { x: number; z: number } | null, others: { x: number; z: number; name: string }[] = []): void {
   const dpr = Math.min(2, devicePixelRatio || 1);
   const W = cv.clientWidth, H = cv.clientHeight;
   cv.width = W * dpr;
   cv.height = H * dpr;
   const g = cv.getContext('2d')!;
   g.scale(dpr, dpr);
-  const x0 = -154, x1 = 154, z0 = -102, z1 = 104;
+  const { x0, x1, z0, z1 } = WORLD_BOUNDS;
   const s = Math.min(W / (x1 - x0), H / (z1 - z0));
   const ox = (W - (x1 - x0) * s) / 2, oz = (H - (z1 - z0) * s) / 2;
   const X = (x: number) => ox + (x - x0) * s;
@@ -75,6 +75,20 @@ export function drawMap(cv: HTMLCanvasElement, rects: MapRect[], player: THREE.V
     g.strokeText('★', X(star.x), Z(star.z));
     g.fillText('★', X(star.x), Z(star.z));
   }
+  // pemain lain
+  for (const o of others) {
+    g.fillStyle = '#d63384';
+    g.strokeStyle = '#1d1a2b';
+    g.lineWidth = 2;
+    g.beginPath(); g.arc(X(o.x), Z(o.z), 6, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.font = `${fs}px "Patrick Hand", sans-serif`;
+    const tw = g.measureText(o.name).width, y = Z(o.z) - fs - 6;
+    g.fillStyle = '#1d1a2b';
+    g.fillRect(X(o.x) - tw / 2 - 5, y - fs / 2 - 3, tw + 10, fs + 6);
+    g.fillStyle = '#fffdf6';
+    g.fillText(o.name, X(o.x), y + 1);
+  }
+  if (!player) return;
   // pemain
   g.save();
   g.translate(X(player.x), Z(player.z));

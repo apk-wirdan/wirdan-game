@@ -1,0 +1,145 @@
+import * as THREE from 'three';
+import { buildCharacter, Animator, type BuiltCharacter } from '../engine/character';
+import { curve } from '../engine/materials';
+import type { MoveRow, Outfit, PublicPlayer } from '../net/protocol';
+import { DEFAULT_EQUIP, ITEM_BY_ID, type ItemSlot } from './data/items';
+import { WIRA_LOOK, dressWira, setPart } from './outfit';
+
+/** posisi ditampilkan sedikit di belakang waktu nyata agar gerakan antar paket mulus */
+const DELAY = 260;
+const BUBBLE_MS = 6000;
+
+interface Snap { at: number; x: number; y: number; z: number; r: number; a: string }
+
+function label(text: string, bubble: boolean): THREE.Sprite {
+  const c = document.createElement('canvas');
+  const g = c.getContext('2d')!;
+  const font = bubble ? '40px "Patrick Hand", sans-serif' : '700 40px Kalam, sans-serif';
+  g.font = font;
+  // balon chat dipecah menjadi maksimal 3 baris
+  const lines: string[] = [''];
+  if (!bubble) lines[0] = text;
+  else for (const word of text.split(' ')) {
+    const last = lines[lines.length - 1];
+    if (last && g.measureText(`${last} ${word}`).width > 480) { if (lines.length === 3) { lines[2] += '…'; break; } lines.push(word); }
+    else lines[lines.length - 1] = last ? `${last} ${word}` : word;
+  }
+  const w = Math.min(560, Math.max(...lines.map((l) => g.measureText(l).width)) + 44), h = lines.length * 46 + 24;
+  c.width = Math.ceil(w); c.height = h;
+  g.font = font;
+  g.fillStyle = bubble ? '#fffdf6' : '#1d1a2b';
+  g.strokeStyle = '#1d1a2b';
+  g.lineWidth = 5;
+  g.beginPath(); g.roundRect(3, 3, c.width - 6, h - 6, 16); g.fill(); g.stroke();
+  g.fillStyle = bubble ? '#1d1a2b' : '#fffdf6';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  lines.forEach((l, i) => g.fillText(l, c.width / 2, 12 + 23 + i * 46 + 2, c.width - 20));
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false }));
+  s.scale.set(c.width / 170, h / 170, 1);
+  s.center.set(0.5, 0);
+  s.renderOrder = bubble ? 22 : 21;
+  return s;
+}
+
+function dispose(s: THREE.Sprite | null): void { s?.material.map?.dispose(); s?.material.dispose(); s?.removeFromParent(); }
+
+export class RemotePlayer {
+  readonly pos = new THREE.Vector3();
+  mission: string | null;
+  private ch: BuiltCharacter;
+  private anim: Animator;
+  private snaps: Snap[];
+  private tag: THREE.Sprite;
+  private bubble: THREE.Sprite | null = null;
+  private bubbleUntil = 0;
+
+  constructor(private scene: THREE.Scene, private labels: THREE.Scene, public info: PublicPlayer) {
+    this.mission = info.mission;
+    this.ch = buildCharacter(WIRA_LOOK, true);
+    setPart(this.ch, 'parcel_back', false);
+    setPart(this.ch, 'parcel_front', false);
+    this.dress(info.outfit);
+    this.anim = new Animator(this.ch.root);
+    this.anim.play('Idle', 0);
+    this.snaps = [{ at: 0, x: info.x, y: info.y, z: info.z, r: info.r, a: 'Idle' }];
+    this.pos.set(info.x, info.y, info.z);
+    this.tag = label(info.name, false);
+    scene.add(this.ch.root);
+    labels.add(this.tag);
+  }
+
+  dress(o: Outfit): void {
+    const eq = { ...DEFAULT_EQUIP };
+    for (const slot of Object.keys(eq) as ItemSlot[]) if (ITEM_BY_ID[o[slot]]?.slot === slot) eq[slot] = o[slot];
+    dressWira(this.ch, eq);
+  }
+
+  move([, x, y, z, r, a]: MoveRow): void {
+    const now = performance.now();
+    const last = this.snaps[this.snaps.length - 1];
+    // setelah lama diam, mulai lagi dari posisi terakhir (bukan meluncur dari waktu lampau)
+    if (now - last.at > 400) this.snaps.push({ ...last, at: now - 200 });
+    this.snaps.push({ at: now, x, y, z, r, a });
+    if (this.snaps.length > 12) this.snaps.shift();
+  }
+
+  say(text: string): void {
+    dispose(this.bubble);
+    this.bubble = label(text, true);
+    this.bubbleUntil = performance.now() + BUBBLE_MS;
+    this.labels.add(this.bubble);
+  }
+
+  update(dt: number, viewer: THREE.Vector3): void {
+    const t = performance.now() - DELAY;
+    while (this.snaps.length > 2 && this.snaps[1].at <= t) this.snaps.shift();
+    const [p, q = p] = this.snaps;
+    const far = Math.hypot(q.x - p.x, q.z - p.z) > 12; // pindah jauh (mis. kembali ke darat): langsung lompat
+    const k = q.at > p.at && !far ? THREE.MathUtils.clamp((t - p.at) / (q.at - p.at), 0, 1) : 1;
+    this.pos.set(p.x + (q.x - p.x) * k, p.y + (q.y - p.y) * k, p.z + (q.z - p.z) * k);
+    const turn = Math.atan2(Math.sin(q.r - p.r), Math.cos(q.r - p.r));
+    const d = this.pos.distanceTo(viewer);
+    this.ch.root.position.copy(this.pos);
+    this.ch.root.rotation.y = p.r + turn * k;
+    if (d < 45) { this.anim.play(k >= 1 ? q.a : p.a === 'Idle' ? q.a : p.a); this.anim.update(dt); }
+
+    const c = curve.uCurveCenter.value;
+    const dx = this.pos.x - c.x, dz = this.pos.z - c.z;
+    const top = this.pos.y + 2.05 - Math.min(dx * dx + dz * dz, 12100) * curve.uCurvature.value;
+    this.tag.visible = d < 45;
+    this.tag.position.set(this.pos.x, top, this.pos.z);
+    if (this.bubble) {
+      if (performance.now() > this.bubbleUntil) { dispose(this.bubble); this.bubble = null; }
+      else { this.bubble.visible = d < 45; this.bubble.position.set(this.pos.x, top + 0.48, this.pos.z); }
+    }
+  }
+
+  remove(): void {
+    this.scene.remove(this.ch.root);
+    this.ch.mesh.geometry.dispose();
+    this.ch.mesh.skeleton.dispose();
+    dispose(this.tag);
+    dispose(this.bubble);
+  }
+}
+
+/** Semua pemain lain di kota. */
+export class Remotes {
+  readonly players = new Map<string, RemotePlayer>();
+  /** nama & balon chat; digambar setelah mode kartun agar teks tidak tertimpa garis tinta */
+  readonly labels = new THREE.Scene();
+  constructor(private scene: THREE.Scene) {}
+
+  add(p: PublicPlayer): void { this.remove(p.id); this.players.set(p.id, new RemotePlayer(this.scene, this.labels, p)); }
+  remove(id: string): RemotePlayer | undefined {
+    const r = this.players.get(id);
+    r?.remove();
+    this.players.delete(id);
+    return r;
+  }
+  clear(): void { for (const id of [...this.players.keys()]) this.remove(id); }
+  update(dt: number, viewer: THREE.Vector3): void { for (const p of this.players.values()) p.update(dt, viewer); }
+}

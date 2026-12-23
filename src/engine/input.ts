@@ -31,7 +31,7 @@ export class Input {
 
   constructor(canvas: HTMLCanvasElement, private joyBase: HTMLElement, private joyKnob: HTMLElement) {
     addEventListener('keydown', (e) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return;
       const k = e.key.toLowerCase();
       if (!this.keys.has(k)) {
         if (k === ' ') this.jumpQueued = true;
@@ -88,6 +88,8 @@ export class Input {
 
   pressJump(): void { this.jumpQueued = true; }
   pressAct(): void { this.actQueued = true; }
+  /** lepaskan semua tombol (mis. saat mulai mengetik di chat) */
+  releaseKeys(): void { this.keys.clear(); }
   toggleRun(): boolean { this.touchRun = !this.touchRun; return this.touchRun; }
 
   consumeJump(): boolean { const j = this.jumpQueued; this.jumpQueued = false; return j && this.enabled; }

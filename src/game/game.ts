@@ -3,7 +3,7 @@ import { audio } from '../engine/audio';
 import { voice } from '../engine/voice';
 import { curve } from '../engine/materials';
 import { Hud, esc, ICON, type Speaker } from '../ui/hud';
-import { MISSIONS, MISSION_BY_ID, stepObjective, type DLine, type Mission, type Parcel, type Step } from './data/missions';
+import { MISSIONS, MISSION_BY_ID, STARTERS, stepObjective, type DLine, type Mission, type Parcel, type Step } from './data/missions';
 import { NPC_BY_ID } from './data/npcs';
 import { ITEMS, ITEM_BY_ID, type ItemSlot } from './data/items';
 import { VOCAB } from './data/vocab';
@@ -12,6 +12,7 @@ import { ZONES, zoneAt, type City } from '../world/city';
 import type { NpcActor } from './npcs';
 import { drawMap } from '../ui/map';
 import { outfitPreview } from '../ui/outfitPreview';
+import type { MissionEvent } from '../net/protocol';
 
 export interface PlayerApi {
   position: THREE.Vector3;
@@ -41,6 +42,14 @@ export class Game {
   private quizTimer = 0;
   private lastStats = '';
   cameraYaw = 0;
+  /** laporan misi ke server (multipemain) */
+  onMission: (id: string, step: number, ev: MissionEvent) => void = () => {};
+  /** meminta server memilih misi yang belum dikerjakan pemain lain; null bila tidak tersambung */
+  claimMission: (ids: string[]) => Promise<string | null> = async () => null;
+  /** pemain lain untuk peta kota */
+  others: () => { x: number; z: number; name: string }[] = () => [];
+  private assigning = false;
+  private reported: string | null = null;
 
   constructor(
     private hud: Hud,
@@ -54,9 +63,39 @@ export class Game {
 
   // ================= status misi =================
   prog(id: string): MissionProgress { return (this.s.missions[id] ??= { step: 0, done: false, mistakes: 0, got: 0 }); }
-  unlocked(m: Mission): boolean { return m.requires.every((r) => this.s.missions[r]?.done); }
+  unlocked(m: Mission): boolean { return m.id === this.s.start || m.requires.every((r) => this.s.missions[r]?.done); }
   active(): Mission[] { return MISSIONS.filter((m) => this.unlocked(m) && !this.s.missions[m.id]?.done); }
   step(m: Mission): Step | undefined { return m.steps[this.prog(m.id).step]; }
+
+  /**
+   * Bagikan misi agar pemain di server yang sama mengerjakan hal berbeda.
+   * Misi yang sudah setengah jalan tidak pernah diganti.
+   */
+  async assignMission(): Promise<void> {
+    const s = this.s;
+    const all = Object.values(s.missions);
+    const fresh = !s.start && !all.some((p) => p.done || p.step > 0);
+    const act = this.active();
+    const running = act.find((m) => m.id === s.tracked && this.prog(m.id).step > 0) ?? act.find((m) => this.prog(m.id).step > 0);
+    this.assigning = true;
+    try {
+      if (running) s.tracked = running.id;
+      else {
+        const pool = fresh ? STARTERS : [...act].sort((a, b) => Number(b.id === s.tracked) - Number(a.id === s.tracked));
+        const id = pool.length ? await this.claimMission(pool.map((m) => m.id)) : null;
+        if (id && MISSION_BY_ID[id]) {
+          if (fresh) s.start = id;
+          s.tracked = id;
+        }
+      }
+    } finally {
+      this.assigning = false;
+    }
+    this.save();
+    const m = s.tracked ? MISSION_BY_ID[s.tracked] : null;
+    const st = m && this.step(m);
+    if (m && st) this.hud.toast(`🎯 Misimu: <b>${esc(m.title)}</b> <span class="opacity-70">(${ZONES[m.zone].nameId})</span><br>→ ${esc(stepObjective(st))}`, 7000);
+  }
 
   private ordered(): Mission[] {
     const act = this.active();
@@ -103,6 +142,10 @@ export class Game {
     this.updateMarkers();
     this.updateVoiceNote();
     this.syncCollectables();
+    if (this.s.started && !this.assigning && s.tracked && s.tracked !== this.reported) {
+      this.reported = s.tracked;
+      this.onMission(s.tracked, this.prog(s.tracked).step, 'start');
+    }
   }
 
   private updateMarkers(): void {
@@ -287,6 +330,7 @@ export class Game {
       await this.completeMission(m);
       return;
     }
+    this.onMission(m.id, p.step, 'step');
     const next = m.steps[p.step];
     if (next.type === 'listen') {
       audio.sfx('voice');
@@ -306,8 +350,11 @@ export class Game {
     const item = m.item ? ITEM_BY_ID[m.item] : null;
     if (item && !this.s.owned.includes(item.id)) this.s.owned.push(item.id);
     this.reward(m.xp + (p.mistakes === 0 ? 20 : 0), m.coins, p.mistakes === 0 ? 'mission complete · perfect!' : 'mission complete');
-    if (this.s.tracked === m.id) this.s.tracked = null;
+    this.onMission(m.id, p.step, 'done');
+    const pickNext = this.s.tracked === m.id;
+    if (pickNext) { this.s.tracked = null; this.assigning = true; }
     this.save();
+    void saves.flush(); // kemajuan misi langsung tercatat di server
     const unlocked = this.active().filter((x) => !before.has(x.id));
     await new Promise<void>((res) => {
       this.hud.modal(`<div class="reveal-card text-center">
@@ -325,6 +372,7 @@ export class Game {
       });
       const iv = setInterval(() => { if (!this.hud.modalOpen) { clearInterval(iv); res(); } }, 150);
     });
+    if (pickNext) await this.assignMission();
     if (MISSIONS.every((x) => this.s.missions[x.id]?.done)) this.hud.toast('<b>🏆 You finished every job in town! Thank you for playing Wirdan-Game!</b>', 6000);
   }
 
@@ -586,7 +634,7 @@ export class Game {
   }
 
   openMap(): void {
-    this.hud.modal(`<div class="flex justify-between items-start gap-2"><div><h2>City Map</h2><div class="opacity-70 text-[16px]">Peta kota · ▲ = Wira · ★ = tracked job</div></div><button class="ink-btn" data-close>Close ✕</button></div>
+    this.hud.modal(`<div class="flex justify-between items-start gap-2"><div><h2>City Map</h2><div class="opacity-70 text-[16px]">Peta kota · ▲ = kamu · ★ = tracked job · ● = pemain lain</div></div><button class="ink-btn" data-close>Close ✕</button></div>
       <canvas id="map-canvas" class="w-full mt-2" style="border:2.5px solid #1d1a2b;border-radius:4px;aspect-ratio:1/1;max-height:70vh;background:#5fb0cc"></canvas>`);
     const cv = document.getElementById('map-canvas') as HTMLCanvasElement;
     const m = this.s.tracked ? MISSION_BY_ID[this.s.tracked] : null;
@@ -596,7 +644,7 @@ export class Game {
       const tgt = this.targetOf(m);
       star = tgt ?? (st.type === 'deliver' || st.type === 'listen' ? null : { x: ZONES[m.zone].center[0], z: ZONES[m.zone].center[1] });
     }
-    requestAnimationFrame(() => drawMap(cv, this.city.map, this.player.position, this.cameraYaw, star));
+    requestAnimationFrame(() => drawMap(cv, this.city.map, this.player.position, this.cameraYaw, star, this.others()));
   }
 
   openSettings(onChange: () => void): void {
@@ -631,8 +679,7 @@ export class Game {
         return;
       }
       if (t.closest('[data-reset-yes]')) {
-        saves.reset();
-        location.reload();
+        void saves.reset().then(() => { saves.stop(); location.reload(); });
       }
     });
   }

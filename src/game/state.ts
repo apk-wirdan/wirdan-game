@@ -18,6 +18,8 @@ export interface SaveState {
   pos: [number, number, number] | null;
   settings: { music: boolean; voice: boolean; hints: boolean; quality: 'high' | 'low'; style: 'comic' | 'classic'; keys: 'asde' | 'wasd' };
   started: boolean;
+  /** misi pembuka yang dibagikan server (terbuka tanpa menunggu m1) */
+  start?: string;
 }
 
 export function newSave(): SaveState {
@@ -56,6 +58,9 @@ export function levelInfo(xp: number): { level: number; cur: number; next: numbe
 }
 
 const KEY = 'wirdan-game-save-v1';
+const LEGACY_ID = 'wirdan-player-id';
+/** jarak minimum antar pengiriman ke server, agar kuota tulis D1 cukup untuk banyak pemain */
+const REMOTE_EVERY = 20_000;
 
 interface DbDoc { get(): Promise<{ exists: boolean; data(): unknown }>; set(v: unknown): Promise<void> }
 interface DbNs { doc(path: string): DbDoc }
@@ -63,108 +68,108 @@ interface UserNs { id(): Promise<string> }
 
 /**
  * Penyimpanan berlapis:
- * 1) localStorage (selalu dicoba),
- * 2) database platform per-pemain (jika halaman berjalan sebagai artifact),
- * 3) API Cloudflare Workers + D1 — otomatis bila game dilayani oleh Worker
- *    yang sama (/api/health menjawab dbConnected), atau dari VITE_API_URL.
+ * 1) localStorage, terpisah per akun (aman untuk komputer yang dipakai bergantian),
+ * 2) akun di server (Worker + D1) bila pemain login,
+ * 3) mode sendiri: database platform per-pemain (jika halaman berjalan sebagai artifact).
  */
 export class SaveManager {
   state: SaveState = newSave();
   private dbDoc: DbDoc | null = null;
-  /** alamat dasar API Cloudflare: null = tidak ada, '' = domain yang sama */
-  private api: string | null = null;
+  private account: string | null = null;
   private dirty = false;
   private writing = false;
+  private stopped = false;
   private timer = 0;
-  onRemoteLoaded: ((s: SaveState) => void) | null = null;
+  private lastFlush = 0;
+  /** sesi login habis: progres tidak lagi tersimpan ke server */
+  onSignedOut: () => void = () => {};
 
-  loadLocal(): SaveState | null {
+  private get key(): string { return this.account ? `${KEY}:${this.account}` : KEY; }
+
+  private loadLocal(): SaveState | null {
     try {
-      const raw = localStorage.getItem(KEY);
+      const raw = localStorage.getItem(this.key);
       return raw ? migrate(JSON.parse(raw)) : null;
     } catch {
       return null;
     }
   }
 
-  /** dipanggil sekali; menghubungkan penyimpanan awan bila tersedia */
-  async connectRemote(): Promise<void> {
-    const envApi = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '');
+  /** ID acak pemain lama (sebelum ada akun), dikirim saat mendaftar agar progresnya ikut pindah */
+  legacyId(): string | null { try { return localStorage.getItem(LEGACY_ID); } catch { return null; } }
+
+  /** save tanpa akun menjadi milik akun yang baru didaftarkan di browser ini */
+  adoptLegacy(account: string): void {
     try {
-      const base = envApi ?? '';
-      const h = await fetch(`${base}/api/health`, { cache: 'no-store' });
-      const j = h.ok && (h.headers.get('content-type') ?? '').includes('json') ? await h.json() : null;
-      if (j?.ok && j.dbConnected) this.api = base;
-    } catch { /* bukan di Worker */ }
-    const api = this.api;
-    if (api !== null) {
-      try {
-        const id = this.playerId();
-        const r = await fetch(`${api}/api/progress/${id}`);
-        if (r.ok) {
-          const s = migrate(await r.json());
-          if (s) this.onRemoteLoaded?.(s);
-        }
-      } catch { /* offline */ }
-      return;
-    }
-    try {
-      const use = window.claude?.use;
-      if (!use) return;
-      const [db, user] = (await Promise.all([use('db'), use('user')])) as [DbNs | null, UserNs | null];
-      if (!db || !user) return;
-      const uid = await user.id();
-      this.dbDoc = db.doc(`data/users/${uid}/save`);
-      const snap = await this.dbDoc.get();
-      if (snap.exists) {
-        const s = migrate(JSON.parse(JSON.stringify(snap.data())));
-        if (s) this.onRemoteLoaded?.(s);
-      }
-    } catch {
-      this.dbDoc = null;
-    }
+      const raw = localStorage.getItem(KEY);
+      if (raw) localStorage.setItem(`${KEY}:${account}`, raw);
+      localStorage.removeItem(KEY);
+      localStorage.removeItem(LEGACY_ID);
+    } catch { /* penyimpanan diblokir */ }
   }
 
-  playerId(): string {
-    try {
-      let id = localStorage.getItem('wirdan-player-id');
-      if (!id) { id = crypto.randomUUID(); localStorage.setItem('wirdan-player-id', id); }
-      return id;
-    } catch {
-      return 'guest';
+  /** muat progres terbaru; `account` = id pemain yang login, null = main sendiri tanpa server */
+  async connect(account: string | null, hot: SaveState | null = null): Promise<void> {
+    this.account = account;
+    let best = hot ?? this.loadLocal();
+    const take = (s: SaveState | null) => { if (s && s.updatedAt > (best?.updatedAt ?? 0)) best = s; };
+    if (account) {
+      const r = await fetch('/api/progress', { cache: 'no-store' });
+      if (!r.ok) throw new Error(`progress ${r.status}`);
+      take(migrate(await r.json()));
+    } else {
+      try {
+        const use = window.claude?.use;
+        const [db, user] = use ? (await Promise.all([use('db'), use('user')])) as [DbNs | null, UserNs | null] : [null, null];
+        if (db && user) {
+          this.dbDoc = db.doc(`data/users/${await user.id()}/save`);
+          const snap = await this.dbDoc.get();
+          if (snap.exists) take(migrate(JSON.parse(JSON.stringify(snap.data()))));
+        }
+      } catch {
+        this.dbDoc = null;
+      }
     }
+    this.state = best ?? newSave();
   }
 
   use(s: SaveState): void { this.state = s; }
 
   save(): void {
+    if (this.stopped) return;
     this.state.updatedAt = Date.now();
-    try { localStorage.setItem(KEY, JSON.stringify(this.state)); } catch { /* penyimpanan penuh/diblokir */ }
+    try { localStorage.setItem(this.key, JSON.stringify(this.state)); } catch { /* penyimpanan penuh/diblokir */ }
     this.dirty = true;
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => void this.flush(), 2500);
+    this.timer = window.setTimeout(() => void this.flush(), Math.max(2500, this.lastFlush + REMOTE_EVERY - Date.now()));
   }
 
-  private async flush(): Promise<void> {
-    if (!this.dirty || this.writing) return;
+  /** akun dibuka di tempat lain: berhenti menyimpan agar tidak menimpa progres di sana */
+  stop(): void { this.stopped = true; clearTimeout(this.timer); }
+
+  /** kirim ke server sekarang; `leaving` = halaman sedang ditutup */
+  async flush(leaving = false): Promise<void> {
+    if (!this.dirty || this.stopped || (this.writing && !leaving)) return;
     this.dirty = false;
     this.writing = true;
-    const snapshot = JSON.parse(JSON.stringify(this.state));
+    this.lastFlush = Date.now();
+    const body = JSON.stringify(this.state);
     try {
-      const api = this.api;
-      if (api !== null) {
-        await fetch(`${api}/api/progress/${this.playerId()}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(snapshot) });
+      if (this.account) {
+        const r = await fetch('/api/progress', { method: 'PUT', headers: { 'content-type': 'application/json' }, body, keepalive: leaving });
+        if (r.status === 401) { this.stop(); this.onSignedOut(); }
+        else if (!r.ok) this.dirty = true;
       } else if (this.dbDoc) {
-        await this.dbDoc.set(snapshot);
+        await this.dbDoc.set(JSON.parse(body));
       }
-    } catch { /* coba lagi pada simpan berikutnya */ }
+    } catch { this.dirty = true; /* coba lagi pada simpan berikutnya */ }
     this.writing = false;
-    if (this.dirty) void this.flush();
   }
 
-  reset(): void {
+  async reset(): Promise<void> {
     this.state = newSave();
     this.save();
+    await this.flush(true);
   }
 }
 

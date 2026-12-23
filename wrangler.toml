@@ -11,13 +11,29 @@ compatibility_date = "2026-01-01"
 directory = "./dist"
 
 [vars]
-ALLOWED_ORIGINS = "*"
+# Client ID dari Google Cloud Console (bukan rahasia). Tanpa ini tombol "Masuk dengan Google" tidak muncul.
+GOOGLE_CLIENT_ID = ""
+# Domain email yang boleh mendaftar, dipisah koma. Contoh untuk sekolah: "gmail.com,belajar.id"
+ALLOWED_EMAIL_DOMAINS = "gmail.com"
+# Kata tambahan yang disensor di chat & nama, dipisah koma (daftar bawaan ada di worker/src/filter.ts)
+BLOCKED_WORDS = ""
+# Jumlah pemain online maksimum di server
+MAX_PLAYERS = "60"
+
+# ---- Dunia bersama (Durable Object, dibuat otomatis saat deploy) ----
+[[durable_objects.bindings]]
+name = "WORLD"
+class_name = "World"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["World"]
 
 # ---- Database D1 (wajib) ----
 [[d1_databases]]
 binding = "DB"
 database_name = "wirdan-db"
-database_id = "ad849b00-6d23-40dc-b0de-ca27f4575e79"
+database_id = "GANTI_DENGAN_DATABASE_ID_D1_ANDA"
 
 # ---- Bucket R2 (opsional: aset .glb/audio + cadangan save harian) ----
 # Jika R2 belum diaktifkan di akun Anda, hapus 3 baris di bawah ini.
@@ -25,5 +41,7 @@ database_id = "ad849b00-6d23-40dc-b0de-ca27f4575e79"
 binding = "BUCKET"
 bucket_name = "wirdan-assets"
 
-# Token admin TIDAK ditulis di sini. Isi lewat Dashboard:
-# Workers & Pages -> wirdan-game -> Settings -> Variables and Secrets -> Add (Type: Secret, Name: ADMIN_TOKEN)
+# RAHASIA tidak ditulis di sini. Isi lewat Dashboard:
+# Workers & Pages -> wirdan-game -> Settings -> Variables and Secrets -> Add (Type: Secret)
+#   ADMIN_EMAILS  (wajib untuk panel admin) : email admin, dipisah koma
+#   ADMIN_TOKEN   (opsional)                : untuk mengelola aset R2 / laporan lewat API

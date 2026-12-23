@@ -587,6 +587,9 @@ export const MISSIONS: Mission[] = [
 
 export const MISSION_BY_ID: Record<string, Mission> = Object.fromEntries(MISSIONS.map((m) => [m.id, m]));
 
+/** Misi pembuka untuk pemain baru: yang tidak bergantung pada misi lain selain m1, dari yang termudah. */
+export const STARTERS: Mission[] = MISSIONS.filter((m) => m.requires.every((r) => r === 'm1')).sort((a, b) => a.level.localeCompare(b.level));
+
 export function stepObjective(s: Step): string {
   switch (s.type) {
     case 'deliver': return s.obj ?? 'Read the parcel label and find the right person';
