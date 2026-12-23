@@ -23,11 +23,13 @@ import { Remotes } from './game/remotes';
 import { MISSION_BY_ID } from './game/data/missions';
 import { ZONES, zoneAt } from './world/zones';
 import { ChatBox } from './ui/chat';
+import { autoFullscreen, needsHomeScreen } from './ui/fullscreen';
 import { mountStylePicker } from './ui/stylePicker';
 import { wearStyle, type Style } from './game/data/styles';
 import { profileForm, requireAccount, type Account } from './ui/login';
 
 async function boot(hotData: unknown) {
+  const stopAutoFullscreen = autoFullscreen();
   const app = document.getElementById('app')!;
   const loading = document.getElementById('loading');
   try { await Promise.race([document.fonts.load('700 40px Kalam'), new Promise((r) => setTimeout(r, 2500))]); } catch { /* abaikan */ }
@@ -328,6 +330,7 @@ async function boot(hotData: unknown) {
         <button class="ink-btn ${has ? '' : 'primary'} text-center" data-start="new">${has ? 'Mulai dari awal' : 'Mulai main ▸'}</button>
       </div>
       <div class="text-[15px] mt-4 opacity-75">${input.isTouch ? 'Geser kiri = jalan · geser kanan = kamera · tombol ✋ = bicara' : keysText()}</div>
+      ${needsHomeScreen() ? '<div class="text-[15px] mt-2">📱 Layar penuh di iPhone: ketuk <b>Bagikan</b> → <b>Tambah ke Layar Utama</b>, lalu buka game dari ikonnya.</div>' : ''}
       <div class="text-[13px] mt-1 opacity-60">Level A1–B1 · ${MISSIONS.length} jobs · ${Object.keys(ZONES).length} zones · progress saved automatically</div>
       ${account ? `<div class="flex gap-2 mt-3 flex-wrap justify-center items-center text-[16px]">Halo, <b>${esc(account.profile.name)}</b>
         <button class="mini" data-act="profile">Ubah biodata</button><button class="mini" data-act="logout">Keluar</button>
@@ -381,6 +384,7 @@ async function boot(hotData: unknown) {
     voice.stop();
     saves.state.started = true;
     started = true;
+    stopAutoFullscreen();
     title.remove();
     hud.show();
     canvas.focus();

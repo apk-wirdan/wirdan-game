@@ -1,3 +1,4 @@
+import { canFullscreen, isFullscreen, toggleFullscreen } from '../ui/fullscreen';
 import * as THREE from 'three';
 import { audio } from '../engine/audio';
 import { voice } from '../engine/voice';
@@ -675,6 +676,7 @@ export class Game {
       ${row('voice', 'Auto voice for dialog · Suara otomatis', s.voice ? 'ON' : 'OFF')}
       ${row('hints', 'Indonesian hints on labels · Petunjuk ID', s.hints ? 'ON' : 'OFF')}
       ${row('keys', 'Keyboard · Kontrol', s.keys === 'wasd' ? 'WASD = walk · Jalan' : 'A·S·D·E = camera · Kamera')}
+      ${canFullscreen() ? `<button class="ink-btn w-full mt-2 flex justify-between" data-fullscreen><span>Full screen · Layar penuh</span><b>${isFullscreen() ? 'ON' : 'OFF'}</b></button>` : ''}
       ${row('style', 'Visual style · Gaya visual', s.style === 'comic' ? 'CARTOON · Kartun' : 'CLASSIC · Klasik')}
       ${row('quality', 'Graphics · Grafis (shadows)', s.quality === 'high' ? 'HIGH' : 'LOW (mobile)')}
       <div class="mt-4 text-[16px] opacity-80">Voice: ${voice.available ? 'available' : 'not available in this browser'} · Progress is saved automatically.</div>
@@ -691,6 +693,11 @@ export class Game {
         this.save();
         onChange();
         (document.querySelector('.modal') as HTMLElement).innerHTML = html();
+        return;
+      }
+      if (t.closest('[data-fullscreen]')) {
+        audio.sfx('click');
+        void toggleFullscreen().then(() => { const m = document.querySelector('.modal'); if (m?.querySelector('[data-fullscreen]')) m.innerHTML = html(); });
         return;
       }
       if (t.closest('[data-reset]')) {
