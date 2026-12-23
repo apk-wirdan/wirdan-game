@@ -13,8 +13,8 @@ directory = "./dist"
 [vars]
 # Konfigurasi Firebase untuk "Masuk dengan Google" (Firebase Console -> Project settings -> Your apps).
 # Keduanya bukan rahasia: apiKey hanya penanda project, bukan kata sandi.
-FIREBASE_API_KEY = ""
-FIREBASE_PROJECT_ID = ""
+FIREBASE_API_KEY = "AIzaSyDcUzX7cUi-37T7zYDUNtbWukUEMMvVPVI"
+FIREBASE_PROJECT_ID = "wirdan-game"
 # Domain email yang boleh mendaftar, dipisah koma. Contoh untuk sekolah: "gmail.com,belajar.id"
 ALLOWED_EMAIL_DOMAINS = "gmail.com"
 # Kata tambahan yang disensor di chat & nama, dipisah koma (daftar bawaan ada di worker/src/filter.ts)
@@ -35,7 +35,7 @@ new_sqlite_classes = ["World"]
 [[d1_databases]]
 binding = "DB"
 database_name = "wirdan-db"
-database_id = "GANTI_DENGAN_DATABASE_ID_D1_ANDA"
+database_id = "Gad849b00-6d23-40dc-b0de-ca27f4575e79"
 
 # ---- Bucket R2 (opsional: aset .glb/audio + cadangan save harian) ----
 # Jika R2 belum diaktifkan di akun Anda, hapus 3 baris di bawah ini.
