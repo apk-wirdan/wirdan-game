@@ -76,6 +76,8 @@ async function boot(hotData: unknown) {
   const comic = new ComicPipeline(renderer, scene, camera);
   const skyU = (sky.material as THREE.ShaderMaterial).uniforms;
   let comicOn = false;
+  /** kelengkungan dunia saat pemain berada di permukaan tanah */
+  let baseCurve = curve.uCurvature.value;
   const applyStyle = () => {
     comicOn = saves.state.settings.style !== 'classic';
     setToonStyle(comicOn ? 'comic' : 'classic');
@@ -92,7 +94,8 @@ async function boot(hotData: unknown) {
     hemi.intensity = comicOn ? 1.75 : 1.35;
     sun.color.set(comicOn ? '#fff3df' : '#fff1d6');
     sun.intensity = comicOn ? 1.9 : 2.6;
-    curve.uCurvature.value = comicOn ? 0.0017 : 0.0011;
+    baseCurve = comicOn ? 0.0017 : 0.0011;
+    curve.uCurvature.value = baseCurve;
     resize();
   };
   const draw = () => {
@@ -589,6 +592,10 @@ async function boot(hotData: unknown) {
 
     // dunia melengkung berpusat di pemain, matahari mengikuti
     curve.uCurveCenter.value.copy(body.position);
+    // makin tinggi pemain (kereta gantung, bianglala, bukit), makin landai lengkungannya,
+    // supaya laut dan kota tidak hilang di balik cakrawala
+    const bend = baseCurve / (1 + Math.max(0, body.position.y - 2) / 6);
+    curve.uCurvature.value += (bend - curve.uCurvature.value) * Math.min(1, dt * 3);
     sun.position.copy(body.position).add(sunOffset);
     sun.target.position.copy(body.position);
     sky.position.copy(camera.position);

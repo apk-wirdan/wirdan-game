@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { curve, time } from '../engine/materials';
 
 /** Air bergaya toon: pita warna + buih animasi, ikut efek dunia melengkung. */
-export function createWaterMaterial(deep = '#2f8fb3', shallow = '#4fb8cf', foam = '#e9fbff'): THREE.ShaderMaterial {
+export function createWaterMaterial(deep = '#2f8fb3', shallow = '#4fb8cf', foam = '#e9fbff', alpha = 1): THREE.ShaderMaterial {
   const uniforms = THREE.UniformsUtils.merge([
     THREE.UniformsLib.fog,
     {
@@ -14,8 +14,11 @@ export function createWaterMaterial(deep = '#2f8fb3', shallow = '#4fb8cf', foam 
   uniforms.uCurvature = curve.uCurvature;
   uniforms.uCurveCenter = curve.uCurveCenter;
   uniforms.uTime = time;
+  uniforms.uAlpha = { value: alpha };
   return new THREE.ShaderMaterial({
     uniforms,
+    // air bening: `opacity` rendah membuat pass garis gaya komik menggambar isi airnya, bukan permukaannya
+    ...(alpha < 1 ? { transparent: true, depthWrite: false, opacity: 0.5 } : {}),
     fog: true,
     vertexShader: /* glsl */ `
       #include <common>
@@ -29,7 +32,7 @@ export function createWaterMaterial(deep = '#2f8fb3', shallow = '#4fb8cf', foam 
         w.y += sin(w.x * 0.35 + uTime * 1.2) * 0.05 + cos(w.z * 0.3 + uTime) * 0.05;
         vW = w.xyz;
         vec2 d = w.xz - uCurveCenter.xz;
-        w.y -= min(dot(d, d), 12100.0) * uCurvature;
+        w.y -= dot(d, d) * uCurvature;
         vec4 mvPosition = viewMatrix * w;
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -40,6 +43,7 @@ export function createWaterMaterial(deep = '#2f8fb3', shallow = '#4fb8cf', foam 
       uniform vec3 uDeep;
       uniform vec3 uShallow;
       uniform vec3 uFoam;
+      uniform float uAlpha;
       uniform float uTime;
       varying vec3 vW;
       void main() {
@@ -48,7 +52,7 @@ export function createWaterMaterial(deep = '#2f8fb3', shallow = '#4fb8cf', foam 
         float n = a * b;
         vec3 col = mix(uDeep, uShallow, step(0.1, n));
         col = mix(col, uFoam, step(0.78, n) * 0.9);
-        gl_FragColor = vec4(col, 1.0);
+        gl_FragColor = vec4(col, mix(uAlpha, 1.0, step(0.78, n) * 0.6 * step(uAlpha, 0.99)));
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`,

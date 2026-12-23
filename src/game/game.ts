@@ -457,7 +457,7 @@ export class Game {
       for (const c of this.collectables) {
         c.rotation.y += dt * 1.5;
         const dx = c.position.x - curve.uCurveCenter.value.x, dz = c.position.z - curve.uCurveCenter.value.z;
-        c.position.y = c.userData.baseY + Math.sin(t * 3) * 0.12 - Math.min(dx * dx + dz * dz, 12100) * curve.uCurvature.value;
+        c.position.y = c.userData.baseY + Math.sin(t * 3) * 0.12 - (dx * dx + dz * dz) * curve.uCurvature.value;
         if (Math.hypot(c.position.x - pos.x, c.position.z - pos.z) < 1.5 && Math.abs(c.userData.baseY - pos.y) < 2.5) {
           const m = MISSION_BY_ID[c.userData.mid];
           const p = this.prog(m.id);

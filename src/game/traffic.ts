@@ -227,7 +227,7 @@ export class Traffic {
       v.bubble.visible = v.bubbleT > 0;
       if (v.bubble.visible) {
         const cdx = v.pos.x - curve.uCurveCenter.value.x, cdz = v.pos.z - curve.uCurveCenter.value.z;
-        const drop = Math.min(cdx * cdx + cdz * cdz, 12100) * curve.uCurvature.value;
+        const drop = (cdx * cdx + cdz * cdz) * curve.uCurvature.value;
         v.bubble.position.set(v.pos.x, (v.kind === 'moto' ? 2.6 : v.kind === 'angkot' ? 3.0 : 2.5) - drop, v.pos.z);
       }
 

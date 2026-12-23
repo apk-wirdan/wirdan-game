@@ -108,7 +108,7 @@ export class RemotePlayer {
 
     const c = curve.uCurveCenter.value;
     const dx = this.pos.x - c.x, dz = this.pos.z - c.z;
-    const top = this.pos.y + 2.05 - Math.min(dx * dx + dz * dz, 12100) * curve.uCurvature.value;
+    const top = this.pos.y + 2.05 - (dx * dx + dz * dz) * curve.uCurvature.value;
     this.tag.visible = d < 45;
     this.tag.position.set(this.pos.x, top, this.pos.z);
     if (this.bubble) {

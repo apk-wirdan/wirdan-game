@@ -109,6 +109,26 @@ button:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
+/* ajakan bicara / naik wahana: selalu di baris sendiri, tidak pernah di belakang tombol lari-aksi-lompat */
+#prompt { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2; }
+#prompt-btn { display: flex; align-items: center; padding: 8px 16px; font-size: 20px; line-height: 1.2; text-align: left; }
+.prompt-key { flex: none; }
+@media (max-width: 1100px) {
+  /* tablet & HP mendatar: tepat di atas tombol aksi */
+  #prompt { left: auto; right: 96px; bottom: 96px; transform: none; max-width: calc(100vw - 96px - 354px); }
+}
+@media (max-width: 640px) {
+  /* HP tegak: selebar layar di antara tombol aksi dan chat */
+  #prompt { left: 12px; right: 74px; bottom: 90px; max-width: none; }
+  #prompt-btn { width: 100%; padding: 6px 12px; font-size: 18px; min-height: 46px; }
+  /* kompas pindah ke kanan supaya tidak menutupi label paket */
+  #compass-wrap { left: auto !important; right: 10px; top: 68px !important; transform: none !important; align-items: flex-end; max-width: 34vw; }
+  #compass-label { font-size: 14px; line-height: 1.15; text-align: center; }
+  #hud:has(#checklist:not(.hidden-panel)) #compass-wrap { visibility: hidden; }
+}
+
+@media (max-height: 480px) { #zone { display: none; } .tag { font-size: 15px; padding-block: 6px; } #hud:has(#parcels .tag) .chat-log { display: none; } }
+
 /* ================= multipemain ================= */
 .field { width: 100%; min-height: 42px; padding: 6px 10px; font: inherit; font-size: 18px; color: inherit; background: #fff; border: 2.5px solid var(--color-ink); border-radius: 4px; user-select: text; -webkit-user-select: text; }
 .field:focus { outline: 3px solid var(--color-accent); }
@@ -126,7 +146,7 @@ button:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2
 .chat-log i { opacity: .7; }
 #chat-form { display: flex; gap: 6px; margin-top: 6px; }
 #chat .mini { box-shadow: 2px 2px 0 var(--color-ink); }
-@media (max-width: 640px) { #chat { bottom: 84px; } .chat-log { max-height: 96px; } }
+@media (max-width: 640px) { #chat { bottom: 90px; transition: bottom .2s; } .has-prompt #chat { bottom: calc(100px + var(--prompt-h, 48px)); } .chat-log { max-height: 96px; } }
 
 /* ================= pemilih gaya (login, layar judul, lemari) ================= */
 .style-picker { margin-top: 12px; text-align: left; }

@@ -73,7 +73,7 @@ export function buildGarden(ctx: WestCtx): { rides: Ride[]; update: (t: number) 
       rect(LAKE.x - w, z - h, LAKE.x + w, z + h, '#6cc5d4', 'water', k === 6 ? 'Flower Lake' : undefined);
     }
   }
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(LAKE.rx * 2 + 1, LAKE.rz * 2 + 1, 10, 10).rotateX(-Math.PI / 2), createWaterMaterial('#3c9fb5', '#6cc5d4'));
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(LAKE.rx * 2 + 1, LAKE.rz * 2 + 1, 10, 10).rotateX(-Math.PI / 2), createWaterMaterial('#3c9fb5', '#6cc5d4', '#e9fbff', 0.38));
   water.position.set(LAKE.x, -0.55, LAKE.z);
   group.add(water);
   // batu tepi danau + pagar tak terlihat (celah di dermaga)
@@ -164,7 +164,6 @@ export function buildGarden(ctx: WestCtx): { rides: Ride[]; update: (t: number) 
     b.slab(x0, x1, Z0 - 0.35, Z0 + 0.35, 0, 1.3, F.leaf, { collide: true });
     for (let x = x0 + 1; x < x1; x += 2) b.sphere(x, 1.35, Z0, 0.2, PETALS[Math.abs(Math.round(x)) % PETALS.length], { detail: 0, outline: false });
   }
-  b.slab(X0, X1, 67.6, 68.1, -5, 0.5, F.stone, { collide: true });
   for (const [x, z, r] of [[-112.4, 45, -Math.PI / 2], [-112.4, 31, -Math.PI / 2], [-131, 56.4, Math.PI], [-122, 56.4, Math.PI], [-136, 21.2, 0], [-120, 21.2, 0]] as number[][]) bench(x, z, r);
   for (const [x, z] of [[-112.3, 34.4], [-112.3, 41.6], [-127, 21.3], [-141, 56.3], [-115, 56.3], [-141, 21.3], [-106.6, 41.8]]) lamp(x, z);
   for (const [x, z] of [[-150.4, 17], [-150.4, 34], [-150.4, 43], [-150.4, 52], [-150.4, 61], [-113.5, 25], [-113.5, 52.5], [-117, 15], [-133, 15]]) tree(x, z, 0.85);

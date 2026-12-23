@@ -172,6 +172,8 @@ Endpoint admin bisa dipakai setelah login dengan email di `ADMIN_EMAILS`, atau d
 - **“Bukan admin” di `/admin`:** email yang dipakai login belum ada di secret `ADMIN_EMAILS`.
 - **`dbConnected: false`:** `database_id` di `wrangler.toml` belum benar, atau isi `db/schema_dan_seed_d1.sql` belum dijalankan di Console D1.
 - **Deploy gagal menyebut R2 / bucket:** buat bucket `wirdan-assets` (Langkah 2) atau hapus blok `[[r2_buckets]]` dari `wrangler.toml`.
+- **Satwa:** burung di atas kota dan dermaga, ikan koi di danau, dua kawanan lumba-lumba, dan seekor hiu ada di `src/world/wildlife.ts`; gerakan hewan kebun binatang ada di `src/world/zoo.ts`. Jumlah, jalur, dan kecepatannya bisa diubah di `flocks`, `schools`, `PODS`, dan `SHARK`. Semua mengikuti jam, jadi setiap pemain melihat hal yang sama dan server tidak terbebani.
+- **Laut dan lengkungan dunia:** laut mengelilingi seluruh kota dan melengkung tanpa batas jarak (`uCurvature` di `src/engine/materials.ts`). Makin tinggi pemain, makin landai lengkungannya (`baseCurve` di `src/main.ts`) supaya laut tetap terlihat dari kereta gantung. Tepi daratan dibatasi tembok laut (`seaWall` di `src/world/city.ts`).
 - **Tanah / air tampak tembus di kejauhan:** sudah diperbaiki — lantai & jalan lebar dibagi per ±4 m agar ikut efek dunia melengkung.
 - **Tidak bisa naik tangga:** jalan pelan ke arah tangga (panah ↑); tangga memakai bidang landai tak terlihat sehingga tidak perlu melompat.
 - **Game berat di HP:** buka ⚙️ → Visual style → **Klasik**, dan Graphics → **LOW**.

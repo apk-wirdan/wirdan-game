@@ -94,7 +94,7 @@ vec4 cwPos = modelMatrix * mvPosition;
   }
 #endif
 vec2 cDelta = cwPos.xz - uCurveCenter.xz;
-cwPos.y -= min( dot( cDelta, cDelta ), 12100.0 ) * uCurvature;
+cwPos.y -= dot( cDelta, cDelta ) * uCurvature;
 mvPosition = viewMatrix * cwPos;
 gl_Position = projectionMatrix * mvPosition;
 `;

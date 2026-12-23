@@ -25,6 +25,7 @@ export class Hud {
   private el: Record<string, HTMLElement> = {};
   showId = false;
   dialogOpen = false;
+  private promptHtml = '';
   private advance: (() => void) | null = null;
   private choiceHandler: ((i: number) => void) | null = null;
   onSpeak: (text: string, seed: number) => void = () => {};
@@ -60,7 +61,7 @@ export class Hud {
           <button class="icon-btn" id="btn-cam" title="Front view (V)" aria-label="Front view"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1d1a2b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
           <button class="icon-btn" id="btn-settings" title="Settings" aria-label="Settings">${ICON.gear}</button>
         </div>
-        <div class="absolute left-1/2 -translate-x-1/2 bottom-6 pointer-events-auto" id="prompt" style="display:none"></div>
+        <div class="pointer-events-auto" id="prompt" style="display:none"></div>
         <div class="absolute right-24 bottom-6 flex gap-3 pointer-events-auto" id="touch-btns" style="display:none">
           <button class="icon-btn" id="btn-run" aria-label="Run">${ICON.run}<span class="kbd">Shift</span></button>
           <button class="icon-btn" id="btn-act" aria-label="Interact">${ICON.hand}<span class="kbd" id="kbd-act">F</span></button>
@@ -116,9 +117,12 @@ export class Hud {
 
   setPrompt(key: string | null, text = ''): void {
     const p = this.el.prompt;
-    if (!key || this.dialogOpen) { p.style.display = 'none'; return; }
-    p.style.display = '';
-    p.innerHTML = `<button class="paper px-4 py-2 text-[20px] flex items-center" id="prompt-btn"><span class="prompt-key">${esc(key)}</span>${esc(text)}</button>`;
+    const on = !!key && !this.dialogOpen;
+    p.style.display = on ? '' : 'none';
+    this.el.hud.classList.toggle('has-prompt', on); // di HP: chat bergeser naik memberi tempat
+    if (!on) { this.promptHtml = ''; return; }
+    const html = `<button class="paper" id="prompt-btn"><span class="prompt-key">${esc(key!)}</span><span>${esc(text)}</span></button>`;
+    if (html !== this.promptHtml) { this.promptHtml = html; p.innerHTML = html; this.el.hud.style.setProperty('--prompt-h', `${p.offsetHeight}px`); }
   }
 
   setParcels(list: { label: string; labelId: string }[], hints: boolean): void {
@@ -233,7 +237,7 @@ export class Hud {
     return true;
   }
 
-  private openDialog(): void { this.dialogOpen = true; this.el['dialog-wrap'].style.display = ''; this.el.prompt.style.display = 'none'; }
+  private openDialog(): void { this.dialogOpen = true; this.el['dialog-wrap'].style.display = ''; this.setPrompt(null); }
   private closeDialog(): void { this.dialogOpen = false; this.el['dialog-wrap'].style.display = 'none'; }
 
   // ---------- modal ----------

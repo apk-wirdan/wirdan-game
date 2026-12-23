@@ -90,7 +90,7 @@ export class NpcActor {
     this.ch.root.rotation.y = this.yaw;
     if (this.marker.visible) {
       const dx = this.pos.x - curve.uCurveCenter.value.x, dz = this.pos.z - curve.uCurveCenter.value.z;
-      const drop = Math.min(dx * dx + dz * dz, 12100) * curve.uCurvature.value;
+      const drop = (dx * dx + dz * dz) * curve.uCurvature.value;
       const h = this.def.pose === 'sit' ? 1.75 : 2.25;
       this.marker.position.set(this.pos.x, this.pos.y + h - drop + Math.sin(t * 3) * 0.08, this.pos.z);
     }

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { WorldBuilder, GEO, roofGeo, trs } from '../engine/builder';
-import { sharedMaterials } from '../engine/materials';
+import { curve, sharedMaterials } from '../engine/materials';
 import { palette } from '../engine/palette';
 import { SignAtlas } from './signs';
 import { createWaterMaterial } from './environment';
+import { buildWildlife } from './wildlife';
 import { buildSchool } from './westside';
 import { buildZoo } from './zoo';
 import { buildGarden } from './garden';
@@ -738,8 +739,8 @@ export function buildCity(): City {
   }
 
   // ---------- DISTRIK KAFE & KANTOR ----------
-  building({ x: 62, z: -8, w: 10, d: 8, h: 5, color: '#8a5a44', face: 'w', sign: 'KOPI CORNER', signBg: '#3b2418', awning: ['#e9c46a', '#8a5a44'], trim: '#f1e3c8' });
-  for (const [x, z, col] of [[54.5, -11, '#e76f51'], [54.5, -6, '#2a9d8f'], [54.8, -1.5, '#e9c46a']] as [number, number, string][]) {
+  building({ x: 62, z: -9.3, w: 10, d: 8, h: 5, color: '#8a5a44', face: 'w', sign: 'KOPI CORNER', signBg: '#3b2418', awning: ['#e9c46a', '#8a5a44'], trim: '#f1e3c8' });
+  for (const [x, z, col] of [[54.5, -11, '#e76f51'], [54.5, -6, '#2a9d8f'], [54.5, -15.6, '#e9c46a']] as [number, number, string][]) {
     b.cyl(x, 0, z, 0.6, 0.75, C.white, { seg: 10, collide: true });
     b.cyl(x, 0.75, z, 0.05, 1.6, C.black, { seg: 6 });
     b.cone(x, 2.2, z, 1.6, 0.6, col, 8);
@@ -749,7 +750,7 @@ export function buildCity(): City {
   building({ x: 88, z: 22, w: 12, d: 10, h: 10, color: '#d1495b', face: 's', sign: 'CINEMA', signBg: '#2b2d42' });
   building({ x: 66, z: -26, w: 12, d: 8, h: 18, color: '#9fb4c7', face: 'n', tower: true, label: 'Office' });
   building({ x: 92, z: -26, w: 10, d: 8, h: 22, color: '#b8c4a8', face: 'n', tower: true, label: 'Office' });
-  building({ x: 92, z: 4, w: 12, d: 10, h: 16, color: '#e0c9a6', face: 'w', tower: true, label: 'Hotel' });
+  building({ x: 92, z: 11, w: 10, d: 10, h: 16, color: '#e0c9a6', face: 'w', tower: true, label: 'Hotel' });
   for (const z of [-20, 8, 30]) tree(55, z, 0.9);
   // Balai kota + tangga
   {
@@ -1019,8 +1020,8 @@ export function buildCity(): City {
   wall(-112.2, -43, 24.4, 2);
   wall(-126, -101, 54, 2);    // tepi utara sekolah
   wall(-126, 69, 52, 2);      // tepi laut Taman Bunga
-  wall(101, -82.5, 2, 41);    // tepi barat Taman Ria (celah gerbang z -62…-66)
-  wall(101, -52.5, 2, 19);
+  wall(101, -84.7, 2, 36.6);  // tepi barat Taman Ria (celah gerbang z -61.6…-66.4)
+  wall(101, -52.3, 2, 18.6);
   wall(101, 85, 2, 34);       // tepi timur di laut
   wall(112.2, -43, 24.4, 2);  // tembok utara kampung (gerbang Taman Ria di tengah)
   wall(139.8, -43, 24.4, 2);
@@ -1030,15 +1031,51 @@ export function buildCity(): City {
   wall(126, 69, 52, 2);       // tepi laut kampung
   wall(0, -101, 204, 2);
   wall(0, 101, 204, 2);
-  // pemandangan jauh: pegunungan & pulau
+  // tanggul di luar tembok barat & timur: tempat pohon tepi berpijak
+  for (const [x0, x1] of [[-160, -152.6], [152.6, 160]]) b.slab(x0, x1, -101, 68.1, -6, -0.02, C.grass, { outline: false });
+  for (const [x0, x1] of [[-160.5, -160], [160, 160.5]]) b.slab(x0, x1, -101, 68.1, -6, 0.3, C.stone);
+  // tembok laut: bagian bawah batu, bagian atas lis putih
+  const seaWall = (x0: number, x1: number, z0: number, z1: number, y = 0) => {
+    b.slab(x0, x1, z0, z1, y - 6, y + 1.25, C.stone, { collide: true });
+    b.slab(x0 - 0.08, x1 + 0.08, z0 - 0.08, z1 + 0.08, y + 1.25, y + 1.4, C.white);
+  };
+  seaWall(-152.6, -152, -100.6, 68.1);                 // barat: Sekolah, Kebun Binatang, Taman Bunga
+  seaWall(152, 152.6, -100.6, -42.4);             // timur Taman Ria (kampung sudah bertembok)
+  seaWall(-152, -100, -100.6, -100);                   // utara Sekolah
+  for (let x = -84; x < 0; x += 4) seaWall(x, x + 4, -100.6, -100, Math.max(terrainHeight(x, -100), terrainHeight(x + 4, -100))); // utara Taman Bukit
+  seaWall(0, 152, -100.6, -100);                       // utara Distrik Kantor & Taman Ria
+  seaWall(-152, -100, 67.6, 68.1);                     // selatan Taman Bunga
+  seaWall(100, 132, 67.6, 68.1);                       // selatan kampung
+  // pemandangan jauh: pegunungan & pulau yang muncul dari laut
+  const far = new WorldBuilder();
+  const mountain = (x: number, y: number, z: number, r: number, h: number, col: string) => {
+    const ry = rnd();
+    far.cone(x, y, z, r, h, col, 6, { ry });
+    // kaki gunung: kemiringan yang sama diteruskan ke bawah permukaan laut
+    const deep = 32;
+    far.add(new THREE.CylinderGeometry(1, 1 + deep / h, 1, 6), col, trs(x, y - deep / 2, z, ry, r, deep, r));
+  };
   for (let k = 0; k < 14; k++) {
     const a = -Math.PI * 0.95 + (k / 13) * Math.PI * 0.9;
-    const r = rr(200, 250);
-    b.cone(Math.cos(a) * r, -14, Math.sin(a) * r - 20, rr(28, 48), rr(30, 55), k % 2 ? '#6f9e7c' : '#5d8c6e', 6, { ry: rnd() });
+    const d = rr(200, 250);
+    mountain(Math.cos(a) * d, -14, Math.sin(a) * d - 20, rr(28, 48), rr(30, 55), k % 2 ? '#6f9e7c' : '#5d8c6e');
   }
-  for (const [x, z, s] of [[-140, 210, 30], [60, 240, 40], [170, 190, 26]]) {
-    b.sphere(x, -16, z, s, '#7fae7d', { sy: 0.45, detail: 0 });
-    b.cone(x + s * 0.2, -10, z, s * 0.6, s * 0.7, '#6f9e7c', 6);
+  for (const [x, z, r] of [[-140, 210, 30], [60, 240, 40], [170, 190, 26]]) mountain(x, -16, z, r, r * 0.9, '#6f9e7c');
+  const farBuilt = far.build(sharedMaterials.world, sharedMaterials.outline);
+  group.add(farBuilt.group);
+  {
+    // Laut & kota melengkung tanpa batas. Pegunungan tetap terlihat di cakrawala karena
+    // lengkungannya ditahan di jarak 110 m: kelebihan turunnya dikembalikan di sini.
+    const HOLD = 110 * 110;
+    const geos = new Set(farBuilt.group.children.map((m) => (m as THREE.Mesh).geometry));
+    const parts = [...geos].map((g) => ({ pos: g.getAttribute('position') as THREE.BufferAttribute, y0: Float32Array.from({ length: g.getAttribute('position').count }, (_, i) => g.getAttribute('position').getY(i)) }));
+    animated.push(() => {
+      const c = curve.uCurveCenter.value, k = curve.uCurvature.value;
+      for (const { pos, y0 } of parts) {
+        for (let i = 0; i < pos.count; i++) pos.setY(i, y0[i] + Math.max(0, (pos.getX(i) - c.x) ** 2 + (pos.getZ(i) - c.z) ** 2 - HOLD) * k);
+        pos.needsUpdate = true;
+      }
+    });
   }
 
   // ---------- PERAHU (bergoyang) ----------
@@ -1072,13 +1109,41 @@ export function buildCity(): City {
   rect(-44.5, 70, -37.5, 92, C.white, 'building', 'Ferry');
   boat(15.5, 78, 6, 2.4, '#3fa34d', '#f1faee');
   boat(2.5, 82, 6, 2.4, '#d64545', null);
-  boat(30, 95, 7, 2.6, '#e9b824', '#f1faee', 0.6);
+  boat(28, 88, 7, 2.6, '#e9b824', '#f1faee', 0.6);
 
   // ---------- AIR LAUT ----------
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 400, 70, 40).rotateX(-Math.PI / 2), createWaterMaterial());
-  sea.position.set(0, -1.5, 268);
+  // mengelilingi seluruh daratan (daratannya dilubangi), cukup luas sampai lewat cakrawala
+  const steps = (cuts: number[]) => {
+    const out = [cuts[0]];
+    for (let i = 1; i < cuts.length; i++) {
+      const a = cuts[i - 1], b1 = cuts[i], n = Math.ceil((b1 - a) / (Math.max(Math.abs(a), Math.abs(b1)) > 300 ? 20 : 8));
+      for (let k = 1; k <= n; k++) out.push(a + ((b1 - a) * k) / n);
+    }
+    return out;
+  };
+  const LAND = { x0: -160.2, x1: 160.2, z0: -100.3, z1: 67.8 };
+  const sx = steps([-600, -300, LAND.x0, LAND.x1, 300, 600]), sz = steps([-600, -300, LAND.z0, LAND.z1, 300, 600]);
+  const seaPos: number[] = [], seaIdx: number[] = [];
+  for (const z of sz) for (const x of sx) seaPos.push(x, 0, z);
+  for (let j = 0; j < sz.length - 1; j++) {
+    for (let i = 0; i < sx.length - 1; i++) {
+      const cx = (sx[i] + sx[i + 1]) / 2, cz = (sz[j] + sz[j + 1]) / 2;
+      if (cx > LAND.x0 && cx < LAND.x1 && cz > LAND.z0 && cz < LAND.z1) continue;
+      const a = j * sx.length + i, c = a + sx.length;
+      seaIdx.push(a, c, a + 1, a + 1, c, c + 1);
+    }
+  }
+  const seaGeo = new THREE.BufferGeometry();
+  seaGeo.setAttribute('position', new THREE.Float32BufferAttribute(seaPos, 3));
+  seaGeo.setAttribute('normal', new THREE.Float32BufferAttribute(seaPos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  seaGeo.setIndex(seaIdx);
+  const sea = new THREE.Mesh(seaGeo, createWaterMaterial());
+  sea.position.y = -1.5;
   sea.frustumCulled = false;
   group.add(sea);
+
+  // ---------- BURUNG, IKAN, LUMBA-LUMBA, HIU ----------
+  animated.push(buildWildlife(group).update);
 
   // ---------- GABUNG ----------
   const built = b.build(sharedMaterials.world, sharedMaterials.outline);
