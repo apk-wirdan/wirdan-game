@@ -6,8 +6,8 @@
  *
  * Akun (sesi disimpan di cookie HttpOnly):
  *   GET  /api/health                  -> cek status
- *   GET  /api/me                      -> { googleClientId, devLogin, session, profile }
- *   POST /api/auth/google             -> { credential } masuk dengan ID token Google
+ *   GET  /api/me                      -> { firebase, devLogin, session, profile }
+ *   POST /api/auth/google             -> { credential } masuk dengan ID token Firebase
  *   POST /api/auth/logout
  *   POST /api/register                -> { name, address, age, consent } daftar / ubah biodata
  *
@@ -28,7 +28,7 @@
 import { createSession, emailAllowed, endSession, getSession, type Session } from './auth';
 import type { Env } from './env';
 import { cleanText, makeFilter } from './filter';
-import { verifyGoogleToken } from './google';
+import { verifyFirebaseToken } from './firebase';
 
 export { World } from './world';
 
@@ -263,7 +263,7 @@ export default {
         } catch { dbConnected = false; }
         let r2Connected = false;
         if (env.BUCKET) { try { await env.BUCKET.head('health-check'); r2Connected = true; } catch { r2Connected = false; } }
-        return json({ ok: true, dbConnected, tables, r2Connected, googleLogin: !!env.GOOGLE_CLIENT_ID, admins: !!env.ADMIN_EMAILS, time: Date.now() });
+        return json({ ok: true, dbConnected, tables, r2Connected, googleLogin: !!(env.FIREBASE_API_KEY && env.FIREBASE_PROJECT_ID), admins: !!env.ADMIN_EMAILS, time: Date.now() });
       }
 
       if (path.startsWith('/r2/') && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -276,7 +276,7 @@ export default {
       const devLogin = env.DEV_LOGIN === '1' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
       if (path === '/api/auth/google' && req.method === 'POST') {
         const { credential } = await req.json<{ credential?: string }>().catch(() => ({ credential: '' }));
-        const user = await verifyGoogleToken(String(credential ?? ''), env.GOOGLE_CLIENT_ID ?? '');
+        const user = await verifyFirebaseToken(String(credential ?? ''), env.FIREBASE_PROJECT_ID ?? '');
         if (!user) return json({ error: 'Login Google tidak sah atau kedaluwarsa. Coba lagi.' }, 401);
         if (!emailAllowed(user.email, env)) return json({ error: 'Gunakan akun Gmail (@gmail.com) untuk mendaftar.' }, 403);
         return json({ ok: true }, 200, { 'Set-Cookie': await createSession(req, user, env) });
@@ -294,7 +294,7 @@ export default {
       const session = await getSession(req, env);
       if (path === '/api/me') {
         return json({
-          ok: true, googleClientId: env.GOOGLE_CLIENT_ID ?? '', devLogin,
+          ok: true, firebase: env.FIREBASE_API_KEY && env.FIREBASE_PROJECT_ID ? { apiKey: env.FIREBASE_API_KEY, projectId: env.FIREBASE_PROJECT_ID } : null, devLogin,
           session: session && { email: session.email, admin: session.admin },
           profile: session && await profileOf(session.sub, env),
         });

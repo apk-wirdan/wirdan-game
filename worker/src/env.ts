@@ -4,8 +4,9 @@ export interface Env {
   DB: D1Database;
   WORLD: DurableObjectNamespace<World>;
   BUCKET?: R2Bucket;
-  /** Client ID dari Google Cloud Console (bukan rahasia) */
-  GOOGLE_CLIENT_ID?: string;
+  /** konfigurasi web app Firebase (bukan rahasia) */
+  FIREBASE_API_KEY?: string;
+  FIREBASE_PROJECT_ID?: string;
   /** email admin, dipisah koma (Secret) */
   ADMIN_EMAILS?: string;
   /** domain email yang boleh mendaftar, dipisah koma; kosong = hanya gmail.com */

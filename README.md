@@ -18,7 +18,7 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 ## Struktur Folder
 - `wrangler.toml` — Konfigurasi Worker, Static Assets (`./dist` hasil build), D1 Binding (`DB`), dan R2 Binding (`BUCKET`)
 - `package.json` — Perintah build (`npm run build`) dan dependensi (Three.js, Vite, TypeScript, Tailwind, Wrangler)
-- `worker/src/index.ts` — Backend API: akun, progres, admin, R2 · `auth.ts` + `google.ts` (login) · `filter.ts` (filter kata)
+- `worker/src/index.ts` — Backend API: akun, progres, admin, R2 · `auth.ts` + `firebase.ts` (login) · `filter.ts` (filter kata)
 - `worker/src/world.ts` — Server dunia bersama (Durable Object + WebSocket): gerakan, chat, pembagian misi, log
 - `src/net/`, `src/game/remotes.ts`, `src/ui/chat.ts`, `src/ui/login.ts` — Sisi multipemain di browser
 - `admin.html`, `src/admin/` — Panel admin
@@ -34,10 +34,12 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 3. **Upload ke GitHub:** Ekstrak ZIP ini, lalu drag & drop seluruh isi folder (`wrangler.toml`, `package.json`, `package-lock.json`, `index.html`, `admin.html`, `vite.config.ts`, `tsconfig.json`, `src/`, `worker/`, `db/`, `docs/`, `README.md`, `.gitignore`) ke repository GitHub baru lewat menu **Add file → Upload files** → **Commit changes**.
 4. **Isi `database_id` di GitHub:** Klik file `wrangler.toml` di GitHub → klik ikon pensil (Edit) → ganti `GANTI_DENGAN_DATABASE_ID_D1_ANDA` dengan Database ID dari Langkah 1 → klik **Commit changes**.
 5. **Hubungkan ke Cloudflare Workers:** Cloudflare Dashboard → **Compute (Workers) → Create → Import a repository** → pilih repo GitHub Anda → isi **Build command** dengan `npm run build` → pastikan **Deploy command** adalah `npx wrangler deploy` → klik **Create and deploy**.
-6. **Aktifkan login Google (wajib):**
-   1. Buka [Google Cloud Console](https://console.cloud.google.com/) → buat project → **APIs & Services → OAuth consent screen** → pilih **External**, isi nama aplikasi & email, lalu **Publish app** (status *In production*) agar semua pemain bisa masuk.
-   2. **Credentials → Create credentials → OAuth client ID** → jenis **Web application** → pada **Authorized JavaScript origins** isi `https://wirdan-game.<subdomain>.workers.dev` (alamat game Anda, tanpa garis miring di akhir) → **Create**.
-   3. Salin **Client ID** (berakhiran `.apps.googleusercontent.com`) ke `GOOGLE_CLIENT_ID` di `wrangler.toml` lewat GitHub → **Commit changes**. *Client Secret* tidak diperlukan.
+6. **Aktifkan login Google lewat Firebase (wajib, gratis, tanpa kartu kredit):**
+   1. Buka [Firebase Console](https://console.firebase.google.com/) → **Create a project** → beri nama (mis. `wirdan-game`). Google Analytics boleh dimatikan.
+   2. Buka **Authentication → Get started → Sign-in method** → pilih **Google** → **Enable** → pilih *support email* → **Save**. Metode lain tidak perlu diaktifkan.
+   3. Buka **Authentication → Settings → Authorized domains → Add domain** → isi `wirdan-game.<subdomain>.workers.dev` (tanpa `https://`).
+   4. Buka **⚙️ Project settings → General → Your apps** → klik ikon web **`</>`** → beri nama → **Register app**. *Firebase Hosting* tidak perlu dicentang.
+   5. Dari kode `firebaseConfig` yang muncul, salin `apiKey` ke `FIREBASE_API_KEY` dan `projectId` ke `FIREBASE_PROJECT_ID` di `wrangler.toml` lewat GitHub → **Commit changes**. Keduanya bukan rahasia; nilai lainnya tidak dipakai.
 7. **Tentukan admin (wajib untuk panel admin):** Buka Worker `wirdan-game` → **Settings → Variables and Secrets → Add** → Type: **Secret**, Name: `ADMIN_EMAILS`, Value: email Google admin (beberapa email dipisah koma) → **Deploy**. Opsional: secret `ADMIN_TOKEN` untuk mengelola aset R2 / laporan lewat API.
 8. **Verifikasi:** Buka `https://wirdan-game.<subdomain>.workers.dev/api/health` dan pastikan `"dbConnected": true`, `"googleLogin": true`, dan `"admins": true`. Lalu buka alamat game untuk bermain dan `/admin` untuk memantau.
 
@@ -149,8 +151,10 @@ Endpoint admin bisa dipakai setelah login dengan email di `ADMIN_EMAILS`, atau d
 
 ## Pemecahan Masalah
 - **Build gagal di Cloudflare:** pastikan `package.json` dan `package-lock.json` ikut ter-upload dan **Build command** = `npm run build`.
-- **Tombol Google tidak muncul / “Login Google belum diatur”:** `GOOGLE_CLIENT_ID` masih kosong di `wrangler.toml`.
-- **Google menampilkan “origin_mismatch”:** alamat game belum ada di **Authorized JavaScript origins** (Langkah 6). Perubahan di Google bisa perlu beberapa menit.
+- **“Login Google belum diatur”:** `FIREBASE_API_KEY` atau `FIREBASE_PROJECT_ID` masih kosong di `wrangler.toml`.
+- **“Alamat game belum terdaftar”:** tambahkan alamat game di **Authorized domains** (Langkah 6.3).
+- **“Login Google belum aktif”:** aktifkan Google di **Sign-in method** (Langkah 6.2).
+- **Login gagal saat tautan dibuka dari WhatsApp / Instagram:** Google menolak login di browser bawaan aplikasi. Buka tautannya di Chrome atau Safari.
 - **Akun sekolah ditolak:** tambahkan domainnya, misalnya `ALLOWED_EMAIL_DOMAINS = "gmail.com,belajar.id"`.
 - **“Bukan admin” di `/admin`:** email yang dipakai login belum ada di secret `ADMIN_EMAILS`.
 - **`dbConnected: false`:** `database_id` di `wrangler.toml` belum benar, atau isi `db/schema_dan_seed_d1.sql` belum dijalankan di Console D1.

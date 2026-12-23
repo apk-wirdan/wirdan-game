@@ -112,6 +112,8 @@ button:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2
 /* ================= multipemain ================= */
 .field { width: 100%; min-height: 42px; padding: 6px 10px; font: inherit; font-size: 18px; color: inherit; background: #fff; border: 2.5px solid var(--color-ink); border-radius: 4px; user-select: text; -webkit-user-select: text; }
 .field:focus { outline: 3px solid var(--color-accent); }
+.google-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; padding: 8px 20px; font-size: 18px; background: #fff; border: 2.5px solid #1d1a2b; border-radius: 4px; box-shadow: 3px 3px 0 #1d1a2b; }
+.google-btn:disabled { opacity: .55; cursor: wait; }
 .field-label { display: block; margin-top: 10px; font-size: 17px; }
 .form-err { color: #9b2226; font-size: 16px; margin-top: 8px; }
 .form-err:empty { display: none; }

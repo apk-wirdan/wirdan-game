@@ -1,5 +1,5 @@
 import type { Env } from './env';
-import type { GoogleUser } from './google';
+import type { GoogleUser } from './firebase';
 
 const COOKIE = 'wirdan_session';
 const DAYS = 30;

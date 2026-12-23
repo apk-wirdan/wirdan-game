@@ -34,6 +34,8 @@ button, .btn, select, input { font: inherit; color: inherit; background: #fff; b
 button, .btn { cursor: pointer; display: inline-flex; align-items: center; }
 button:hover, .btn:hover { background: #fff3d6; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.google-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; padding: 8px 20px; font-size: 18px; background: #fff; border: 2.5px solid #1d1a2b; border-radius: 4px; box-shadow: 3px 3px 0 #1d1a2b; }
+.google-btn:disabled { opacity: .55; cursor: wait; }
 .muted { color: var(--soft); }
 .err, .form-err { color: var(--bad); }
 .login { max-width: 440px; margin: 12vh auto; text-align: center; }
