@@ -145,7 +145,9 @@ export function buildCity(): City {
   b.slab(-96, 100, -42.4, -42, -2.6, 0.12, C.stone, { collide: true });
   b.slab(-88, 100, -50, -49.6, -2.6, 0.12, C.stone, { collide: true });
   b.slab(-88, -87.6, -52, -49.6, -2.6, 0.12, C.stone, { collide: true });               // dinding timur muara
+  // sedikit menyusup di bawah heightfield (z -52.6) agar sambungan tidak retak saat dunia melengkung
   b.slab(-87.6, 0, -52, -49.6, -6, 0, C.grass, { collide: true, outline: false });
+  b.slab(-87.6, 0, -52.6, -52, -6, -0.03, C.grass, { outline: false });
   b.slab(0, 100, -100, -49.6, -6, 0, C.pave2, { collide: true, outline: false });
   rect(0, -100, 100, -50, C.pave2, 'plaza');
   rect(-100, -100, 0, -50, C.grass, 'grass');
@@ -159,6 +161,9 @@ export function buildCity(): City {
   {
     const x0 = -100, x1 = 0, z0 = -100, z1 = -52, step = 1.25;
     const nx = Math.round((x1 - x0) / step), nz = Math.round((z1 - z0) / step);
+    // langkah dihitung ulang agar grid berakhir TEPAT di tepi (48/1.25 tidak bulat →
+    // dulu baris terakhir berhenti di z -52.5 dan meninggalkan celah 0.5 m di tepi kanal)
+    const stepX = (x1 - x0) / nx, stepZ = (z1 - z0) / nz;
     const pos: number[] = [];
     const nor: number[] = [];
     const uv: number[] = [];
@@ -181,7 +186,7 @@ export function buildCity(): City {
     };
     for (let i = 0; i < nx; i++) {
       for (let j = 0; j < nz; j++) {
-        const xa = x0 + i * step, xb = xa + step, za = z0 + j * step, zb = za + step;
+        const xa = x0 + i * stepX, xb = x0 + (i + 1) * stepX, za = z0 + j * stepZ, zb = z0 + (j + 1) * stepZ;
         const p00 = [xa, terrainHeight(xa, za), za], p10 = [xb, terrainHeight(xb, za), za];
         const p01 = [xa, terrainHeight(xa, zb), zb], p11 = [xb, terrainHeight(xb, zb), zb];
         tri(p00, p01, p10);
