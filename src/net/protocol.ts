@@ -39,6 +39,8 @@ export type ServerMessage =
   | { t: 'mission'; id: string; mission: string | null; step: number }
   | { t: 'assign'; mission: string | null }
   | { t: 'chat'; msg: ChatMessage }
+  /** ganti isi kotak chat (admin membersihkan chat / menghapus pemain) */
+  | { t: 'history'; chat: ChatMessage[] }
   | { t: 'notice'; kind: 'filtered' | 'slow' };
 
 export const ANIMS = ['Idle', 'Walk', 'Run', 'Jump', 'Interact', 'Sit', 'Talk'];
@@ -47,3 +49,5 @@ export const MAX_CHAT = 160;
 /** kode penutupan WebSocket khusus game */
 export const CLOSE_REPLACED = 4001;
 export const CLOSE_FULL = 4002;
+export const CLOSE_BLOCKED = 4003;
+export const CLOSE_DELETED = 4004;

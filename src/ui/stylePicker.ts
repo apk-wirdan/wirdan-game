@@ -1,16 +1,16 @@
 import { audio } from '../engine/audio';
-import { STYLES, styleCost, wornStyle, type Style } from '../game/data/styles';
+import { STYLES, missionsLeft, styleCost, wornStyle, type Style } from '../game/data/styles';
 import type { ItemSlot } from '../game/data/items';
 import { outfitPreview } from './outfitPreview';
 
 export interface StylePickerOptions {
   /** isi dompet & lemari; `signedIn` false = belum login, gaya terkunci hanya bisa dicoba */
-  state(): { coins: number; owned: string[]; equipped: Record<ItemSlot, string>; signedIn: boolean };
-  /** pemain memakai gaya (koin sudah pasti cukup) */
+  state(): { coins: number; owned: string[]; equipped: Record<ItemSlot, string>; missions: Record<string, { done: boolean }>; signedIn: boolean };
+  /** pemain memakai gaya (koin cukup & misi sudah tamat) */
   onWear(s: Style): void;
 }
 
-/** Pemilih gaya lengkap: pratinjau besar + deretan kartu. Gaya terkunci dibuka dengan koin. */
+/** Pemilih gaya lengkap: pratinjau besar + deretan kartu. Gaya terkunci dibeli dengan koin setelah semua misi tamat. */
 export function mountStylePicker(box: HTMLElement, opt: StylePickerOptions): void {
   let picked: Style | undefined = wornStyle(opt.state().equipped);
   box.className = 'style-picker';
@@ -19,10 +19,12 @@ export function mountStylePicker(box: HTMLElement, opt: StylePickerOptions): voi
     const s = opt.state();
     const worn = wornStyle(s.equipped);
     const cost = picked ? styleCost(s.owned, picked) : 0;
+    const left = missionsLeft(s.missions), short = Math.max(0, cost - s.coins);
     let action = '';
     if (!picked) action = '<span>Outfit campuranmu sendiri</span>';
-    else if (cost && !s.signedIn) action = `<span>🔒 ${cost} koin. Masuk, lalu kumpulkan koin dari misi.</span>`;
-    else if (cost > s.coins) action = `<span>🔒 ${cost} koin. Kurang ${cost - s.coins} koin lagi.</span>`;
+    else if (cost && !s.signedIn) action = `<span>🔒 ${cost} koin. Masuk, tamatkan semua misi, lalu beli dengan koinmu.</span>`;
+    else if (cost && left) action = `<span>🔒 ${cost} koin. Tamatkan ${left} misi lagi${short ? ` dan kumpulkan ${short} koin lagi` : ''}.</span>`;
+    else if (short) action = `<span>🔒 ${cost} koin. Kurang ${short} koin lagi.</span>`;
     else if (cost) action = `<button type="button" class="mini on" data-buy>Buka · ${cost} koin</button>`;
     else action = `<span class="ok">✓ ${worn === picked ? 'Dipakai' : 'Dimiliki'}</span>`;
     const scroll = box.querySelector('.style-strip')?.scrollLeft ?? 0;

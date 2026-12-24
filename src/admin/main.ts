@@ -11,8 +11,9 @@ interface Row {
   id: string; name: string; email: string; address: string; age: number; created_at: number;
   zone: ZoneId | null; x: number | null; z: number | null; seen_at: number | null;
   mission_id: string | null; mission_step: number | null; mission_state: string | null; mission_at: number | null;
-  level: number | null; missions_done: number | null;
+  level: number | null; missions_done: number | null; blocked: number;
 }
+interface Blocked { sub: string; email: string; name: string | null }
 interface Log { id: number; player_id: string; name: string; email: string | null; at: number; type: string; detail: string | null; original: string | null; zone: ZoneId | null; x: number | null; z: number | null }
 
 const root = document.getElementById('admin')!;
@@ -44,7 +45,7 @@ class SignedOut extends Error {}
 async function get<T>(path: string, method = 'GET'): Promise<T> {
   const r = await fetch(path, { method, cache: 'no-store' });
   if (r.status === 401 || r.status === 403) throw new SignedOut();
-  if (!r.ok) throw new Error(`Server menjawab ${r.status}`);
+  if (!r.ok) throw new Error((await r.json().catch(() => null) as { error?: string } | null)?.error ?? `Server menjawab ${r.status}`);
   return await r.json() as T;
 }
 
@@ -65,11 +66,13 @@ async function start(): Promise<void> {
 
 function dashboard(email: string): void {
   root.innerHTML = `
-    <header><h1>Panel Admin</h1><div><span class="muted">${esc(email)}</span><a class="btn" href="/">Ke game</a><button id="out">Keluar</button></div></header>
+    <header><h1>Panel Admin</h1><div><span class="muted">${esc(email)}</span><button id="chat-clear" class="danger">🧹 Bersihkan chat</button><a class="btn" href="/">Ke game</a><button id="out">Keluar</button></div></header>
     <p id="err" class="err" role="alert" hidden></p>
+    <p id="note" class="on" role="status" hidden></p>
     <section class="panel"><div class="head"><h2>Pemain <span class="muted" id="count"></span></h2>
       <input id="q" type="search" placeholder="Cari nama, email, alamat" aria-label="Cari pemain"></div>
-      <div class="scroll"><table><thead><tr><th>Pemain</th><th>Umur</th><th>Alamat</th><th>Status</th><th>Lokasi</th><th>Misi terakhir</th><th>Kemajuan</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+      <div class="scroll"><table><thead><tr><th>Pemain</th><th>Umur</th><th>Alamat</th><th>Status</th><th>Lokasi</th><th>Misi terakhir</th><th>Kemajuan</th><th>Tindakan</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+    <section class="panel" id="blocked-box" hidden><div class="head"><h2>Akun diblokir <span class="muted" id="blocked-count"></span></h2></div><ul class="logs" id="blocked"></ul></section>
     <div class="cols">
       <section class="panel"><div class="head"><h2>Lokasi pemain</h2></div><canvas id="map"></canvas></section>
       <section class="panel"><div class="head"><h2 id="log-title">Log semua pemain</h2>
@@ -85,15 +88,21 @@ function dashboard(email: string): void {
       <label>Hapus catatan <select id="clear-days"><option value="0">semuanya</option><option value="7">lebih lama dari 7 hari</option><option value="30">lebih lama dari 30 hari</option><option value="90">lebih lama dari 90 hari</option></select></label>
       <p id="clear-count" aria-live="polite"></p>
       <p class="muted">Yang dihapus hanya catatan log dan tidak bisa dikembalikan. Akun, biodata, koin, dan progres misi tetap ada.</p>
-      <div class="tools"><button id="clear-no">Batal</button><button id="clear-yes" class="danger" disabled>Hapus</button></div></dialog>`;
+      <div class="tools"><button id="clear-no">Batal</button><button id="clear-yes" class="danger" disabled>Hapus</button></div></dialog>
+    <dialog id="ask" class="panel" aria-labelledby="ask-title"><h2 id="ask-title"></h2><p id="ask-text"></p>
+      <label id="ask-extra"><input type="checkbox" id="ask-check"> <span id="ask-label"></span></label>
+      <p id="ask-err" class="err" role="alert"></p>
+      <div class="tools"><button id="ask-no">Batal</button><button id="ask-yes" class="danger"></button></div></dialog>`;
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   let players: Row[] = [];
+  let blocked: Blocked[] = [];
   let live = new Map<string, PublicPlayer>();
   let rects: MapRect[] = [];
   let logs: Log[] = [];
   let selected = '';
   /** permintaan log terbaru; jawaban yang lebih lama diabaikan */
   let logTicket = 0;
+  let rowsHtml = '';
 
   const guard = async (job: () => Promise<void>) => {
     try { await job(); $('err').hidden = true; } catch (e) {
@@ -108,17 +117,20 @@ function dashboard(email: string): void {
     const shown = players.filter((p) => !q || `${p.name} ${p.email} ${p.address}`.toLowerCase().includes(q))
       .sort((a, b) => Number(live.has(b.id)) - Number(live.has(a.id)));
     $('count').textContent = `${live.size} online dari ${players.length}`;
-    $('rows').innerHTML = shown.map((p) => {
+    const html = shown.map((p) => {
       const l = live.get(p.id);
       const current = l?.mission && l.mission !== p.mission_id;
       return `<tr data-player="${esc(p.id)}" tabindex="0" class="${p.id === selected ? 'sel' : ''}">
         <td><b>${esc(p.name)}</b><small>${esc(p.email)}</small><small>Daftar ${when(p.created_at)}</small></td>
         <td>${p.age}</td><td class="address">${esc(p.address)}</td>
-        <td>${l ? '<span class="on">● Online</span>' : `<span class="off">Offline</span><small>${when(p.seen_at)}</small>`}</td>
+        <td>${l ? '<span class="on">● Online</span>' : `<span class="off">Offline</span><small>${when(p.seen_at)}</small>`}${p.blocked ? '<small class="err">⛔ Diblokir</small>' : ''}</td>
         <td>${l ? place(l.x, l.z) : p.x !== null && p.z !== null ? place(p.x, p.z) : '—'}</td>
         <td>${current ? mission(l!.mission, l!.step, false, null) : mission(p.mission_id, l?.step ?? p.mission_step ?? 0, p.mission_state === 'done', p.mission_at)}</td>
-        <td>Lv ${p.level ?? 1}<small>${p.missions_done ?? 0} misi selesai</small></td></tr>`;
-    }).join('') || `<tr><td colspan="7" class="muted">${players.length ? 'Tidak ada pemain yang cocok.' : 'Belum ada pemain yang mendaftar.'}</td></tr>`;
+        <td>Lv ${p.level ?? 1}<small>${p.missions_done ?? 0} misi selesai</small></td>
+        <td><div class="tools"><button data-act="${p.blocked ? 'unblock' : 'block'}">${p.blocked ? 'Buka blokir' : 'Blokir'}</button><button data-act="delete" class="danger">Hapus</button></div></td></tr>`;
+    }).join('') || `<tr><td colspan="8" class="muted">${players.length ? 'Tidak ada pemain yang cocok.' : 'Belum ada pemain yang mendaftar.'}</td></tr>`;
+    // hanya digambar ulang bila berubah, supaya tombol yang sedang ditekan tidak terganti
+    if (html !== rowsHtml) $('rows').innerHTML = rowsHtml = html;
   };
   /** posisi sekarang (online) atau terakhir (offline) di dalam kota */
   const spot = (p: Row) => {
@@ -145,7 +157,14 @@ function dashboard(email: string): void {
       <small>${l.email ? `✉ ${esc(l.email)}` : ''}${l.x !== null && l.z !== null ? ` · 📍 ${zoneName(l.zone)} (x ${Math.round(l.x)}, z ${Math.round(l.z)})` : ''}</small></li>`).join('') || '<li class="muted">Belum ada catatan.</li>';
   };
 
-  const loadPlayers = () => guard(async () => { players = await get<Row[]>('/api/admin/players'); drawRows(); drawBio(); });
+  const loadPlayers = () => guard(async () => {
+    [players, blocked] = await Promise.all([get<Row[]>('/api/admin/players'), get<Blocked[]>('/api/admin/blocked')]);
+    drawRows();
+    drawBio();
+    $('blocked-box').hidden = !blocked.length;
+    $('blocked-count').textContent = String(blocked.length);
+    $('blocked').innerHTML = blocked.map((b) => `<li class="blocked"><span><b>${esc(b.name ?? 'Data sudah dihapus')}</b><small>✉ ${esc(b.email)}</small></span><button data-sub="${esc(b.sub)}">Buka blokir</button></li>`).join('');
+  });
   const loadLive = () => guard(async () => {
     live = new Map((await get<PublicPlayer[]>('/api/admin/live')).map((p) => [p.id, p]));
     if ([...live.keys()].some((id) => !players.some((p) => p.id === id))) await loadPlayers();
@@ -228,12 +247,93 @@ function dashboard(email: string): void {
     } finally { days.disabled = false; }
   };
 
+  // ---------- hapus / blokir pemain & bersihkan chat ----------
+  const note = (text: string) => { $('note').textContent = text; $('note').hidden = false; };
+  const askBox = $<HTMLDialogElement>('ask'), askYes = $<HTMLButtonElement>('ask-yes'), askCheck = $<HTMLInputElement>('ask-check');
+  /** dialog konfirmasi; `text` & `check` boleh HTML yang sudah aman, `run` mengembalikan pesan sukses */
+  const ask = (o: { title: string; text: string; yes: string; check?: string; checked?: boolean; run: (checked: boolean) => Promise<string> }) => {
+    $('ask-title').textContent = o.title;
+    $('ask-text').innerHTML = o.text;
+    $('ask-extra').hidden = !o.check;
+    $('ask-label').innerHTML = o.check ?? '';
+    askCheck.checked = !!o.checked;
+    $('ask-err').textContent = $('note').textContent = '';
+    askYes.textContent = o.yes;
+    askYes.disabled = false;
+    askYes.onclick = async () => {
+      askYes.disabled = true;
+      try {
+        note(await o.run(!!o.check && askCheck.checked));
+        askBox.close();
+      } catch (e) {
+        if (e instanceof SignedOut) { location.reload(); return; }
+        $('ask-err').textContent = `Gagal: ${(e as Error).message}`;
+        askYes.disabled = false;
+      }
+    };
+    askBox.showModal();
+  };
+  $('ask-no').onclick = () => askBox.close();
+  const refresh = async () => { logs = []; await Promise.all([loadPlayers(), loadLogs()]); await loadLive(); };
+  const unblock = (sub: string, name: string) => ask({
+    title: 'Buka blokir', text: `<b>${esc(name)}</b> akan bisa masuk ke game lagi.`, yes: 'Buka blokir',
+    run: async () => { await get(`/api/admin/blocked?sub=${encodeURIComponent(sub)}`, 'DELETE'); await refresh(); return `Blokir ${name} sudah dibuka.`; },
+  });
+  const act = (kind: string, p: Row) => {
+    const who = `<b>${esc(p.name)}</b> (${esc(p.email)})`, url = `/api/admin/players/${p.id}`;
+    if (kind === 'unblock') {
+      const b = blocked.find((x) => x.email === p.email);
+      if (b) unblock(b.sub, p.name);
+    } else if (kind === 'block') ask({
+      title: 'Blokir pemain', yes: 'Blokir',
+      text: `${who} langsung dikeluarkan dari game dan tidak bisa masuk lagi sampai blokir dibuka. Data dan progresnya tetap disimpan.`,
+      run: async () => { await get(`${url}/block`, 'POST'); await refresh(); return `${p.name} sudah diblokir.`; },
+    });
+    else ask({
+      title: 'Hapus pemain', yes: 'Hapus permanen',
+      text: `Biodata, koin, kostum, progres misi, log, dan cadangan save milik ${who} dihapus permanen dan tidak bisa dikembalikan.`,
+      check: 'Blokir juga, supaya akun ini tidak bisa mendaftar lagi', checked: !!p.blocked,
+      run: async (block) => {
+        await get(`${url}${block ? '?block=1' : ''}`, 'DELETE');
+        if (selected === p.id) select(p.id);
+        await refresh();
+        return `${p.name} sudah dihapus${block ? ' dan diblokir' : ''}.`;
+      },
+    });
+  };
+  $('blocked').onclick = (e) => {
+    const b = blocked.find((x) => x.sub === (e.target as HTMLElement).closest<HTMLElement>('[data-sub]')?.dataset.sub);
+    if (b) unblock(b.sub, b.name ?? b.email);
+  };
+  $('chat-clear').onclick = () => guard(async () => {
+    const n = await get<{ game: number; log: number }>('/api/admin/chat');
+    ask({
+      title: 'Bersihkan chat', yes: 'Bersihkan',
+      text: `<b>${n.game} pesan</b> di kotak chat game dihapus, juga dari layar semua pemain yang online.`,
+      check: `Hapus juga <b>${n.log.toLocaleString('id-ID')} catatan chat</b> di log admin (tidak bisa dikembalikan)`, checked: true,
+      run: async (log) => {
+        const r = await get<{ game: number; log: number }>(`/api/admin/chat${log ? '?log=1' : ''}`, 'DELETE');
+        await refresh();
+        return `Chat dibersihkan: ${r.game} pesan di game${log ? ` dan ${r.log.toLocaleString('id-ID')} catatan di log` : ''}.`;
+      },
+    });
+  });
+
   $('out').onclick = () => void logout().then(() => location.reload());
   $('q').oninput = drawRows;
   $('type').onchange = () => { logs = []; void loadLogs(); };
   $('all').onclick = () => select(selected);
   $('more').onclick = () => void loadLogs(true);
-  const pick = (e: Event) => { const id = ((e.target as HTMLElement).closest('[data-player]') as HTMLElement | null)?.dataset.player; if (id) select(id); };
+  const pick = (e: Event) => {
+    const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+    if (btn) {
+      const p = players.find((x) => x.id === btn.closest<HTMLElement>('[data-player]')!.dataset.player);
+      if (p && e.type === 'click') act(btn.dataset.act!, p); // Enter pada tombol sudah menghasilkan klik
+      return;
+    }
+    const id = ((e.target as HTMLElement).closest('[data-player]') as HTMLElement | null)?.dataset.player;
+    if (id) select(id);
+  };
   $('rows').addEventListener('click', pick);
   $('rows').addEventListener('keydown', (e) => { if (e.key === 'Enter') pick(e); });
   // klik nama di log = buka biodatanya (tetap terbuka bila sudah dipilih)

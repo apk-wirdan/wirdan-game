@@ -55,3 +55,9 @@ dialog::backdrop { background: rgb(29 26 43 / .5); }
 dialog .tools { justify-content: flex-end; }
 #log-note { margin: 0 0 8px; }
 dialog label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+
+#note { margin: 0 0 12px; white-space: normal; }
+td .tools { flex-wrap: nowrap; }
+.logs .blocked { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+dialog input[type=checkbox] { width: 20px; min-height: 20px; flex: none; }
+#ask-label { flex: 1; }

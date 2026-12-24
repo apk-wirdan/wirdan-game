@@ -19,6 +19,12 @@
  *
  * Admin (login dengan email di ADMIN_EMAILS, atau header Authorization: Bearer <ADMIN_TOKEN>):
  *   GET    /api/admin/players         -> biodata, lokasi & misi terakhir semua pemain
+ *   DELETE /api/admin/players/:id     -> hapus pemain beserta seluruh datanya (?block=1 = sekaligus blokir)
+ *   POST   /api/admin/players/:id/block -> blokir: dikeluarkan dari game dan tidak bisa login
+ *   GET    /api/admin/blocked         -> daftar akun yang diblokir
+ *   DELETE /api/admin/blocked?sub=    -> buka blokir
+ *   GET    /api/admin/chat            -> jumlah chat tersimpan { game, log }
+ *   DELETE /api/admin/chat            -> bersihkan chat di game (?log=1 = juga catatan chat di log)
  *   GET    /api/admin/live            -> posisi pemain yang sedang online
  *   GET    /api/admin/logs            -> ?player= &type= &before= (log aktivitas, terbaru dulu)
  *   GET    /api/admin/logs/count   -> ?player= &type= &upto= &days= jumlah log yang akan dibersihkan
@@ -27,7 +33,7 @@
  *   GET    /api/admin/backups/:id     -> daftar cadangan save seorang pemain
  *   GET/PUT/DELETE /api/admin/assets  -> kelola aset R2
  */
-import { createSession, emailAllowed, endSession, getSession, type Session } from './auth';
+import { BLOCK, blockAccount, createSession, dropSessions, emailAllowed, endSession, getSession, isAdminEmail, isBlocked, unblockAccount, type Session } from './auth';
 import type { Env } from './env';
 import { cleanText, makeFilter } from './filter';
 import { verifyFirebaseToken } from './firebase';
@@ -48,6 +54,7 @@ const KEY_RE = /^[A-Za-z0-9._\/-]{1,200}$/;
 /** saringan log menurut pemain (?2) dan jenis (?3); dipakai untuk menampilkan dan membersihkan */
 const LOG_FILTER = `(?2 = '' OR l.player_id = ?2)
          AND (?3 = '' OR l.type = ?3 OR (?3 = 'misi' AND l.type LIKE 'misi_%') OR (?3 = 'disensor' AND l.original IS NOT NULL))`;
+const BLOCKED_TEXT = 'Akun ini diblokir oleh admin. Hubungi admin bila ini keliru.';
 const MAX_SAVE = 200_000;
 const MAX_ASSET = 50 * 1024 * 1024;
 
@@ -151,13 +158,60 @@ async function admin(req: Request, url: URL, env: Env): Promise<Response> {
     const { results } = await env.DB.prepare(
       `SELECT p.id, p.name, a.email, a.address, a.age, a.created_at,
               s.zone, s.x, s.z, s.seen_at, s.mission_id, s.mission_step, s.mission_state, s.mission_at,
-              g.xp, g.level, g.missions_done
+              g.xp, g.level, g.missions_done,
+              EXISTS (SELECT 1 FROM sessions b WHERE b.token_hash = '${BLOCK}' || a.google_sub) AS blocked
        FROM accounts a JOIN players p ON p.id = a.player_id
        LEFT JOIN player_status s ON s.player_id = p.id
        LEFT JOIN progress g ON g.player_id = p.id
        ORDER BY COALESCE(s.seen_at, a.created_at) DESC LIMIT 1000`,
     ).all();
     return json(results);
+  }
+  // ---- hapus & blokir pemain ----
+  const target = path.match(/^\/api\/admin\/players\/([^/]+?)(\/block)?$/);
+  if (target && req.method === (target[2] ? 'POST' : 'DELETE')) {
+    const id = target[1], del = !target[2];
+    const a = ID_RE.test(id) ? await env.DB.prepare('SELECT google_sub AS sub, email FROM accounts WHERE player_id = ?').bind(id).first<{ sub: string; email: string }>() : null;
+    if (!a) return json({ error: 'Pemain tidak ditemukan.' }, 404);
+    if (isAdminEmail(a.email, env)) return json({ error: 'Akun admin tidak bisa diblokir atau dihapus.' }, 400);
+    const stmts = [dropSessions(a.sub, env)];
+    if (!del || url.searchParams.get('block') === '1') stmts.push(blockAccount(a.sub, a.email, env));
+    // biodata, progres, misi, kosakata, lokasi, dan log ikut terhapus (ON DELETE CASCADE)
+    if (del) stmts.push(env.DB.prepare('DELETE FROM players WHERE id = ?').bind(id));
+    await env.DB.batch(stmts);
+    await env.WORLD.getByName('kota').kick(id, del);
+    if (del && env.BUCKET) {
+      for (;;) {
+        const { objects } = await env.BUCKET.list({ prefix: `saves/${id}/`, limit: 1000 });
+        if (!objects.length) break;
+        await env.BUCKET.delete(objects.map((o) => o.key));
+      }
+    }
+    return json({ ok: true });
+  }
+  if (path === '/api/admin/blocked' && req.method === 'GET') {
+    const { results } = await env.DB.prepare(
+      `SELECT b.google_sub AS sub, b.email, p.name FROM sessions b
+       LEFT JOIN accounts a ON a.google_sub = b.google_sub LEFT JOIN players p ON p.id = a.player_id
+       WHERE b.token_hash LIKE '${BLOCK}%' ORDER BY b.email`,
+    ).all();
+    return json(results);
+  }
+  if (path === '/api/admin/blocked' && req.method === 'DELETE') {
+    const r = await unblockAccount(url.searchParams.get('sub') ?? '', env).run();
+    return r.meta.changes ? json({ ok: true }) : json({ error: 'Akun ini tidak sedang diblokir.' }, 404);
+  }
+
+  // ---- bersihkan chat ----
+  if (path === '/api/admin/chat' && req.method === 'GET') {
+    const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM activity_log WHERE type = 'chat'").first<{ n: number }>();
+    return json({ game: await env.WORLD.getByName('kota').chatCount(), log: r?.n ?? 0 });
+  }
+  if (path === '/api/admin/chat' && req.method === 'DELETE') {
+    const game = await env.WORLD.getByName('kota').clearChat();
+    const log = url.searchParams.get('log') === '1'
+      ? (await env.DB.prepare("DELETE FROM activity_log WHERE type = 'chat'").run()).meta.changes : 0;
+    return json({ ok: true, game, log });
   }
   if (path === '/api/admin/logs' && req.method === 'GET') {
     const q = url.searchParams;
@@ -298,12 +352,14 @@ export default {
         const user = await verifyFirebaseToken(String(credential ?? ''), env.FIREBASE_PROJECT_ID ?? '');
         if (!user) return json({ error: 'Login Google tidak sah atau kedaluwarsa. Coba lagi.' }, 401);
         if (!emailAllowed(user.email, env)) return json({ error: 'Gunakan akun Gmail (@gmail.com) untuk mendaftar.' }, 403);
+        if (await isBlocked(user.sub, env)) return json({ error: BLOCKED_TEXT }, 403);
         return json({ ok: true }, 200, { 'Set-Cookie': await createSession(req, user, env) });
       }
       if (path === '/api/auth/dev' && req.method === 'POST' && devLogin) {
         const { email } = await req.json<{ email: string }>();
         const e = String(email).toLowerCase();
         if (!emailAllowed(e, env)) return json({ error: 'Gunakan akun Gmail (@gmail.com) untuk mendaftar.' }, 403);
+        if (await isBlocked(`dev:${e}`, env)) return json({ error: BLOCKED_TEXT }, 403);
         return json({ ok: true }, 200, { 'Set-Cookie': await createSession(req, { sub: `dev:${e}`, email: e }, env) });
       }
       if (path === '/api/auth/logout' && req.method === 'POST') {

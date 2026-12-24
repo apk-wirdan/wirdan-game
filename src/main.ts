@@ -235,6 +235,7 @@ async function boot(hotData: unknown) {
       case 'outfit': remotes.players.get(m.id)?.dress(m.outfit); break;
       case 'mission': { const p = remotes.players.get(m.id); if (p) p.mission = m.mission; break; }
       case 'chat': chat.add(m.msg); remotes.players.get(m.msg.id)?.say(m.msg.text); break;
+      case 'history': chat.history(m.chat); chat.system('Chat dibersihkan admin.'); break;
       case 'notice':
         hud.toast(m.kind === 'slow' ? '✋ Pelan-pelan, tunggu sebentar sebelum mengirim lagi.' : '⚠️ Kata yang kurang pantas disensor. Yuk, pakai bahasa yang sopan.', 4000);
         break;
@@ -249,6 +250,11 @@ async function boot(hotData: unknown) {
       saves.stop();
       started = false;
       showNotice('Akun ini dibuka di tab atau perangkat lain, jadi permainan di sini dihentikan.', 'Main di sini');
+    }
+    if (st === 'blocked' || st === 'deleted') {
+      saves.stop();
+      started = false;
+      showNotice(st === 'blocked' ? 'Akunmu diblokir oleh admin. Hubungi admin bila ini keliru.' : 'Akunmu sudah dihapus oleh admin.', 'Ke halaman masuk');
     }
   };
   saves.onSignedOut = () => showNotice('Sesi login sudah habis. Masuk lagi untuk melanjutkan.', 'Masuk lagi');

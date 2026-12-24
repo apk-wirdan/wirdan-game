@@ -576,7 +576,7 @@ export class Game {
         const owned = this.s.owned.includes(i.id);
         const eq = this.s.equipped[slot] === i.id;
         const fromMission = MISSIONS.find((m) => m.item === i.id);
-        const status = eq ? '✓ Wearing' : owned ? 'Wear' : i.price ? `Buy · ${i.price}` : `🔒 ${fromMission ? `"${fromMission.title}"` : 'Locked'}`;
+        const status = eq ? '✓ Wearing' : tryOn === i.id && i.price && this.s.coins >= i.price ? `Tap again to buy · ${i.price}` : owned ? 'Wear' : i.price ? `Buy · ${i.price}` : `🔒 ${fromMission ? `"${fromMission.title}"` : 'Locked'}`;
         return `<button class="card text-left p-1.5 ${eq ? 'ok' : ''} ${tryOn === i.id ? 'trying' : ''}" style="${eq ? 'background:#e6f7e3' : ''}" data-item="${i.id}">
           <div class="thumb-box ${owned ? '' : 'locked'}"><img class="thumb" data-thumb="${i.id}" alt="${esc(i.name)}" draggable="false"><span class="dot" style="background:${i.variant === 'none' ? '#fff' : i.color}"></span></div>
           <div class="text-[16px] mt-1 leading-tight">${esc(i.name)}</div><div class="text-[14px] opacity-70">${esc(status)}</div></button>`;
@@ -588,7 +588,7 @@ export class Game {
           <div><h2>Wira's Wardrobe</h2><div class="opacity-70 text-[16px]">Lemari pakaian · ${ICON.coin.replace('width="22" height="22"', 'width="16" height="16" style="display:inline;vertical-align:-2px"')} ${this.s.coins} coins</div>
           ${tryOn ? `<div class="text-[15px] mt-1" style="color:#9b2226">Trying on: <b>${esc(ITEM_BY_ID[tryOn].name)}</b> <span class="opacity-70">· sedang dicoba</span></div>` : '<div class="text-[15px] opacity-60 mt-1">Tap a locked item to try it on · Ketuk item terkunci untuk mencoba</div>'}</div>
         </div><button class="ink-btn" data-close>Close ✕</button></div>
-      <h3 class="font-head text-[20px] mt-3 mb-1">Full styles · Gaya lengkap</h3><div data-styles></div>${render()}`;
+      <h3 class="font-head text-[20px] mt-3 mb-1">Full styles · Gaya lengkap <span class="text-[15px] opacity-70">(finish all jobs to buy · tamatkan semua misi)</span></h3><div data-styles></div>${render()}`;
     const mountStyles = () => mountStylePicker(document.querySelector<HTMLElement>('.modal [data-styles]')!, {
       state: () => ({ ...this.s, signedIn: true }),
       onWear: (st) => {
@@ -618,6 +618,8 @@ export class Game {
       if (!this.s.owned.includes(item.id)) {
         if (!item.price) { audio.sfx('wrong'); tryOn = item.id; this.hud.toast('Complete the mission to unlock this item!'); redraw(); return; }
         if (this.s.coins < item.price) { audio.sfx('wrong'); tryOn = item.id; this.hud.toast('Not enough coins yet!'); redraw(); return; }
+        // harga mahal: ketukan pertama hanya mencoba, ketukan kedua membeli
+        if (tryOn !== item.id) { audio.sfx('click'); tryOn = item.id; this.hud.toast(`Tap again to buy for ${item.price} coins · Ketuk lagi untuk membeli`); redraw(); return; }
         this.s.coins -= item.price;
         this.s.owned.push(item.id);
         audio.sfx('coin');

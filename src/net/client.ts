@@ -1,6 +1,6 @@
-import { CLOSE_FULL, CLOSE_REPLACED, type ClientMessage, type MissionEvent, type Outfit, type ServerMessage } from './protocol';
+import { CLOSE_BLOCKED, CLOSE_DELETED, CLOSE_FULL, CLOSE_REPLACED, type ClientMessage, type MissionEvent, type Outfit, type ServerMessage } from './protocol';
 
-export type NetStatus = 'online' | 'offline' | 'full' | 'replaced';
+export type NetStatus = 'online' | 'offline' | 'full' | 'replaced' | 'blocked' | 'deleted';
 
 /** keadaan pemain sendiri, dibaca tiap kali tersambung (ulang) dan tiap kali posisi dikirim */
 export interface LocalState { x: number; y: number; z: number; r: number; a: string; outfit: Outfit; mission: string | null; step: number }
@@ -52,7 +52,10 @@ export class NetClient {
         ws.onclose = (e) => {
           this.claims.splice(0).forEach((f) => f(null));
           done();
+          // dikeluarkan server: jangan menyambung ulang
           if (e.code === CLOSE_REPLACED) { this.set('replaced'); return; }
+          if (e.code === CLOSE_BLOCKED) { this.set('blocked'); return; }
+          if (e.code === CLOSE_DELETED) { this.set('deleted'); return; }
           this.set(e.code === CLOSE_FULL ? 'full' : 'offline');
           setTimeout(open, Math.min(30_000, 1000 * 2 ** this.retry++) + Math.random() * 1000);
         };

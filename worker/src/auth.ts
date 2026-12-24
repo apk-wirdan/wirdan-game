@@ -43,10 +43,34 @@ export async function createSession(req: Request, u: GoogleUser, env: Env): Prom
 export async function getSession(req: Request, env: Env): Promise<Session | null> {
   const token = cookieToken(req);
   if (!token) return null;
-  const row = await env.DB.prepare('SELECT google_sub AS sub, email FROM sessions WHERE token_hash = ? AND expires_at > ?')
-    .bind(await hash(token), Date.now()).first<GoogleUser>();
+  const row = await env.DB.prepare(
+    `SELECT s.google_sub AS sub, s.email FROM sessions s WHERE s.token_hash = ?1 AND s.expires_at > ?2
+       AND NOT EXISTS (SELECT 1 FROM sessions b WHERE b.token_hash = '${BLOCK}' || s.google_sub)`,
+  ).bind(await hash(token), Date.now()).first<GoogleUser>();
   return row && { ...row, admin: isAdminEmail(row.email, env) };
 }
+
+/*
+ * Akun diblokir. Agar struktur database tidak berubah, tandanya disimpan sebagai baris khusus di tabel
+ * `sessions`: token_hash = 'blokir:<google_sub>' tanpa kedaluwarsa. Baris ini tidak bisa dipakai login
+ * karena token asli selalu berupa hash 64 digit heksadesimal.
+ */
+export const BLOCK = 'blokir:';
+const FOREVER = Number.MAX_SAFE_INTEGER;
+
+export async function isBlocked(sub: string, env: Env): Promise<boolean> {
+  return !!await env.DB.prepare('SELECT 1 FROM sessions WHERE token_hash = ?').bind(BLOCK + sub).first();
+}
+
+/** hapus semua sesi login akun itu (tanda blokir tidak ikut terhapus) */
+export const dropSessions = (sub: string, env: Env): D1PreparedStatement =>
+  env.DB.prepare('DELETE FROM sessions WHERE google_sub = ?1 AND token_hash <> ?2').bind(sub, BLOCK + sub);
+
+export const blockAccount = (sub: string, email: string, env: Env): D1PreparedStatement =>
+  env.DB.prepare('INSERT OR REPLACE INTO sessions (token_hash, google_sub, email, expires_at) VALUES (?, ?, ?, ?)').bind(BLOCK + sub, sub, email, FOREVER);
+
+export const unblockAccount = (sub: string, env: Env): D1PreparedStatement =>
+  env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(BLOCK + sub);
 
 export async function endSession(req: Request, env: Env): Promise<string> {
   const token = cookieToken(req);

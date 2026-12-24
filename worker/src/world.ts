@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { ChatMessage, ClientMessage, MissionEvent, MoveRow, Outfit, PublicPlayer, ServerMessage } from '../../src/net/protocol';
-import { ANIMS, CLOSE_FULL, CLOSE_REPLACED, MAX_CHAT } from '../../src/net/protocol';
+import { ANIMS, CLOSE_BLOCKED, CLOSE_DELETED, CLOSE_FULL, CLOSE_REPLACED, MAX_CHAT } from '../../src/net/protocol';
 import { WORLD_BOUNDS as B, zoneAt } from '../../src/world/zones';
 import type { Env } from './env';
 import { cleanText, makeFilter, type Filter } from './filter';
@@ -67,6 +67,27 @@ export class World extends DurableObject<Env> {
   /** daftar pemain online untuk panel admin */
   async live(): Promise<(PublicPlayer & { zone: string })[]> {
     return [...this.conns.values()].filter((c) => c.ready).map((c) => ({ ...this.pub(c), zone: zoneAt(c.x, c.z) }));
+  }
+
+  /** keluarkan pemain yang diblokir / dihapus admin; chat pemain yang dihapus ikut hilang */
+  async kick(id: string, deleted: boolean): Promise<void> {
+    for (const [ws, c] of this.conns) if (c.id === id) this.drop(ws, deleted ? CLOSE_DELETED : CLOSE_BLOCKED, deleted ? 'deleted' : 'blocked', !deleted);
+    if (deleted && this.chat.some((m) => m.id === id)) await this.setChat(this.chat.filter((m) => m.id !== id));
+  }
+
+  async chatCount(): Promise<number> { return this.chat.length; }
+
+  /** hapus riwayat chat di server dan di layar semua pemain yang online */
+  async clearChat(): Promise<number> {
+    const n = this.chat.length;
+    await this.setChat([]);
+    return n;
+  }
+
+  private async setChat(chat: ChatMessage[]): Promise<void> {
+    this.chat = chat;
+    this.broadcast({ t: 'history', chat });
+    await this.ctx.storage.put('chat', chat);
   }
 
   // ================= pesan =================
@@ -203,18 +224,20 @@ export class World extends DurableObject<Env> {
     for (const [ws, c] of this.conns) if (c.ready && ws !== except) { try { ws.send(text); } catch { /* sudah putus */ } }
   }
 
-  private drop(ws: WebSocket, code: number, why: string): void {
-    this.leave(ws);
+  private drop(ws: WebSocket, code: number, why: string, record = true): void {
+    this.leave(ws, record);
     try { ws.close(code, why); } catch { /* sudah putus */ }
   }
 
-  private leave(ws: WebSocket): void {
+  /** `record` false = pemain sudah dihapus dari D1, jadi tidak ada yang perlu dicatat */
+  private leave(ws: WebSocket, record = true): void {
     const c = this.conns.get(ws);
     this.conns.delete(ws);
     this.moved.delete(ws);
     this.rate.delete(ws);
     if (!c?.ready) return;
     this.broadcast({ t: 'leave', id: c.id });
+    if (!record) return;
     this.log(c, 'keluar');
     this.saveWhere(c);
   }

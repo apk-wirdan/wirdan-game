@@ -4,6 +4,8 @@ Game petualangan 3D bergaya kartun untuk belajar bahasa Inggris (A1–B1). Tokoh
 Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang siap di-deploy **100% lewat browser GitHub dan Cloudflare Dashboard** (tanpa PowerShell / CLI).
 
 **Baru di versi ini**
+- **Admin** bisa memblokir / menghapus pemain dan membersihkan chat dari panel `/admin`.
+- **Kostum lebih mahal:** gaya lengkap 750–1.400 koin dan baru bisa dibeli setelah semua misi tamat; item satuan 100–650 koin bisa dibeli kapan saja.
 - **Pilih gaya saat login:** 4 gaya gratis dan 10 gaya terkunci yang dibuka dengan koin hasil misi.
 - **Log admin** menampilkan email dan lokasi di kota pada setiap catatan; klik nama pemain untuk melihat biodatanya.
 
@@ -35,7 +37,7 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 ## Cara Deploy lewat Browser (Tanpa PowerShell)
 1. **Buat D1 Database:** Cloudflare Dashboard → **Storage & Databases → D1 SQL Database → Create** (nama: `wirdan-db`). Salin **Database ID** (UUID). Buka tab **Console**, tempel seluruh isi `db/schema_dan_seed_d1.sql`, klik **Execute**.
 2. **Buat R2 Bucket (opsional):** Cloudflare Dashboard → **Storage & Databases → R2 Object Storage → Create bucket** (nama: `wirdan-assets`). Jika R2 belum diaktifkan di akun Anda dan tidak ingin memakainya, hapus blok `[[r2_buckets]]` (3 baris) di `wrangler.toml` pada Langkah 4. Game tetap berjalan tanpa R2.
-3. **Upload ke GitHub:** Ekstrak ZIP ini, lalu drag & drop seluruh isi folder (`wrangler.toml`, `package.json`, `package-lock.json`, `index.html`, `admin.html`, `vite.config.ts`, `tsconfig.json`, `src/`, `worker/`, `db/`, `docs/`, `README.md`, `.gitignore`) ke repository GitHub baru lewat menu **Add file → Upload files** → **Commit changes**.
+3. **Upload ke GitHub:** Ekstrak ZIP ini, lalu drag & drop seluruh isi folder (`wrangler.toml`, `package.json`, `package-lock.json`, `index.html`, `admin.html`, `vite.config.ts`, `tsconfig.json`, `src/`, `public/`, `worker/`, `db/`, `docs/`, `README.md`, `.gitignore`) ke repository GitHub baru lewat menu **Add file → Upload files** → **Commit changes**.
 4. **Isi `database_id` di GitHub:** Klik file `wrangler.toml` di GitHub → klik ikon pensil (Edit) → ganti `GANTI_DENGAN_DATABASE_ID_D1_ANDA` dengan Database ID dari Langkah 1 → klik **Commit changes**.
 5. **Hubungkan ke Cloudflare Workers:** Cloudflare Dashboard → **Compute (Workers) → Create → Import a repository** → pilih repo GitHub Anda → isi **Build command** dengan `npm run build` → pastikan **Deploy command** adalah `npx wrangler deploy` → klik **Create and deploy**.
 6. **Aktifkan login Google lewat Firebase (wajib, gratis, tanpa kartu kredit):**
@@ -87,7 +89,7 @@ Skema lama (**WASD** = jalan, **E** = bicara, kamera bebas 360° dengan mouse) b
 - **Pilihan ganda = jawaban Wira:** setiap pilihan di dialog & kuis idiom tampil sebagai balon ucapan Wira. Setelah dipilih, Wira mengucapkannya (teks + suara + animasi bicara), lalu lawan bicara menanggapi — jawaban salah dikoreksi dan pemain bisa memilih lagi.
 - **Hadiah:** XP, koin, kostum (jaket/topi/tas/sepatu), dan kosakata baru di **Notebook**.
 - **Lemari (B):** setiap item tampil sebagai gambar 3D Wira yang memakainya (jaket, topi, tas dari belakang, sepatu dari dekat), plus pratinjau seluruh badan. Ketuk item terkunci untuk mencobanya di pratinjau sebelum membeli.
-- **Gaya lengkap:** pilih di layar login, layar judul, atau Lemari. Gaya gratis langsung dipakai; gaya terkunci (60–200 koin) bisa dicoba dulu lalu dibuka dengan koin. Harga gaya = jumlah harga item yang belum dimiliki. Atur daftarnya di `src/game/data/styles.ts` dan harga item di `src/game/data/items.ts`.
+- **Gaya lengkap:** pilih di layar login, layar judul, atau Lemari. Gaya gratis langsung dipakai; gaya terkunci (750–1.400 koin) bisa dicoba dulu, lalu dibeli setelah **semua misi tamat**. Menamatkan semua misi menghasilkan sekitar 1.600 koin. Harga gaya = jumlah harga item yang belum dimiliki. Atur daftarnya di `src/game/data/styles.ts` dan harga item di `src/game/data/items.ts`.
 - **Pengaturan ⚙️ → Visual style:** **Kartun** (garis tinta & warna pastel) atau **Klasik** (lebih ringan untuk HP lama).
 
 ## Multipemain
@@ -104,6 +106,10 @@ Pesan disaring **di server** sebelum dikirim ke pemain lain. Kata kasar diganti 
 - **Peta** posisi pemain yang sedang online (diperbarui tiap 5 detik).
 - **Log:** daftar, masuk, keluar, pindah area, misi dimulai/selesai, dan chat. Setiap catatan menampilkan email dan lokasi pemain di dalam kota. Klik satu pemain (di tabel atau di log) untuk melihat biodata, lokasi sekarang/terakhir (★ di peta), dan log miliknya saja. Lokasi yang dimaksud adalah lokasi **di dalam game**, bukan GPS.
 - **Bersihkan log:** tombol 🧹 menghapus log yang sedang ditampilkan — semua pemain atau satu pemain yang dipilih, semua jenis atau satu jenis — seluruhnya atau hanya yang lebih lama dari 7/30/90 hari. Jumlahnya ditampilkan dulu sebelum dihapus. Log yang dihapus tidak bisa dikembalikan; akun, biodata, koin, dan progres misi tidak berubah.
+
+- **Blokir:** pemain langsung dikeluarkan dan tidak bisa login sampai blokir dibuka. Datanya tetap ada. Tandanya disimpan di tabel `sessions` (`token_hash` = `blokir:…`), jadi struktur database tidak berubah; jangan mengosongkan tabel itu secara manual karena semua blokir ikut terbuka.
+- **Hapus:** menghapus permanen biodata, progres, log, chat, dan cadangan save pemain. Tanpa mencentang *Blokir juga*, orang itu masih bisa mendaftar lagi sebagai pemain baru. Akun admin tidak bisa diblokir atau dihapus.
+- **🧹 Bersihkan chat:** mengosongkan kotak chat di layar semua pemain, dan bila dicentang juga catatan chat di log.
 
 ### Data pribadi
 Game menyimpan nama, email, alamat, umur, lokasi di dalam game, misi, dan chat. Pemain lain hanya melihat **nama**, posisi, misi, dan chat; email, alamat, dan umur hanya terlihat admin. Formulir meminta persetujuan, termasuk izin orang tua/wali untuk pemain di bawah 18 tahun. Data disimpan sampai Anda menghapusnya. Contoh di Console D1:
@@ -123,7 +129,7 @@ DELETE FROM players WHERE id = (SELECT player_id FROM accounts WHERE email = 'pe
 | `vocab_progress` | Kata yang sudah dibuka di Notebook |
 | `missions` | Daftar 26 misi (idiom, zona, level CEFR) |
 | `accounts` | Biodata: email Google, alamat, umur, waktu daftar |
-| `sessions` | Sesi login (hanya hash token) |
+| `sessions` | Sesi login (hanya hash token) dan tanda akun yang diblokir |
 | `player_status` | Lokasi & misi terakhir tiap pemain |
 | `activity_log` | Log aktivitas & chat |
 | `leaderboard` (view) | Peringkat XP |
@@ -156,6 +162,9 @@ File bisa diunggah lewat Dashboard → **R2 → wirdan-assets → Upload** lalu 
 | `GET /r2/<kunci>` | Unduh file dari R2 |
 | `GET /api/admin/players` · `/live` · `/logs?player=&type=&before=` | **Admin** — data untuk panel admin |
 | `DELETE /api/admin/logs?upto=&player=&type=&days=` · `GET /api/admin/logs/count` | **Admin** — bersihkan log / hitung dulu yang akan dihapus |
+| `DELETE /api/admin/players/:id?block=1` · `POST /api/admin/players/:id/block` | **Admin** — hapus / blokir pemain |
+| `GET /api/admin/blocked` · `DELETE /api/admin/blocked?sub=` | **Admin** — daftar akun diblokir / buka blokir |
+| `GET /api/admin/chat` · `DELETE /api/admin/chat?log=1` | **Admin** — jumlah chat tersimpan / bersihkan chat |
 | `GET /api/admin/report` | **Admin** — laporan guru: jumlah pemain, rata-rata XP, statistik per misi |
 | `GET /api/admin/assets` · `PUT` / `DELETE /api/admin/assets/<kunci>` | **Admin** — kelola file R2 |
 | `GET /api/admin/backups/:id` | **Admin** — daftar cadangan save seorang pemain |
@@ -172,6 +181,7 @@ Endpoint admin bisa dipakai setelah login dengan email di `ADMIN_EMAILS`, atau d
 - **“Bukan admin” di `/admin`:** email yang dipakai login belum ada di secret `ADMIN_EMAILS`.
 - **`dbConnected: false`:** `database_id` di `wrangler.toml` belum benar, atau isi `db/schema_dan_seed_d1.sql` belum dijalankan di Console D1.
 - **Deploy gagal menyebut R2 / bucket:** buat bucket `wirdan-assets` (Langkah 2) atau hapus blok `[[r2_buckets]]` dari `wrangler.toml`.
+- **Layar penuh:** game masuk layar penuh pada ketukan pertama (browser melarangnya sebelum ada sentuhan) dan saat tombol main ditekan. Bisa dimatikan di **Settings → Full screen**. iPhone tidak mendukungnya di browser: pakai **Bagikan → Tambah ke Layar Utama** (`public/manifest.webmanifest`). Kodenya di `src/ui/fullscreen.ts`.
 - **Satwa:** burung di atas kota dan dermaga, ikan koi di danau, dua kawanan lumba-lumba, dan seekor hiu ada di `src/world/wildlife.ts`; gerakan hewan kebun binatang ada di `src/world/zoo.ts`. Jumlah, jalur, dan kecepatannya bisa diubah di `flocks`, `schools`, `PODS`, dan `SHARK`. Semua mengikuti jam, jadi setiap pemain melihat hal yang sama dan server tidak terbebani.
 - **Laut dan lengkungan dunia:** laut mengelilingi seluruh kota dan melengkung tanpa batas jarak (`uCurvature` di `src/engine/materials.ts`). Makin tinggi pemain, makin landai lengkungannya (`baseCurve` di `src/main.ts`) supaya laut tetap terlihat dari kereta gantung. Tepi daratan dibatasi tembok laut (`seaWall` di `src/world/city.ts`).
 - **Tanah / air tampak tembus di kejauhan:** sudah diperbaiki — lantai & jalan lebar dibagi per ±4 m agar ikut efek dunia melengkung.
