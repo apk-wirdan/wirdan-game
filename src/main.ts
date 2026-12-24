@@ -319,6 +319,8 @@ async function boot(hotData: unknown) {
   };
 
   // ---------- layar judul ----------
+  /** buku panduan (Google Drive); ganti tautannya di sini */
+  const GUIDE_URL = 'https://drive.google.com/file/d/1sbNj8D-JjgWSNCowjiMd7tfO3yU76wtx/view?usp=sharing';
   const title = document.createElement('div');
   title.id = 'title';
   app.appendChild(title);
@@ -334,6 +336,7 @@ async function boot(hotData: unknown) {
       <div class="flex flex-col gap-2 mt-3">
         ${has ? `<button class="ink-btn primary text-center" data-start="continue">Lanjutkan ▸ <span class="opacity-70">(${done}/${MISSIONS.length} jobs)</span></button>` : ''}
         <button class="ink-btn ${has ? '' : 'primary'} text-center" data-start="new">${has ? 'Mulai dari awal' : 'Mulai main ▸'}</button>
+        <a class="ink-btn text-center" href="${GUIDE_URL}" target="_blank" rel="noopener">📖 Buku panduan game</a>
       </div>
       <div class="text-[15px] mt-4 opacity-75">${input.isTouch ? 'Geser kiri = jalan · geser kanan = kamera · tombol ✋ = bicara' : keysText()}</div>
       ${needsHomeScreen() ? '<div class="text-[15px] mt-2">📱 Layar penuh di iPhone: ketuk <b>Bagikan</b> → <b>Tambah ke Layar Utama</b>, lalu buka game dari ikonnya.</div>' : ''}
