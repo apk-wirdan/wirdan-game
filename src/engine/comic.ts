@@ -244,6 +244,9 @@ export class ComicPipeline {
     this.scene.background = null;
     this.scene.fog = null;
     this.swapped.length = 0;
+    const autoShadow = r.shadowMap.autoUpdate;
+    r.getClearColor(this.clear);
+    const alpha = r.getClearAlpha();
     this.scene.traverseVisible((o) => {
       const m = o as THREE.Object3D & { material?: THREE.Material | THREE.Material[] };
       if (!m.material) return;
@@ -251,20 +254,20 @@ export class ComicPipeline {
       this.swapped.push([m as THREE.Object3D & { material: THREE.Material | THREE.Material[] }, orig]);
       m.material = Array.isArray(orig) ? orig.map((x) => this.geoMaterialFor(o, x)) : this.geoMaterialFor(o, orig);
     });
-    const autoShadow = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
-    r.getClearColor(this.clear);
-    const alpha = r.getClearAlpha();
     r.setClearColor(0x8080ff, 0);
+    try {
     r.setRenderTarget(this.geoRT);
     r.clear();
     r.render(this.scene, this.camera);
+    } finally { // bila gagal, material & langit asli tetap harus kembali
     r.setClearColor(this.clear, alpha);
     r.shadowMap.autoUpdate = autoShadow;
     for (const [o, m] of this.swapped) o.material = m;
     this.swapped.length = 0;
     this.scene.background = bg;
     this.scene.fog = fog;
+    }
 
     // 3) komposit ke layar
     r.setRenderTarget(null);

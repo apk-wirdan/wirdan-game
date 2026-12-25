@@ -17,6 +17,7 @@ import { WIRA_LOOK, dressWira } from './game/outfit';
 import { MISSIONS } from './game/data/missions';
 import { Traffic } from './game/traffic';
 import { watchGpu } from './ui/gpuLost';
+import { BUILD, ScreenGuard } from './ui/diag';
 import { Driving } from './game/driving';
 import { levelName } from './world/officeMap';
 import { Underground } from './game/underground';
@@ -413,7 +414,7 @@ async function boot(hotData: unknown) {
       </div>
       <div class="text-[15px] mt-4 opacity-75">${input.isTouch ? 'Geser kiri = jalan · geser kanan = kamera · tombol ✋ = bicara' : keysText()}</div>
       ${needsHomeScreen() ? '<div class="text-[15px] mt-2">📱 Layar penuh di iPhone: ketuk <b>Bagikan</b> → <b>Tambah ke Layar Utama</b>, lalu buka game dari ikonnya.</div>' : ''}
-      <div class="text-[13px] mt-1 opacity-60">Level A1–B1 · ${MISSIONS.length} jobs · ${Object.keys(ZONES).length} zones · progress saved automatically</div>
+      <div class="text-[13px] mt-1 opacity-60">Level A1–B1 · ${MISSIONS.length} jobs · ${Object.keys(ZONES).length} zones · progress saved automatically · versi ${BUILD}</div>
       ${account ? `<div class="flex gap-2 mt-3 flex-wrap justify-center items-center text-[16px]">Halo, <b>${esc(account.profile.name)}</b>
         <button class="mini" data-act="profile">Ubah biodata</button><button class="mini" data-act="logout">Keluar</button><button class="mini" data-act="delete">Hapus akun</button><a class="mini" href="/privasi">Privasi</a>
         ${account.admin ? '<a class="mini" href="/admin">Panel admin</a>' : ''}</div>` : ''}
@@ -489,7 +490,17 @@ async function boot(hotData: unknown) {
   let elapsed = 0;
   let saveTimer = 0;
 
-  renderer.setAnimationLoop(() => {
+  const guard = new ScreenGuard(canvas, renderer, () => {
+    // mode aman: tanpa pass kartun & bayangan
+    const st = saves.state.settings;
+    st.style = 'classic';
+    st.quality = 'low';
+    applyQuality();
+    if (started) game.save();
+    hud.toast('Safe graphics mode is on. <span class="opacity-70">Gambar bermasalah, jadi grafis aman dinyalakan. Bisa diubah lagi di ⚙️.</span>', 7000);
+  }, () => `Gaya: ${saves.state.settings.style} · grafis ${saves.state.settings.quality} · posisi ${body.position.toArray().map((v) => v.toFixed(1))} · kamera ${camera.position.toArray().map((v) => v.toFixed(1))}`);
+
+  const frame = () => {
     const dt = Math.min(clock.getDelta(), 0.05);
     if (gpuNote.lost) return; // kartu grafis terputus: jeda sampai pulih
     elapsed += dt;
@@ -506,6 +517,7 @@ async function boot(hotData: unknown) {
       city.showNear(camera.position.x, camera.position.z);
       traffic.update(dt, camera.position, 99);
       draw();
+      guard.check(dt, false);
       return;
     }
 
@@ -761,6 +773,14 @@ async function boot(hotData: unknown) {
     saveTimer += dt;
     if (saveTimer > 10) { saveTimer = 0; game.save(); }
     draw();
+    guard.check(dt, under.under);
+  };
+  renderer.setAnimationLoop(() => {
+    try { frame(); } catch (e) {
+      guard.fail(e);
+      // satu bagian game yang gagal tidak boleh membuat seluruh dunia kosong
+      try { renderer.setRenderTarget(null); renderer.render(scene, camera); } catch (e2) { guard.note(e2); }
+    }
   });
 
   game.refresh();
@@ -776,7 +796,7 @@ async function boot(hotData: unknown) {
     hud.toast('Graphics are back, now in light mode. <span class="opacity-70">Gambar pulih; grafis diubah ke LOW. Bisa diatur lagi di ⚙️.</span>', 6000);
   };
   // hook kecil untuk pengujian otomatis / debugging dari konsol
-  (window as unknown as Record<string, unknown>).__wirdan = { net, remotes, city, world, body, driving, npcs, game, player, saves, traffic, cave: under, camPos: camera.position, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
+  (window as unknown as Record<string, unknown>).__wirdan = { guard, comic, net, remotes, city, world, body, driving, npcs, game, player, saves, traffic, cave: under, camPos: camera.position, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
   addEventListener('pagehide', () => { if (started) { game.save(); void saves.flush(true); } });
   void ICON;
 }
