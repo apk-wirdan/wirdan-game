@@ -184,5 +184,5 @@ export function buildViaducts(ctx: WestCtx): void {
 
   // ---------- BARAT ----------
   const a = (deg: number) => WL + (WEST.r * deg * Math.PI) / 180;
-  deck(westArc, { left: [[0, westArc.len]], right: [[0, westArc.len]] }, [WL - 24, WL - 10, a(22), a(64), a(90), a(112), a(150), a(180) + 2, a(180) + 10, a(180) + 24], [7, westArc.len - 7]);
+  deck(westArc, { left: [[0, westArc.len]], right: [[0, westArc.len]] }, [WL - 24, WL - 10, a(22), a(64), a(90), a(112), a(145), a(180) + 2, a(180) + 10, a(180) + 24], [7, westArc.len - 7]);
 }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { curve } from '../engine/materials';
 import { ROUNDABOUT } from '../world/city';
 import { FLY, flyPath, HALL_ROAD_Z } from '../world/flyover';
-import { armOf, JUNCTIONS, Signal, SignalLamps } from '../world/junctions';
+import { armOf, inJunction, JUNCTIONS, Signal, SignalLamps } from '../world/junctions';
 import { VIADUCT_LOOPS } from '../world/viaduct';
 
 /**
@@ -83,7 +83,7 @@ function subdivide(p: V2[]): V2[] {
 
 /** ruas jalur di dalam persimpangan `j` (−1 = bundaran), dari garis henti `a` sampai keluar di `b` (b bisa > total) */
 interface Crossing { j: number; arm: number; a: number; b: number; ang: number; out: number }
-const RING = ROUNDABOUT.outer + 1.8;
+const RING = ROUNDABOUT.outer + 2.8;
 
 class Path {
   crossings: Crossing[] = [];
@@ -103,7 +103,7 @@ class Path {
     const p = new THREE.Vector3(), d = new THREE.Vector3(), step = 0.25, n = Math.floor(this.total / step);
     for (let j = -1; j < JUNCTIONS.length; j++) {
       const J = JUNCTIONS[j];
-      const inside = (i: number) => { this.at(i * step, p, d); return J ? Math.abs(p.x - J.x) < J.r && Math.abs(p.z - J.z) < J.r && Math.abs(p.y - J.y) < 2 : Math.hypot(p.x, p.z) < RING && p.y < 2; };
+      const inside = (i: number) => { this.at(i * step, p, d); return J ? inJunction(J, p.x, p.z) && Math.abs(p.y - J.y) < 2 : Math.hypot(p.x, p.z) < RING && p.y < 2; };
       for (let i = 0; i < n; i++) {
         if (inside(i) || !inside(i + 1)) continue;
         let e = i + 1;
@@ -319,7 +319,7 @@ export class Traffic {
       const dx = player.x - j.x, dz = player.z - j.z;
       if (Math.abs(feetY - j.y) > 2 || Math.max(Math.abs(dx), Math.abs(dz)) > 26) return;
       const arm = armOf(-dx, -dz);
-      if (Math.max(Math.abs(dx), Math.abs(dz)) < j.r) { if (Math.abs(drv.speed) > 0.5) busy[i] = true; }
+      if (inJunction(j, player.x, player.z)) { if (Math.abs(drv.speed) > 0.5) busy[i] = true; }
       else if (Math.min(Math.abs(dx), Math.abs(dz)) < 4) want[i][arm] = true;
     });
     this.signals.forEach((s, i) => s.update(dt, want[i], busy[i]));

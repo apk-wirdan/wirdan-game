@@ -50,7 +50,7 @@ export interface City {
 }
 
 /** bundaran tengah kota */
-export const ROUNDABOUT = { inner: 7.8, outer: 15.2, lane: 11.5 };
+export const ROUNDABOUT = { inner: 7.8, outer: 14, lane: 10.7 };
 const groundH = (x: number, z: number) => (Math.hypot(x, z) < ROUNDABOUT.inner - 0.2 ? 0.2 : terrainHeight(x, z));
 
 // ---------- palet warna kota ----------
@@ -229,10 +229,10 @@ export function buildCity(): City {
     }
   };
   // Main Street, Canal Road & Sea Road berhenti di kaki jalan layang (world/viaduct.ts): di kolongnya tidak ada aspal
-  road(WEST.x0, -4, -14, 4, 'Main Street');
-  road(14, -4, EAST.x0, 4);
-  road(-4, -42, 4, -14);
-  road(-4, 14, 4, 34, 'Harbor Road');
+  road(WEST.x0, -4, -13, 4, 'Main Street');
+  road(13, -4, EAST.x0, 4);
+  road(-4, -42, 4, -13);
+  road(-4, 13, 4, 34, 'Harbor Road');
   road(-100, -40, EAST.x0, -32, 'Canal Road');
   road(WEST.x0, 34, EAST.x0, 42, 'Sea Road');
   road(-60, -32, -52, -4);
@@ -597,7 +597,7 @@ export function buildCity(): City {
     canal.frustumCulled = false;
     group.add(canal);
     const bridges: [number, number, string, string][] = [
-      [-62, 4, '#d64545', 'Red Bridge'], [-28, 4, '#3fa34d', 'Green Bridge'], [0, 10, '#9aa0a6', 'Road Bridge'], [60, 4, '#e9b824', 'Yellow Bridge'],
+      [-62, 4, '#d64545', 'Red Bridge'], [-28, 4, '#3fa34d', 'Green Bridge'], [0, 10, '#9aa0a6', 'Road Bridge'], [52, 4, '#e9b824', 'Yellow Bridge'],
     ];
     for (const [x, w, col, label] of bridges) {
       b.slab(x - w / 2, x + w / 2, -52, -40, 0, 0.2, w > 6 ? C.road : C.wood, { collide: true });
@@ -685,6 +685,8 @@ export function buildCity(): City {
     // gazebo puncak
     const gx = HILL.x, gz = HILL.z, gy = terrainHeight(gx, gz);
     b.cyl(gx, gy - 0.6, gz, 4.2, 0.9, C.stone, { seg: 10, collide: true });
+    for (let k = 1; k <= 4; k++) b.cyl(gx, gy - 1.9, gz, 4.2 + k * 0.42, 2.2 - k * 0.24, k % 2 ? C.stoneDark : C.stone, { seg: 10 }); // anak tangga keliling
+    b.addCollider(new THREE.CylinderGeometry(4.15, 7.15, 2.5, 20), trs(gx, gy - 0.95, gz)); // bidang miring supaya bisa dinaiki tanpa melompat
     for (let k = 0; k < 6; k++) {
       const a = (k / 6) * Math.PI * 2;
       b.cyl(gx + Math.cos(a) * 3.4, gy + 0.3, gz + Math.sin(a) * 3.4, 0.16, 2.8, C.white, { seg: 6, collide: true });
@@ -749,7 +751,7 @@ export function buildCity(): City {
       if (Math.abs(x + 62) < 4 && z > -60) continue;
       if (Math.abs(x + 10) < 4 && Math.abs(z + 63) < 4) continue;
       if (Math.abs(x + 51) < 3 && Math.abs(z + 73) < 3) continue;
-      tree(x, z, rr(0.8, 1.25), rnd() < 0.3 ? 'pine' : 'round');
+      tree(Math.min(x, -7), z, rr(0.8, 1.25), rnd() < 0.3 ? 'pine' : 'round'); // dahannya tidak boleh menjorok ke Park Road
       placed++;
     }
   }
@@ -796,7 +798,7 @@ export function buildCity(): City {
   }
   for (const [x, z] of [[10, -60], [34, -60], [62.5, -89.5], [97, -70], [9, -88]]) tree(x, z, 1.1);
   bin(56.5, -13);
-  bin(8, -10, '#2b6cb0');
+  bin(10.1, -12.6, '#2b6cb0');
 
   // ================= TANGGA (helper) =================
   // Anak tangga visual + collider landai (agar kapsul pemain mulus naik/turun)
@@ -1035,7 +1037,7 @@ export function buildCity(): City {
     if (z > -96 && z < 66) tree(-156, z + rr(-1, 1), rr(1, 1.4), rnd() > 0.5 ? 'pine' : 'round');
     if (z > -40 && !(z > -12 && z < 10) && !(z > 28 && z < 48)) tree(97.5, z + rr(-1, 1), rr(0.9, 1.3));
   }
-  for (let x = -90; x < 100; x += 8) if (x > 4) { const s = rr(1, 1.4); if (x < 75) tree(x, -99.2, s * 0.5, 'pine'); else tree(x, -97.5, s, 'pine'); } // di tepi Hall Road pohonnya kecil
+  for (let x = -90; x < 100; x += 8) if (x > 4) { const s = rr(1, 1.4); if (x < 75) tree(x, -99.7, s * 0.4, 'pine'); else tree(x, -97.5, s, 'pine'); } // di tepi Hall Road pohonnya kecil
   const wall = (x: number, z: number, w: number, d: number) => b.addCollider(GEO.box, trs(x, 2, z, 0, w, 20, d));
   // tepi barat kota lama: celah ke Sekolah (z -84…-76) & Kebun Binatang/Taman Bunga (gerbang z 4…8 dan z 28,6…34)
   for (const [z0, z1] of [[-136, -84], [-76, -4], [8.6, 28.4], [42, 104]]) wall(-101, (z0 + z1) / 2, 2, z1 - z0);

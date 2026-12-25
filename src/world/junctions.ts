@@ -5,14 +5,14 @@ import type { WestCtx } from './westside';
 import { HX, HZ, JUNCTIONS, type Junction, type Light, type Signal } from './signalPlan';
 
 // bentuk lampu lalu lintas; letak persimpangan & giliran nyalanya ada di signalPlan.ts
-export { armOf, JUNCTIONS, Signal } from './signalPlan';
+export { armOf, inJunction, JUNCTIONS, Signal } from './signalPlan';
 
 /** letak kepala lampu untuk satu lengan: di tiang kiri jalan dan di atas lajur */
-function heads(j: Junction, arm: number): { pole: [number, number]; lamps: [number, number, number][] } {
+export function headsOf(j: Junction, arm: number): { pole: [number, number]; lamps: [number, number, number][] } {
   const hx = HX[arm], hz = HZ[arm], high = j.y > 1;
   // `l` = geser ke KIRI arah laju
-  const at = (l: number): [number, number] => [j.x - hx * (j.r + 0.3) + hz * l, j.z - hz * (j.r + 0.3) - hx * l];
-  const side = high ? 3.4 : 4.7, base = high ? j.y : 0;
+  const at = (l: number): [number, number] => [j.x - hx * (j.r[arm] + 0.3) + hz * l, j.z - hz * (j.r[arm] + 0.3) - hx * l];
+  const side = j.side?.[arm] ?? (high ? 3.4 : 4.7), base = high ? j.y : 0;
   const [px, pz] = at(side), [ox, oz] = at(1.7);
   return { pole: [px, pz], lamps: [[px, base + 3.0, pz], [ox, base + 5.3, oz]] };
 }
@@ -22,12 +22,12 @@ export function buildSignals(ctx: WestCtx): void {
   const { b } = ctx, POLE = '#2b2a33', BOX = '#1f1a1c';
   for (const j of JUNCTIONS) for (const arm of j.arms) {
     const hx = HX[arm], hz = HZ[arm], high = j.y > 1, base = high ? j.y : 0, ry = Math.atan2(-hx, -hz);
-    const { pole: [px, pz], lamps } = heads(j, arm), [ox, , oz] = lamps[1];
+    const { pole: [px, pz], lamps } = headsOf(j, arm), [ox, , oz] = lamps[1];
     b.cyl(px, base, pz, 0.1, 5.5, POLE, { seg: 6, collide: !high });
     b.add(GEO.box, POLE, trs((px + ox) / 2, base + 5.45, (pz + oz) / 2, ry, Math.hypot(px - ox, pz - oz) + 0.3, 0.1, 0.1));
     for (const [x, y, z] of lamps) b.add(GEO.box, BOX, trs(x, y, z, ry, 0.5, 1.4, 0.34));
     // garis henti di lajur kiri
-    const w = high ? 3.1 : 3.7, c = w / 2 + 0.1, sx = j.x - hx * j.r + hz * c, sz = j.z - hz * j.r - hx * c;
+    const w = high ? 3.1 : 3.7, c = w / 2 + 0.1, sx = j.x - hx * j.r[arm] + hz * c, sz = j.z - hz * j.r[arm] - hx * c;
     b.add(GEO.box, '#f4f1e6', trs(sx, base + (high ? 0.035 : 0.05), sz, ry, w, 0.02, 0.4), { outline: false });
   }
 }
@@ -47,7 +47,7 @@ export class SignalLamps {
     for (const s of signals) for (const arm of s.j.arms) {
       this.slots.push({ s, arm, from: pos.length / 3, last: '' });
       const ry = Math.atan2(-HX[arm], -HZ[arm]);
-      for (const [x, y, z] of heads(s.j, arm).lamps) ROWS.forEach((_, k) => {
+      for (const [x, y, z] of headsOf(s.j, arm).lamps) ROWS.forEach((_, k) => {
         const m = trs(x - HX[arm] * 0.19, y + 0.43 - k * 0.43, z - HZ[arm] * 0.19, ry);
         for (let i = 0; i < src.count; i++) { v.fromBufferAttribute(src, i).applyMatrix4(m); pos.push(v.x, v.y, v.z); }
       });

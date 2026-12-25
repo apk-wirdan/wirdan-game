@@ -139,7 +139,7 @@ export function buildFlyover(ctx: WestCtx): void {
   }
 
   // ================= TIANG =================
-  // satu tiang di tengah kanal; tidak di dekat jembatan (x -62, -28, 0, 60)
+  // satu tiang di tengah kanal; tidak di dekat jembatan (x -62, -28, 0, 52)
   for (const s of [38, 72, 98, 116, 132, L1 + L2 / 2, L1 + L2 + 3]) {
     const p = flyAt(s), foot = p.z > -50 ? -2.7 : 0, under = p.y - T;
     b.cyl(p.x, foot, p.z, 0.75, under - 0.6 - foot, C.concrete, { seg: 10, collide: true });
