@@ -216,7 +216,7 @@ export class World extends DurableObject<Env> {
 
   private outfit(o: Outfit | undefined): Outfit {
     const ok = (v: unknown) => (typeof v === 'string' && ITEM_RE.test(v) ? v : '');
-    return { jacket: ok(o?.jacket), hat: ok(o?.hat), bag: ok(o?.bag), shoes: ok(o?.shoes) };
+    return { jacket: ok(o?.jacket), hat: ok(o?.hat), bag: ok(o?.bag), shoes: ok(o?.shoes), ride: ok(o?.ride) };
   }
 
   private pub(c: Conn): PublicPlayer {

@@ -1,6 +1,6 @@
 /** Pesan WebSocket antara game dan server dunia (worker/src/world.ts). Berkas ini murni tipe + konstanta. */
 
-export interface Outfit { jacket: string; hat: string; bag: string; shoes: string }
+export interface Outfit { jacket: string; hat: string; bag: string; shoes: string; /** kendaraan yang sedang dikemudikan pemain ini (kosong = berjalan kaki) */ ride?: string }
 
 /** Data pemain yang boleh dilihat pemain lain (tanpa email, alamat, dan umur). */
 export interface PublicPlayer {
@@ -45,7 +45,7 @@ export type ServerMessage =
   | { t: 'history'; chat: ChatMessage[] }
   | { t: 'notice'; kind: 'filtered' | 'slow' | 'reported' | 'report_failed' };
 
-export const ANIMS = ['Idle', 'Walk', 'Run', 'Jump', 'Interact', 'Sit', 'Talk'];
+export const ANIMS = ['Idle', 'Walk', 'Run', 'Jump', 'Interact', 'Sit', 'Talk', 'Drive'];
 /** alasan laporan yang bisa dipilih pemain */
 export const REPORT_REASONS = { chat: 'Chat kasar atau tidak pantas', ganggu: 'Mengganggu atau mengancam', pribadi: 'Meminta data pribadi', nama: 'Nama tidak pantas' } as const;
 export type ReportReason = keyof typeof REPORT_REASONS;

@@ -104,7 +104,16 @@ INSERT OR REPLACE INTO missions (id, idiom, zone, cefr) VALUES
  ('m32','Rock the boat','garden','B1'),
  ('m33','Nip it in the bud','garden','B1'),
  ('m34','Turn over a new leaf','garden','A2'),
- ('m35','The sky''s the limit','station','A2');
+ ('m35','The sky''s the limit','station','A2'),
+ ('m36','Get cold feet','tunnel','A2'),
+ ('m37','Jump out of your skin','tunnel','A2'),
+ ('m38','A skeleton in the closet','tunnel','B1'),
+ ('m39','Light at the end of the tunnel','tunnel','B1'),
+ ('m40','Get the ball rolling','office','A2'),
+ ('m41','Climb the corporate ladder','office','B1'),
+ ('m42','Safe and sound','office','A2'),
+ ('m43','Think outside the box','office','B1'),
+ ('m44','On top of the world','office','B1');
 
 
 -- ================= MULTIPEMAIN: akun, sesi, dan pemantauan admin =================

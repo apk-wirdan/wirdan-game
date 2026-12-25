@@ -705,6 +705,7 @@ export const CLIPS: Record<string, THREE.AnimationClip> = (() => {
     ]),
     Interact: clip('Interact', [{ t: 0, p: idleA }, { t: 0.35, p: give }, { t: 0.8, p: give }, { t: 1.15, p: idleA }]),
     Sit: clip('Sit', [{ t: 0, p: sitP(0), hy: 0.52, hz: 0.05 }, { t: 1.6, p: sitP(0.05), hy: 0.52, hz: 0.05 }, { t: 3.2, p: sitP(0), hy: 0.52, hz: 0.05 }]),
+    Drive: clip('Drive', [0, 1.6, 3.2].map((t, i) => ({ t, hy: 0.52, hz: 0.05, p: { ...sitP(i % 2 ? 0.1 : 0.07), armL: [-0.95, 0, -0.04], armR: [-0.95, 0, 0.04], foreL: [-0.45, 0, 0], foreR: [-0.45, 0, 0] } as Pose }))),
     TaiChi: clip('TaiChi', [
       { t: 0, p: tai([-0.3, 0, 0.3], -0.3, 0.2), hy: 0.83 },
       { t: 1.5, p: tai([-1.3, 0, 0.15], -0.5, 0.3), hy: 0.8 },

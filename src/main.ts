@@ -16,6 +16,8 @@ import { saves, newSave, type SaveState } from './game/state';
 import { WIRA_LOOK, dressWira } from './game/outfit';
 import { MISSIONS } from './game/data/missions';
 import { Traffic } from './game/traffic';
+import { Driving } from './game/driving';
+import { levelName } from './world/officeMap';
 import { Underground } from './game/underground';
 import type { Ride, RideRun } from './world/funfair';
 import { NetClient } from './net/client';
@@ -117,8 +119,8 @@ async function boot(hotData: unknown) {
   function talkKey(): string { return saves.state.settings.keys === 'wasd' ? 'E' : 'F'; }
   function keysText(): string {
     return saves.state.settings.keys === 'wasd'
-      ? 'WASD/panah = jalan · Shift = lari · Spasi = lompat · E = bicara · seret mouse = kamera'
-      : 'Panah = jalan · A/D = putar kamera (160° saat jalan, 360° saat diam) · V = lihat depan Wira · S/E = kamera turun/naik · F = bicara · Shift = lari · Spasi = lompat';
+      ? 'WASD/panah = jalan · Shift = lari · Spasi = lompat · E = bicara · G = kendaraan · seret mouse = kamera'
+      : 'Panah = jalan · A/D = putar kamera (160° saat jalan, 360° saat diam) · V = lihat depan Wira · S/E = kamera turun/naik · F = bicara · Shift = lari · Spasi = lompat · G = kendaraan';
   }
   const applyKeys = () => {
     input.scheme = saves.state.settings.keys === 'wasd' ? 'wasd' : 'asde';
@@ -150,8 +152,9 @@ async function boot(hotData: unknown) {
   // ---------- dunia bersama ----------
   const remotes = new Remotes(scene);
   const net = new NetClient(() => {
-    const m = saves.state.tracked, p = wira.root.position;
-    return { x: p.x, y: p.y, z: p.z, r: facing, a: anim.current, outfit: saves.state.equipped, mission: m, step: m ? saves.state.missions[m]?.step ?? 0 : 0 };
+    // saat mengemudi yang dikirim titik roda di jalan, bukan posisi duduk Wira
+    const m = saves.state.tracked, p = driving.active ? body.position : wira.root.position;
+    return { x: p.x, y: driving.active ? body.feetY : p.y, z: p.z, r: facing, a: anim.current, outfit: outfitNow(), mission: m, step: m ? saves.state.missions[m]?.step ?? 0 : 0 };
   });
 
   // ---------- Wira ----------
@@ -172,6 +175,28 @@ async function boot(hotData: unknown) {
   let talkTimer = 0;
   let carrying = 0;
   const setBone = (name: string, on: boolean) => wira.bones[name]?.scale.setScalar(on ? 1 : 0.0001);
+  const driving = new Driving(scene, world, body);
+  /** pakaian + kendaraan yang sedang dikemudikan; dilihat pemain lain */
+  function outfitNow() { return { ...saves.state.equipped, ride: driving.def?.id ?? '' }; }
+  const getOff = (store = false) => {
+    driving.dismount(store);
+    wira.root.rotation.set(0, facing, 0);
+    net.outfit(outfitNow());
+    speedNow = 0;
+  };
+  const toggleVehicle = () => {
+    if (riding || under.locked || giveTimer > 0) return;
+    if (driving.active) { if (Math.abs(driving.speed) > 4) { hud.toast('Slow down first! <span class="opacity-70">Pelankan dulu sebelum turun.</span>'); return; } getOff(); audio.sfx('click'); return; }
+    const why = driving.mount(facing);
+    if (why) { audio.sfx('wrong'); hud.toast(why, 3500); return; }
+    net.outfit(outfitNow());
+    frontView = false;
+    camYaw = facing + Math.PI;
+    input.lastCamInput = 0;
+    audio.sfx('ride');
+    const how = input.isTouch ? 'joystick atas = gas, bawah = rem/mundur, samping = belok' : 'panah atas = gas, bawah = rem/mundur, kiri/kanan = belok, Shift = ngebut, Spasi = klakson';
+    hud.toast(`${driving.def!.kind === 'moto' ? '🛵' : '🚗'} <b>${driving.def!.name}</b> <span class="opacity-70">${how}. Jalan di lajur kiri, ya!</span>`, 6000);
+  };
   let riding: { ride: Ride; run: RideRun } | null = null;
   const player: PlayerApi = {
     position: body.position,
@@ -179,8 +204,10 @@ async function boot(hotData: unknown) {
     talk() { talkTimer = 1.6; },
     setCarrying(n) { carrying = n; },
     teleport(x, z) { body.position.set(x, world.groundAt(x, z) + 0.35, z); body.velocity.set(0, 0, 0); },
-    restPos() { const p = riding ? riding.run.exit : body.position; return [p.x, p.y, p.z]; },
-    applyLook() { dressWira(wira, saves.state.equipped); net.outfit(saves.state.equipped); },
+    feetY: () => body.feetY,
+    restPos() { const p = riding ? riding.run.exit : body.position; return [p.x, riding ? p.y : body.feetY + 0.3, p.z]; },
+    applyLook() { dressWira(wira, saves.state.equipped); net.outfit(outfitNow()); },
+    vehicleChanged() { if (driving.active) getOff(); },
   };
   player.applyLook();
 
@@ -188,12 +215,13 @@ async function boot(hotData: unknown) {
   const npcs = spawnNpcs(scene, world, city);
   const traffic = new Traffic();
   scene.add(traffic.group);
+  let speedNow = 0;
   let slideT = 0;
   let honkToastAt = -1e9;
   const playHonks = (events: ReturnType<Traffic['update']>) => {
     for (const h of events) {
       if (h.dist < 45) audio.sfx(h.kind === 'moto' ? 'beep' : 'honk', Math.max(0.15, 1 - h.dist / 45));
-      if (h.dist < 12 && performance.now() - honkToastAt > 9000) {
+      if (h.dist < 12 && !driving.active && performance.now() - honkToastAt > 9000) {
         honkToastAt = performance.now();
         hud.toast(`${h.kind === 'moto' ? '🛵' : '🚗'} “<b>${h.line[1]}</b>” <span class="opacity-70">— Awas! Jangan berdiri di tengah jalan.</span>`, 3500);
       }
@@ -339,9 +367,10 @@ async function boot(hotData: unknown) {
       case 'btn-wardrobe': openPanel(() => game.openWardrobe()); break;
       case 'btn-notebook': openPanel(() => game.openNotebook()); break;
       case 'btn-map': openPanel(() => game.openMap()); break;
-      case 'btn-cam': if (!riding) toggleFrontView(); break;
+      case 'btn-cam': if (!riding && !driving.active) toggleFrontView(); break;
       case 'btn-settings': openPanel(() => game.openSettings(applyQuality)); break;
       case 'prompt-btn': case 'btn-act': input.pressAct(); break;
+      case 'btn-ride': toggleVehicle(); break;
       case 'btn-jump': input.pressJump(); break;
       case 'btn-run': document.getElementById('btn-run')!.classList.toggle('on', input.toggleRun()); break;
     }
@@ -358,7 +387,8 @@ async function boot(hotData: unknown) {
     if (k === 'b') openPanel(() => game.openWardrobe());
     if (k === 'n') openPanel(() => game.openNotebook());
     if (k === 'm') openPanel(() => game.openMap());
-    if (k === 'v' && !riding) toggleFrontView();
+    if (k === 'g') toggleVehicle();
+    if (k === 'v' && !riding && !driving.active) toggleFrontView();
     if (k === 't' && account) setTimeout(() => chat.focus()); // setelah huruf 't' selesai diproses
   };
 
@@ -429,6 +459,7 @@ async function boot(hotData: unknown) {
     if (!b) return;
     if (b.dataset.start === 'new' && saves.state.started) {
       if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'Ketuk sekali lagi untuk menghapus progres'; return; }
+      getOff(true);
       saves.use(newSave());
       player.applyLook();
       placePlayer();
@@ -452,7 +483,6 @@ async function boot(hotData: unknown) {
   const clock = new THREE.Clock();
   const move = new THREE.Vector3();
   const desired = new THREE.Vector3();
-  let speedNow = 0;
   let wasGround = true;
   let elapsed = 0;
   let saveTimer = 0;
@@ -493,8 +523,31 @@ async function boot(hotData: unknown) {
     camDist = THREE.MathUtils.clamp(camDist + input.zoom * 0.6, 3.2, 11);
     input.zoom = 0;
 
+    if (driving.active && (under.locked || under.under)) getOff(true); // trowongan & kejutan: hanya berjalan kaki
+    driving.parked();
     let mag = 0;
-    if (riding) {
+    if (driving.active) {
+      if (input.consumeJump()) audio.sfx(driving.def!.kind === 'moto' ? 'beep' : 'honk', 0.7);
+      driving.update(dt, -input.moveZ, input.moveX, input.run);
+      if (body.position.y < -1.2 + body.radius) {
+        audio.sfx('splash'); hud.toast('Splash! Back to dry land. 💦');
+        body.position.copy(body.lastSafe); body.position.y += 0.3; body.velocity.set(0, 0, 0); driving.speed = 0;
+      }
+      facing = driving.yaw;
+      driving.seat(wira.root);
+      anim.play('Drive', 0.2);
+      anim.update(dt);
+      setBone('parcel_back', carrying > 0);
+      setBone('parcel_front', false);
+      const slow = Math.abs(driving.speed) < 1.5;
+      if (slow && !lock) hud.setPrompt(input.isTouch ? '✋' : talkKey(), 'Get off · Turun'); else hud.setPrompt(null, '');
+      if (input.consumeAct() && slow && !lock) { getOff(); audio.sfx('click'); }
+      // kamera mengikuti di belakang kendaraan, kecuali sedang diputar pemain
+      if (performance.now() - input.lastCamInput > 1500) {
+        const d = Math.atan2(Math.sin(facing + Math.PI - camYaw), Math.cos(facing + Math.PI - camYaw));
+        camYaw += d * Math.min(1, dt * (driving.speed < -0.5 ? 1 : 3.2));
+      }
+    } else if (riding) {
       // sedang naik wahana: posisi mengikuti kursi, pose duduk
       const seat = riding.run.seat(elapsed);
       facing = seat.yaw;
@@ -590,15 +643,31 @@ async function boot(hotData: unknown) {
       const near = game.nearNpc;
       let nearRide: Ride | null = null;
       if (!near && !under.under) for (const r of city.rides) if (Math.hypot(r.spot.x - body.position.x, r.spot.z - body.position.z) < 2.6) nearRide = r;
+      const lift = !near && !nearRide && !under.under ? city.lifts.find((l) => Math.hypot(l.x - body.position.x, l.z - body.position.z) < 1.5 && body.feetY < l.office.H * l.office.levels + 2) : undefined;
       const rideWait = nearRide?.wait?.() ?? 0;
       const actKey = input.isTouch ? '✋' : talkKey();
       if (near && !lock) hud.setPrompt(actKey, `Talk to ${near.def.name}`);
       else if (nearRide && !lock) hud.setPrompt(actKey, rideWait > 0 ? `${nearRide.name}: next in ${rideWait}s · ${rideWait} detik lagi` : `Ride the ${nearRide.name} · Naik ${nearRide.nameId}`);
+      else if (lift && !lock) hud.setPrompt(actKey, 'Take the lift · Naik lift');
       else hud.setPrompt(null, '');
       if (input.consumeAct() && !lock) {
         if (near) {
           facing = Math.atan2(near.pos.x - body.position.x, near.pos.z - body.position.z);
           void game.interact(near.def.id);
+        } else if (lift) {
+          const o = lift.office, here = Math.round(body.feetY / o.H);
+          openPanel(() => hud.modal(`<div class="flex justify-between items-start gap-2 mb-2"><h2>Lift · ${o.name}</h2><button class="ink-btn" data-close>Close ✕</button></div>
+            <div class="text-[17px] mb-2">Which floor, please? <i class="opacity-70">Mau ke lantai berapa?</i></div>
+            <div class="flex flex-col gap-2">${Array.from({ length: o.levels + 1 }, (_, i) => o.levels - i).map((k) => `<button class="ink-btn text-center ${k === here ? 'primary' : ''}" data-floor="${k}">${levelName(o, k)}${k === here ? ' (di sini)' : ''}</button>`).join('')}</div>`, (t, close) => {
+            const b = t.closest<HTMLElement>('[data-floor]');
+            if (!b) return;
+            body.position.set(lift.x, Number(b.dataset.floor) * o.H + body.radius + 0.1, lift.z);
+            body.velocity.set(0, 0, 0);
+            body.lastSafe.copy(body.position);
+            camTarget.y = body.position.y + 1.25;
+            audio.sfx('ride');
+            close();
+          }));
         } else if (nearRide && rideWait > 0) {
           hud.toast(`⏳ The next ${nearRide.name} arrives in ${rideWait} seconds. <span class="opacity-70">Tunggu sebentar, ya!</span>`, 2500);
         } else if (nearRide) {
@@ -608,7 +677,11 @@ async function boot(hotData: unknown) {
         }
       }
     }
-    if (!under.under) playHonks(traffic.update(dt, body.position, body.feetY));
+    if (!under.under) {
+      const px = body.position.x, pz = body.position.z;
+      playHonks(traffic.update(dt, body.position, body.feetY, driving.info));
+      if (driving.active && Math.hypot(body.position.x - px, body.position.z - pz) > 0.01) driving.bump();
+    }
 
     for (const n of Object.values(npcs)) {
       const here = isUnder(n.pos.y) === under.under;
@@ -630,7 +703,7 @@ async function boot(hotData: unknown) {
       while (d < -Math.PI) d += Math.PI * 2;
       camYaw += d * dt * 0.8;
     }
-    const moving = mag > 0.05 && !riding;
+    const moving = mag > 0.05 && !riding && !driving.active;
     if (moving) frontView = false;
     if (frontView) {
       // tampilan depan: kamera berputar ke hadapan Wira (wajah & pakaian terlihat)
@@ -649,11 +722,12 @@ async function boot(hotData: unknown) {
     }
     camTarget.x = THREE.MathUtils.damp(camTarget.x, body.position.x, 12, dt);
     camTarget.z = THREE.MathUtils.damp(camTarget.z, body.position.z, 12, dt);
-    camTarget.y = THREE.MathUtils.damp(camTarget.y, body.position.y + 1.25, 8, dt);
+    camTarget.y = THREE.MathUtils.damp(camTarget.y, body.feetY + 1.55, 8, dt);
     camDir.set(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), Math.cos(camYaw) * Math.cos(camPitch));
-    const free = world.castDistance(camTarget, camDir, under.under ? Math.min(camDist, 4.6) : camDist);
+    const free = world.castDistance(camTarget, camDir, under.under ? Math.min(camDist, 4.6) : driving.def?.kind === 'car' ? camDist + 1.6 : camDist);
     camera.position.copy(camTarget).addScaledVector(camDir, Math.max(1.2, free - 0.25));
     camera.lookAt(camTarget.x, camTarget.y + 0.15, camTarget.z);
+    under.afterCamera(dt, elapsed);
 
     // dunia melengkung berpusat di pemain, matahari mengikuti
     curve.uCurveCenter.value.copy(body.position);
@@ -677,7 +751,7 @@ async function boot(hotData: unknown) {
   game.refresh();
   applyQuality();
   // hook kecil untuk pengujian otomatis / debugging dari konsol
-  (window as unknown as Record<string, unknown>).__wirdan = { net, remotes, city, world, body, npcs, game, player, saves, traffic, cave: under, camPos: camera.position, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
+  (window as unknown as Record<string, unknown>).__wirdan = { net, remotes, city, world, body, driving, npcs, game, player, saves, traffic, cave: under, camPos: camera.position, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
   addEventListener('pagehide', () => { if (started) { game.save(); void saves.flush(true); } });
   void ICON;
 }

@@ -35,6 +35,9 @@ export const ITEMS: Item[] = [
   { id: 'jacket_sky', slot: 'jacket', name: 'Sky Pilot Jacket', color: '#7b5ea7', trim: '#ffd166', bottom: '#2b2f3a', price: 0 },
   // hadiah misi Trowongan Bawah Tanah
   { id: 'jacket_lantern', slot: 'jacket', name: 'Lantern Keeper Coat', color: '#3b2f4a', trim: '#ffb347', bottom: '#1f1b24', price: 0 },
+  // hadiah misi di dalam gedung kantor
+  { id: 'jacket_office', slot: 'jacket', name: 'Office Blazer', color: '#2f3e5c', trim: '#ffffff', bottom: '#4a5168', price: 0 },
+  { id: 'jacket_hotel', slot: 'jacket', name: 'Grand Hotel Uniform', color: '#9d0208', trim: '#ffd166', bottom: '#1f1b24', price: 0 },
   // pilihan awal gratis
   { id: 'jacket_ocean', slot: 'jacket', name: 'Ocean Hoodie', color: '#2b7fb8', trim: '#ffffff', bottom: '#2b3a55', price: 0, starter: true },
   { id: 'jacket_berry', slot: 'jacket', name: 'Berry Hoodie', color: '#b5446e', trim: '#ffe5ec', bottom: '#3a2e4a', price: 0, starter: true },
@@ -64,6 +67,7 @@ export const ITEMS: Item[] = [
   { id: 'hat_flower', slot: 'hat', name: 'Daisy Sun Hat', color: '#ff8fab', variant: 'sunhat', price: 0 },
   { id: 'hat_sailor', slot: 'hat', name: 'Boatman Cap', color: '#1d4e89', variant: 'cap', price: 0 },
   { id: 'hat_explorer', slot: 'hat', name: 'Explorer Hat', color: '#8a6d4b', variant: 'bucket', price: 0 },
+  { id: 'hat_barista', slot: 'hat', name: 'Barista Beanie', color: '#6b4226', variant: 'beanie', price: 0 },
   { id: 'hat_songkok', slot: 'hat', name: 'Songkok (Peci)', color: '#1f1f27', variant: 'songkok', price: 200 },
   { id: 'hat_sunhat', slot: 'hat', name: 'Sun Hat', color: '#f6e2a8', variant: 'sunhat', price: 200 },
   { id: 'hat_chef', slot: 'hat', name: 'Chef Hat', color: '#ffffff', variant: 'chef', price: 250 },
@@ -80,6 +84,7 @@ export const ITEMS: Item[] = [
   { id: 'bag_backpack', slot: 'bag', name: 'Red Backpack', color: '#c1121f', variant: 'backpack', price: 210 },
   { id: 'bag_backpack_blue', slot: 'bag', name: 'Blue Backpack', color: '#1d4e89', variant: 'backpack', price: 210 },
   { id: 'bag_safari', slot: 'bag', name: 'Safari Backpack', color: '#a68a64', variant: 'backpack', price: 0 },
+  { id: 'bag_vault', slot: 'bag', name: 'Golden Bank Bag', color: '#d4a017', variant: 'messenger', price: 0 },
   { id: 'bag_cape_night', slot: 'bag', name: 'Ghost Hunter Cape', color: '#2b2140', variant: 'cape', price: 0 },
   { id: 'bag_cape_red', slot: 'bag', name: 'Hero Cape', color: '#d62828', variant: 'cape', price: 350 },
   { id: 'bag_cape_royal', slot: 'bag', name: 'Royal Cape', color: '#a4133c', variant: 'cape', price: 350 },
@@ -95,6 +100,7 @@ export const ITEMS: Item[] = [
   { id: 'shoes_safari', slot: 'shoes', name: 'Safari Boots', color: '#8a6d4b', price: 0 },
   { id: 'shoes_garden', slot: 'shoes', name: 'Rain Boots', color: '#ffb703', price: 0 },
   { id: 'shoes_tunnel', slot: 'shoes', name: 'Tunnel Boots', color: '#4a4e69', price: 0 },
+  { id: 'shoes_studio', slot: 'shoes', name: 'Studio Sneakers', color: '#ff8fab', price: 0 },
   { id: 'shoes_boots', slot: 'shoes', name: 'Harbor Boots', color: '#3b2f2f', price: 180 },
 ];
 

@@ -3,6 +3,8 @@ import { buildCharacter, Animator, type BuiltCharacter } from '../engine/charact
 import { curve } from '../engine/materials';
 import type { MoveRow, Outfit, PublicPlayer } from '../net/protocol';
 import { DEFAULT_EQUIP, ITEM_BY_ID, type ItemSlot } from './data/items';
+import { disposeVehicle, makePlayerVehicle } from '../world/vehicles';
+import { VEHICLE_BY_ID, type VehicleDef } from './data/vehicles';
 import { WIRA_LOOK, dressWira, setPart } from './outfit';
 
 /** posisi ditampilkan sedikit di belakang waktu nyata agar gerakan antar paket mulus */
@@ -48,6 +50,7 @@ function dispose(s: THREE.Sprite | null): void { s?.material.map?.dispose(); s?.
 
 export class RemotePlayer {
   readonly pos = new THREE.Vector3();
+  private tmp = new THREE.Vector3();
   yaw = 0;
   mission: string | null;
   private ch: BuiltCharacter;
@@ -56,6 +59,8 @@ export class RemotePlayer {
   private tag: THREE.Sprite;
   private bubble: THREE.Sprite | null = null;
   private bubbleUntil = 0;
+  /** kendaraan pemain ini: hanya gambar, tidak bisa dinaiki orang lain */
+  private ride: { def: VehicleDef; group: THREE.Group } | null = null;
 
   constructor(private scene: THREE.Scene, private labels: THREE.Scene, public info: PublicPlayer) {
     this.mission = info.mission;
@@ -76,6 +81,11 @@ export class RemotePlayer {
     const eq = { ...DEFAULT_EQUIP };
     for (const slot of Object.keys(eq) as ItemSlot[]) if (ITEM_BY_ID[o[slot]]?.slot === slot) eq[slot] = o[slot];
     dressWira(this.ch, eq);
+    const def = (o.ride && VEHICLE_BY_ID[o.ride]) || null;
+    if (def?.id === this.ride?.def.id) return;
+    if (this.ride) disposeVehicle(this.ride.group);
+    this.ride = def && { def, group: makePlayerVehicle(def) };
+    if (this.ride) this.scene.add(this.ride.group);
   }
 
   move([, x, y, z, r, a]: MoveRow): void {
@@ -105,6 +115,14 @@ export class RemotePlayer {
     const d = this.pos.distanceTo(viewer);
     this.ch.root.position.copy(this.pos);
     this.ch.root.rotation.y = this.yaw = p.r + turn * k;
+    if (this.ride) {
+      const { def: { seat: s }, group } = this.ride, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+      group.position.copy(this.pos);
+      // miring mengikuti tanjakan, dihitung dari dua posisi terakhir
+      const run = Math.hypot(q.x - p.x, q.z - p.z), slope = run > 0.3 && !far ? Math.atan2(q.y - p.y, run) * (Math.sin(this.yaw) * (q.x - p.x) + Math.cos(this.yaw) * (q.z - p.z) < 0 ? -1 : 1) : 0;
+      group.rotation.set(THREE.MathUtils.lerp(group.rotation.x, -THREE.MathUtils.clamp(slope, -0.5, 0.5), Math.min(1, dt * 8)), this.yaw, 0);
+      this.ch.root.position.add(this.tmp.set(s.x * cos + s.z * sin, s.y, s.z * cos - s.x * sin));
+    }
     if (d < 45) { this.anim.play(k >= 1 ? q.a : p.a === 'Idle' ? q.a : p.a); this.anim.update(dt); }
 
     const c = curve.uCurveCenter.value;
@@ -119,6 +137,7 @@ export class RemotePlayer {
   }
 
   remove(): void {
+    if (this.ride) disposeVehicle(this.ride.group);
     this.scene.remove(this.ch.root);
     this.ch.mesh.geometry.dispose();
     this.ch.mesh.skeleton.dispose();

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WorldBuilder, GEO, trs, type PartOptions } from '../engine/builder';
 import { sharedMaterials } from '../engine/materials';
+import type { VehicleDef } from '../game/data/vehicles';
 
 /**
  * Model kendaraan low-poly (mobil, taksi, angkot, motor). Dipakai lalu lintas yang
@@ -91,3 +92,47 @@ export function parkVehicle(city: WorldBuilder, kind: Kind, color: string, x: nu
   const [w, h, l] = kind === 'moto' ? [0.5, 1.1, 1.5] : kind === 'angkot' ? [1.8, 2.0, 4.3] : [1.8, 1.4, 4.0];
   city.addCollider(GEO.box, trs(x, h / 2, z, ry, w, h, l));
 }
+
+/** kendaraan yang dikemudikan pemain (tanpa pengendara; Wira duduk di `def.seat`) */
+export function makePlayerVehicle(def: VehicleDef): THREE.Group {
+  const b = new WorldBuilder(), col = def.color, D = '#2b2a33', M = '#9aa3ab', G = '#7d9fbd', L = '#fff1b8', R = '#e63946';
+  const p = (x: number, y: number, z: number, w: number, h: number, d: number, c: string, rx = 0, outline = true) => b.add(GEO.box, c, trs(x, y + h / 2, z, 0, w, h, d, rx), { outline });
+  if (def.kind === 'moto') {
+    const sport = def.model === 'sport';
+    wheel(b, 0, 0.68, 0.32, sport ? 0.14 : 0.11);
+    wheel(b, 0, -0.68, 0.32, sport ? 0.18 : 0.12);
+    p(0, 0.3, -0.42, 0.34, 0.42, 0.62, col);                            // badan belakang
+    p(0, 0.72, -0.42, 0.3, 0.1, 0.78, D);                               // jok
+    p(0, 0.55, -0.86, 0.28, 0.12, 0.2, col); p(0, 0.56, -0.97, 0.22, 0.09, 0.03, R, 0, false);
+    if (sport) { p(0, 0.32, 0.12, 0.26, 0.42, 0.6, D); p(0, 0.66, 0.16, 0.28, 0.2, 0.42, col); p(0, 0.62, 0.52, 0.36, 0.34, 0.3, col, -0.35); p(0, 0.95, 0.48, 0.28, 0.22, 0.04, G, -0.6, false); p(0.2, 0.25, -0.45, 0.1, 0.12, 0.7, M); }
+    else { p(0, 0.26, 0.08, 0.32, 0.1, 0.5, D); p(0, 0.3, 0.38, 0.44, 0.62, 0.1, col, -0.18); p(0, 0.5, 0.62, 0.2, 0.08, 0.4, col); }
+    p(0, 0.85, 0.44, 0.08, 0.28, 0.08, D, -0.25, false);
+    p(0, 1.08, 0.38, 0.72, 0.05, 0.05, D);
+    for (const s of [-1, 1]) { p(s * 0.34, 1.07, 0.36, 0.14, 0.07, 0.07, '#e9b824', 0, false); p(s * 0.3, 1.14, 0.42, 0.03, 0.14, 0.03, D, 0, false); p(s * 0.32, 1.26, 0.42, 0.13, 0.08, 0.03, G, 0, false); }
+    p(0, 0.82, sport ? 0.7 : 0.48, 0.2, 0.13, 0.08, L, 0, false);
+  } else {
+    const jeep = def.model === 'jeep', W = 1.7, r = jeep ? 0.42 : 0.33, y0 = jeep ? 0.42 : 0.26, H = 0.55;
+    for (const z of [1.22, -1.22]) for (const s of [-1, 1]) wheel(b, s * (W / 2 - 0.04), z, r, 0.26);
+    p(0, y0, 0, W - 0.1, 0.12, 3.7, D);                                // lantai
+    p(0, y0 + 0.05, 1.28, W, H, 1.2, col);                             // kap mesin
+    p(0, y0 + 0.05, -1.4, W, H + (jeep ? 0.05 : 0), 0.95, col);        // bagasi
+    for (const s of [-1, 1]) { p(s * (W / 2 - 0.05), y0 + 0.05, -0.12, 0.1, H, 1.62, col); p(s * (W / 2 + 0.01), y0 + 0.42, -0.35, 0.03, 0.05, 0.2, M, 0, false); }
+    p(0, y0 + H + 0.05, 0.62, W - 0.12, 0.42, 0.05, G, -0.35);         // kaca depan
+    p(0, y0 + 0.35, 0.55, W - 0.2, 0.25, 0.22, D, 0, false);           // dasbor
+    for (const s of [-1, 1]) { p(s * 0.4, y0 + 0.12, -0.45, 0.6, 0.18, 0.55, '#8a5a3c'); p(s * 0.4, y0 + 0.25, -0.78, 0.6, 0.6, 0.14, '#8a5a3c', -0.12); }
+    b.add(GEO.cyl16, D, trs(-0.4, y0 + 0.62, 0.3, 0, 0.19, 0.04, 0.19, -1.1), {});  // setir (pengemudi di kanan)
+    for (const s of [-1, 1]) { p(s * 0.58, y0 + 0.28, 1.89, 0.3, 0.2, 0.05, L, 0, false); p(s * 0.62, y0 + 0.3, -1.89, 0.26, 0.15, 0.04, R, 0, false); }
+    p(0, y0 - 0.02, 1.93, W, 0.18, 0.1, M); p(0, y0 - 0.02, -1.93, W, 0.18, 0.1, M);
+    if (jeep) {
+      for (const s of [-1, 1]) p(s * 0.76, y0 + H, -0.98, 0.09, 1.15, 0.09, D);
+      p(0, y0 + H + 1.1, -0.98, 1.61, 0.09, 0.09, D);
+      b.add(GEO.cyl16, D, trs(0, y0 + 0.5, -2.05, 0, 0.36, 0.2, 0.36, Math.PI / 2), {});
+      b.add(GEO.cyl10, M, trs(0, y0 + 0.5, -2.16, 0, 0.16, 0.05, 0.16, Math.PI / 2), { outline: false });
+    } else for (const s of [-1, 1]) p(s * 0.4, y0 + H + 0.05, 1.28, 0.16, 0.02, 1.2, '#f6f3ea', 0, false);
+  }
+  const g = b.build(sharedMaterials.world, sharedMaterials.outline).group;
+  g.traverse((o) => { o.frustumCulled = false; });
+  g.rotation.order = 'YXZ';
+  return g;
+}
+export function disposeVehicle(g: THREE.Group): void { g.removeFromParent(); g.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }

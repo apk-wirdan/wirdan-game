@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { buildCharacter, Animator, type BuiltCharacter } from '../engine/character';
 import { curve, sharedMaterials } from '../engine/materials';
 import { DEFAULT_EQUIP, ITEM_BY_ID, type ItemSlot } from '../game/data/items';
+import { disposeVehicle, makePlayerVehicle } from '../world/vehicles';
+import type { VehicleDef } from '../game/data/vehicles';
 import { WIRA_LOOK, dressWira, setPart } from '../game/outfit';
 
 /**
@@ -93,6 +95,35 @@ export class OutfitPreview {
     r.render(this.scene, this.camera);
     curve.uCurvature.value = curv;
     sharedMaterials.outline.visible = outlineVis;
+    const url = r.domElement.toDataURL('image/png');
+    this.cache.set(key, url);
+    return url;
+  }
+
+  /** gambar motor / mobil milik pemain */
+  vehicle(def: VehicleDef, w = 220, h = 165): string {
+    const key = `ride|${def.id}`, hit = this.cache.get(key);
+    if (hit) return hit;
+    if (!this.init()) return '';
+    const g = makePlayerVehicle(def), ch = this.ch!, r = this.renderer!, c = curve.uCurveCenter.value, big = def.kind === 'car';
+    ch.root.visible = false;
+    g.position.copy(c);
+    this.scene.add(g);
+    this.camera.fov = 30;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    const t = new THREE.Vector3(c.x, c.y + (big ? 0.65 : 0.6), c.z), d = big ? 7.4 : 3.7;
+    this.camera.position.set(t.x + d * 0.72, t.y + d * 0.34, t.z + d * 0.62);
+    this.camera.lookAt(t);
+    const curv = curve.uCurvature.value, line = sharedMaterials.outline.visible;
+    curve.uCurvature.value = 0;
+    sharedMaterials.outline.visible = true;
+    r.setSize(w, h, false);
+    r.render(this.scene, this.camera);
+    curve.uCurvature.value = curv;
+    sharedMaterials.outline.visible = line;
+    disposeVehicle(g);
+    ch.root.visible = true;
     const url = r.domElement.toDataURL('image/png');
     this.cache.set(key, url);
     return url;

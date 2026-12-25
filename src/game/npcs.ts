@@ -48,7 +48,7 @@ export class NpcActor {
       const b = city.benches[def.bench];
       x = b.x; z = b.z; ry = b.ry;
     }
-    const y = def.under ? TUNNEL_Y : def.pose === 'sit' && def.bench ? 0 : world.groundAt(x, z);
+    const y = def.y ?? (def.under ? TUNNEL_Y : def.pose === 'sit' && def.bench ? 0 : world.groundAt(x, z));
     this.pos.set(x, def.bench ? city.heightAt(x, z) : y, z);
     this.ch.root.position.copy(this.pos);
     this.baseRy = this.yaw = ry;

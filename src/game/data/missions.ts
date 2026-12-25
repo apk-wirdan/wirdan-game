@@ -1,5 +1,6 @@
 import type { ZoneId } from '../../world/city';
 import { ROOMS } from '../../world/tunnelMap';
+import { spotIn } from '../../world/officeMap';
 
 /** [English, Indonesia, pembicara opsional ('wira' atau id NPC)] */
 export type DLine = [string, string, string?];
@@ -15,7 +16,7 @@ export type Step =
   | { type: 'choice'; npc: string; intro: DLine[]; q: DLine; options: Option[]; after?: DLine[]; gives?: Parcel; obj: string }
   | { type: 'quiz'; q: string; options: Option[] }
   | { type: 'listen'; from: string; note: string; noteId: string; spot: string; arrive: DLine; obj: string }
-  | { type: 'collect'; items: [number, number][]; what: string; obj: string;
+  | { type: 'collect'; items: /** [x, z, tinggi lantai?] — tinggi diisi di dalam gedung */ [number, number, number?][]; what: string; obj: string;
       /** nama tunggal untuk notifikasi, mis. 'a shirt' */ one?: string; color?: string; size?: [number, number, number]; lift?: number; /** barangnya di trowongan */ under?: boolean }
   /** naik wahana, perosotan, trampolin, perahu, atau kereta gantung sampai selesai; 'tunnel' = menyeberangi trowongan dari gerbang ke gerbang */
   | { type: 'ride'; ride: 'ferris' | 'carousel' | 'swing' | 'slide' | 'trampoline' | 'boat' | 'cablecar' | 'tunnel'; npc: string; obj: string; after?: DLine[] };
@@ -926,6 +927,122 @@ export const MISSIONS: Mission[] = [
         ['Then her long wait is over. You are the bravest courier I know!', 'Berarti penantian panjangnya selesai. Kamu kurir paling berani yang kukenal!'],
       ] },
       quiz('light at the end of the tunnel', 'A sign that a difficult time will soon end', 'A train is coming', 'A lamp for underground workers', 'It means things will get better soon.'),
+    ],
+  },
+  // ======================= DI DALAM GEDUNG KAFE & KANTOR =======================
+  {
+    id: 'm40', title: 'Get the ball rolling', meaning: 'to start something', meaningId: 'memulai sesuatu',
+    example: "Everyone is here. Let's get the ball rolling!", zone: 'office', level: 'A2', requires: ['m13'], xp: 90, coins: 10, item: 'hat_barista', words: ['upstairs', 'rooftop', 'owner', 'cup'],
+    steps: [
+      { type: 'talk', npc: 'bagus', obj: 'Go inside Kopi Corner and talk to Mas Bagus', lines: [
+        ['Come in, Wira! Today I want to open a rooftop café, right above us.', 'Masuk, Wira! Hari ini aku ingin membuka kafe atap, tepat di atas kita.'],
+        ['But three coffee cups are missing. One is down here, and two are upstairs on the roof.', 'Tapi tiga cangkir kopi hilang. Satu di bawah sini, dan dua di atas, di atap.'],
+        ["Take the stairs at the back. Let's get the ball rolling!", 'Naiklah lewat tangga di belakang. Ayo kita mulai!'],
+      ] },
+      { type: 'collect', what: 'coffee cups', one: 'a coffee cup', color: '#ffffff', size: [0.35, 0.4, 0.35], obj: 'Find 3 coffee cups: 1 inside Kopi Corner, 2 on its rooftop',
+        items: [spotIn('kopi', 0, -4.1, 0.4), spotIn('kopi', 1, -4.1, 0.2), spotIn('kopi', 1, 3.9, 3)] },
+      { type: 'choice', npc: 'bagus', obj: 'Bring the cups to Mas Bagus', intro: [['All three cups! Now a customer wants to sit outside.', 'Ketiga cangkirnya! Sekarang ada pelanggan yang ingin duduk di luar.']],
+        q: ['What should I tell the customer?', 'Apa yang sebaiknya kukatakan kepada pelanggan itu?'], options: [
+          { t: 'Please go upstairs. The rooftop is open now.', ok: true, r: ['Perfect! Clear and polite.', 'Sempurna! Jelas dan sopan.'] },
+          { t: 'Please go to upstairs. The rooftop open now.', r: ['Say "go upstairs" without "to", and "the rooftop IS open".', 'Katakan "go upstairs" tanpa "to", dan "the rooftop IS open".'] },
+          { t: 'Go up! Quick!', r: ['That is too rude for a customer. Start with "Please".', 'Itu terlalu kasar untuk pelanggan. Mulailah dengan "Please".'] },
+        ], after: [['The rooftop café is open! Thank you for getting the ball rolling.', 'Kafe atapnya buka! Terima kasih sudah membantu memulainya.']] },
+      quiz('get the ball rolling', 'Start something', 'Play football with friends', 'Drop something down the stairs', 'You "get the ball rolling" when you make something begin.'),
+    ],
+  },
+  {
+    id: 'm41', title: 'Climb the corporate ladder', meaning: 'to get better and better jobs in a company', meaningId: 'naik jabatan sedikit demi sedikit',
+    example: 'She climbed the corporate ladder and became the manager.', zone: 'office', level: 'B1', requires: ['m40'], xp: 120, coins: 10, item: 'jacket_office', words: ['receptionist', 'floor', 'lift', 'promotion'],
+    steps: [
+      { type: 'pickup', npc: 'vina', obj: 'Go inside the Tech Hub and talk to Mbak Vina in the lobby', lines: [
+        ['Welcome to the Tech Hub! We have seven floors and a roof garden.', 'Selamat datang di Tech Hub! Kami punya tujuh lantai dan taman atap.'],
+        ['This letter is about a promotion. Take the stairs or the lift, please.', 'Surat ini tentang kenaikan jabatan. Silakan naik tangga atau lift.'],
+      ], parcel: { id: 'p_promo', label: 'For: the team leader on the FOURTH FLOOR.\nHe wears RED glasses and a PURPLE hoodie.\nTECH HUB.', labelId: 'Untuk: ketua tim di LANTAI EMPAT. Dia berkacamata MERAH dan berhoodie UNGU. TECH HUB.' } },
+      { type: 'deliver', parcel: 'p_promo', target: 'reza', thanks: [
+        ['A promotion! Five years ago I was an intern on the first floor.', 'Kenaikan jabatan! Lima tahun lalu aku anak magang di lantai satu.'],
+        ['I climbed the corporate ladder step by step — just like you climbed our stairs!', 'Aku naik jabatan selangkah demi selangkah — seperti kamu menaiki tangga kami!'],
+      ] },
+      { type: 'choice', npc: 'reza', obj: 'Congratulate Pak Reza', intro: [['I still cannot believe it!', 'Aku masih tidak percaya!']],
+        q: ['I am the new manager now!', 'Sekarang aku manajer baru!'], options: [
+          { t: 'Congratulations on your promotion!', ok: true, r: ['Thank you, Wira! You are very kind.', 'Terima kasih, Wira! Kamu baik sekali.'] },
+          { t: 'Congratulations for you promotion!', r: ['We say "congratulations ON YOUR promotion".', 'Kita bilang "congratulations ON YOUR promotion".'] },
+          { t: 'Good luck with your exam.', r: ['There is no exam! Use "Congratulations" for good news.', 'Tidak ada ujian! Pakai "Congratulations" untuk kabar baik.'] },
+        ] },
+      { type: 'listen', from: 'Pak Reza', spot: 'tech_roof', obj: 'Follow Pak Reza\'s voice note inside the Tech Hub',
+        note: 'Wira, my team has a small surprise for you. Go up to the very top of the building. Go past the meeting room on the seventh floor, and keep climbing until you can see the sky. Stand between the two green sofas.',
+        noteId: 'Wira, timku punya kejutan kecil untukmu. Naiklah ke bagian paling atas gedung. Lewati ruang rapat di lantai tujuh, dan terus naik sampai kamu bisa melihat langit. Berdirilah di antara dua sofa hijau.',
+        arrive: ['Wow! I can see the whole city from the roof of the Tech Hub!', 'Wow! Aku bisa melihat seluruh kota dari atap Tech Hub!'] },
+      quiz('climb the corporate ladder', 'Get better and better jobs in a company', 'Repair the roof of an office', 'Take the stairs for exercise', 'Each step of the "ladder" is a higher position at work.'),
+    ],
+  },
+  {
+    id: 'm42', title: 'Safe and sound', meaning: 'not hurt or damaged; out of danger', meaningId: 'aman dan selamat, tidak kurang suatu apa pun',
+    example: 'The children came home safe and sound.', zone: 'office', level: 'A2', requires: ['m40'], xp: 110, coins: 11, item: 'bag_vault', words: ['vault', 'key', 'guard', 'customer'],
+    steps: [
+      { type: 'talk', npc: 'hana', obj: 'Go inside the City Bank and talk to Bu Hana', lines: [
+        ['Oh, Wira! A customer dropped three gold bars on the way to the vault.', 'Oh, Wira! Seorang nasabah menjatuhkan tiga batang emas di jalan menuju brankas.'],
+        ['One on this floor, one on the second floor, and one on the roof. Please find them!', 'Satu di lantai ini, satu di lantai dua, dan satu di atap. Tolong temukan!'],
+      ] },
+      { type: 'collect', what: 'gold bars', one: 'a gold bar', color: '#f4c430', size: [0.6, 0.25, 0.3], obj: 'Find 3 gold bars in the City Bank: floor 1, floor 2, and the roof',
+        items: [spotIn('bank', 0, -4.8, 3.6), spotIn('bank', 1, 3.6, 2.2), spotIn('bank', 3, 0, 3)] },
+      { type: 'pickup', npc: 'hana', obj: 'Go back to Bu Hana on the first floor', lines: [
+        ['You found them all! Here is the key to the vault.', 'Kamu menemukan semuanya! Ini kunci brankasnya.'],
+        ['Take it to our guard. He must open the vault himself.', 'Bawa ke penjaga kami. Dia sendiri yang harus membuka brankas.'],
+      ], parcel: { id: 'p_vault_key', label: 'For: the VAULT GUARD.\nHe has a BEARD and a BLUE uniform.\nCITY BANK, THIRD FLOOR.', labelId: 'Untuk: PENJAGA BRANKAS. Dia BERJANGGUT dan berseragam BIRU. CITY BANK, LANTAI TIGA.' } },
+      { type: 'deliver', parcel: 'p_vault_key', target: 'gatot', thanks: [
+        ['The key! And the gold is back too. Everything is safe and sound.', 'Kuncinya! Dan emasnya juga kembali. Semuanya aman dan selamat.'],
+      ] },
+      { type: 'choice', npc: 'gatot', obj: 'Answer Pak Gatot', intro: [['Wait. Rules are rules, young courier.', 'Tunggu. Aturan tetap aturan, kurir muda.']],
+        q: ['Did you open the vault?', 'Apakah kamu membuka brankasnya?'], options: [
+          { t: "No, I didn't open it. I only brought the key.", ok: true, r: ['Good answer. I trust you.', 'Jawaban bagus. Aku percaya padamu.'] },
+          { t: "No, I didn't opened it.", r: ['After "didn\'t", use the base verb: "I didn\'t OPEN it".', 'Setelah "didn\'t", pakai kata kerja dasar: "I didn\'t OPEN it".'] },
+          { t: 'No, I not open it.', r: ['Use "did not" for the past: "I DID NOT open it".', 'Pakai "did not" untuk masa lampau: "I DID NOT open it".'] },
+        ] },
+      quiz('safe and sound', 'Not hurt or damaged', 'Very loud music', 'Inside a bank', 'People or things that are "safe and sound" are out of danger.'),
+    ],
+  },
+  {
+    id: 'm43', title: 'Think outside the box', meaning: 'to think in a new and creative way', meaningId: 'berpikir kreatif di luar kebiasaan',
+    example: 'We need a new idea. Think outside the box!', zone: 'office', level: 'B1', requires: ['m41'], xp: 120, coins: 11, item: 'shoes_studio', words: ['idea', 'designer', 'sticky note', 'creative'],
+    steps: [
+      { type: 'talk', npc: 'dara', obj: 'Go up to the second floor of the Co-working building and talk to Kak Dara', lines: [
+        ['Hi! We must design a poster for the city, but all our ideas are boring.', 'Hai! Kami harus mendesain poster untuk kota, tapi semua ide kami membosankan.'],
+        ['The wind blew my best sticky notes away. Look downstairs, on this floor, and on the roof!', 'Angin menerbangkan catatan tempel terbaikku. Cari di lantai bawah, di lantai ini, dan di atap!'],
+      ] },
+      { type: 'collect', what: 'sticky notes', one: 'a sticky note', color: '#ffe066', size: [0.5, 0.5, 0.06], obj: 'Find 3 yellow sticky notes in the Co-working building: floor 1, floor 2, and the roof',
+        items: [spotIn('cowork', 0, 4, 1), spotIn('cowork', 1, -2, 1.6), spotIn('cowork', 2, 1, 2.2)] },
+      { type: 'choice', npc: 'dara', obj: 'Share your idea with Kak Dara', intro: [['You found them! They say: "bridge", "zoo", and "flying".', 'Kamu menemukannya! Tulisannya: "jembatan", "kebun binatang", dan "terbang".']],
+        q: ['What if we put them all together?', 'Bagaimana kalau semuanya digabung?'], options: [
+          { t: 'How about drawing an elephant on the flyover?', ok: true, r: ['Ha ha! That is really thinking outside the box!', 'Ha ha! Itu benar-benar berpikir kreatif!'] },
+          { t: 'How about to draw an elephant?', r: ['After "How about", use the -ing form: "How about DRAWING...".', 'Setelah "How about", pakai bentuk -ing: "How about DRAWING...".'] },
+          { t: "I don't have idea.", r: ['Say "I don\'t have AN idea" — but try to be creative!', 'Katakan "I don\'t have AN idea" — tapi cobalah kreatif!'] },
+        ], gives: { id: 'p_poster', label: 'For: the woman who works in HR.\nPURPLE suit and PURPLE glasses.\nIn front of the CO-WORKING building.', labelId: 'Untuk: perempuan yang bekerja di bagian HR. Jas UNGU dan kacamata UNGU. Di depan gedung CO-WORKING.' } },
+      { type: 'deliver', parcel: 'p_poster', target: 'putri', thanks: [['An elephant on a flyover? I love it! We will print it today.', 'Gajah di jalan layang? Aku suka sekali! Kami cetak hari ini.']] },
+      quiz('think outside the box', 'Think in a new and creative way', 'Open a parcel carefully', 'Work outside the office', 'The "box" is the usual way of thinking.'),
+    ],
+  },
+  {
+    id: 'm44', title: 'On top of the world', meaning: 'extremely happy', meaningId: 'sangat bahagia, serasa di puncak dunia',
+    example: 'I passed the exam! I feel on top of the world!', zone: 'office', level: 'B1', requires: ['m42', 'm43'], xp: 150, coins: 14, item: 'jacket_hotel', words: ['guest', 'stage', 'sing', 'view'],
+    steps: [
+      { type: 'pickup', npc: 'rangga', obj: 'Go inside the Grand Hotel and talk to Pak Rangga', lines: [
+        ['Good evening, Wira! A famous singer is our guest tonight.', 'Selamat malam, Wira! Malam ini tamu kami seorang penyanyi terkenal.'],
+        ['She will sing on the roof, but she forgot her microphone. Could you take it to her?', 'Dia akan bernyanyi di atap, tapi mikrofonnya tertinggal. Bisakah kamu mengantarnya?'],
+      ], parcel: { id: 'p_mic', label: 'For: the SINGER in a RED dress\nand a wide SUN HAT.\nOn the ROOF of the GRAND HOTEL.', labelId: 'Untuk: PENYANYI bergaun MERAH dan bertopi LEBAR. Di ATAP GRAND HOTEL.' } },
+      { type: 'deliver', parcel: 'p_mic', target: 'nadine', thanks: [
+        ['My microphone! But... my song book is missing too.', 'Mikrofonku! Tapi... buku laguku juga hilang.'],
+      ] },
+      { type: 'listen', from: 'Nadine', spot: 'hotel_room', obj: 'Listen to Nadine\'s voice note and find her room in the hotel',
+        note: 'I think I left my song book in my room. It is not on the second floor. It is one floor higher. My room has two beds. Look between the stairs and the bed with the blue blanket.',
+        noteId: 'Sepertinya buku laguku tertinggal di kamar. Bukan di lantai dua. Satu lantai di atasnya. Kamarku punya dua tempat tidur. Cari di antara tangga dan tempat tidur berselimut biru.',
+        arrive: ['Here it is! The song book is on the third floor.', 'Ini dia! Buku lagunya ada di lantai tiga.'] },
+      { type: 'choice', npc: 'nadine', obj: 'Go back to Nadine on the roof', intro: [['You found my song book! Now I can sing.', 'Kamu menemukan buku laguku! Sekarang aku bisa bernyanyi.']],
+        q: ['How do you feel up here?', 'Bagaimana perasaanmu di atas sini?'], options: [
+          { t: 'I feel on top of the world! The view is beautiful.', ok: true, r: ['Me too! This song is for you, Wira.', 'Aku juga! Lagu ini untukmu, Wira.'] },
+          { t: 'I am feel on top of the world!', r: ['Do not use "am" with "feel": "I FEEL on top of the world".', 'Jangan pakai "am" dengan "feel": "I FEEL on top of the world".'] },
+          { t: 'I feel happily.', r: ['After "feel", use an adjective: "I feel HAPPY".', 'Setelah "feel", pakai kata sifat: "I feel HAPPY".'] },
+        ], after: [['La la la... Look at the city lights! We are on top of the world!', 'La la la... Lihat lampu-lampu kota! Kita di puncak dunia!']] },
+      quiz('on top of the world', 'Extremely happy', 'Living on a mountain', 'Very tall', 'When you are "on top of the world", you feel wonderful.'),
     ],
   },
 ];

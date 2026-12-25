@@ -10,6 +10,8 @@ import { buildZoo } from './zoo';
 import { buildGarden } from './garden';
 import { buildCableCar } from './cablecar';
 import { buildFlyover, FLY } from './flyover';
+import { buildViaducts, underEast } from './viaduct';
+import { buildInteriors, type Lift } from './interiors';
 import { buildTunnel, buildTunnelGates, type Tunnel } from './tunnel';
 import { buildFunfair, type ActivitySpots, type Ride, type Slide, type Trampoline } from './funfair';
 
@@ -20,9 +22,11 @@ export interface BOpts {
   x: number; y?: number; z: number; w: number; d: number; h: number; color: string; face: Face;
   sign?: string; signBg?: string; roof?: 'flat' | 'gable'; roofColor?: string;
   awning?: [string, string]; tower?: boolean; trim?: string; columns?: boolean; label?: string; door?: boolean;
+  /** hanya papan nama, tenda, tiang, dan jejak peta; dinding & isinya dibuat interiors.ts */
+  shell?: boolean;
 }
 
-export interface Spot { id: string; x: number; y: number; z: number; r: number; label: string }
+export interface Spot { id: string; x: number; y: number; z: number; r: number; label: string; /** di dalam gedung: pemain harus berada di lantai ini */ floor?: boolean }
 export interface MapRect { x0: number; z0: number; x1: number; z1: number; color: string; kind: 'building' | 'road' | 'water' | 'grass' | 'pier' | 'plaza'; label?: string }
 
 export interface City {
@@ -36,6 +40,8 @@ export interface City {
   /** semua wahana & kendaraan yang bisa dinaiki dengan tombol bicara */
   rides: Ride[];
   funfair: { slide: Slide; trampoline: Trampoline; spots: ActivitySpots };
+  /** lift di dalam gedung bertingkat */
+  lifts: Lift[];
   /** trowongan bawah tanah; grupnya terpisah dari kota karena hanya salah satu yang digambar */
   tunnel: Tunnel;
 }
@@ -344,10 +350,12 @@ export function buildCity(): City {
       b.add(GEO.box, col, base.clone().multiply(trs(lx, ly + h / 2, lz, 0, w, h, d)), opt);
     const { w, d, h } = o;
     const trim = o.trim ?? C.white;
+    if (!o.shell) {
     P(0, 0, 0, w, h, d, o.color, { collide: true });
     // plint + lis atap
     P(0, 0, 0, w + 0.1, 0.5, d + 0.1, C.stoneDark, { outline: false });
-    if (o.roof !== 'gable') {
+    }
+    if (o.shell) { /* atap datar yang bisa diinjak: interiors.ts */ } else if (o.roof !== 'gable') {
       P(0, h, 0, w + 0.3, 0.35, d + 0.3, trim);
       P(-w / 4, h + 0.35, -d / 5, 1.6, 0.9, 1.2, C.metal);
       if (w > 9) b.add(GEO.cyl10, '#d9d4c7', base.clone().multiply(trs(w / 4, h + 0.35 + 0.8, d / 6, 0, 0.8, 1.6, 0.8)), {});
@@ -355,13 +363,13 @@ export function buildCity(): City {
       b.add(roofGeo, o.roofColor ?? '#c8553d', base.clone().multiply(trs(0, h, 0, 0, w + 0.8, 2.6, d + 0.8)), {});
     }
     // pintu
-    if (o.door !== false) {
+    if (o.door !== false && !o.shell) {
       P(0, 0, d / 2, 1.8, 2.5, 0.12, C.door, { outline: false });
       P(0, 2.5, d / 2, 2.1, 0.15, 0.18, trim, { outline: false });
     }
     // jendela
     const floors = Math.max(1, Math.floor((h - 1) / 3.2));
-    for (let f = 0; f < floors; f++) {
+    for (let f = 0; f < floors && !o.shell; f++) {
       const y = 1.2 + f * 3.2;
       if (o.tower) {
         if (f === 0) continue;
@@ -386,7 +394,7 @@ export function buildCity(): City {
         b.add(GEO.box, C.windowDark, base.clone().multiply(trs(-w / 2, y + 0.7, lz, 0, 0.1, 1.3, 1.1)), { outline: false });
       }
     }
-    if (o.columns) for (let k = -2; k <= 2; k++) P(k * (w / 5.2), 0, d / 2 + 0.6, 0.6, Math.min(h - 0.4, 7), 0.6, trim);
+    if (o.columns) for (let k = -2; k <= 2; k++) if (k || !o.shell) P(k * (w / 5.2), 0, d / 2 + 0.6, 0.6, Math.min(h - 0.4, 7), 0.6, trim);
     // tenda (awning) bergaris
     if (o.awning) {
       const n = 8;
@@ -743,18 +751,18 @@ export function buildCity(): City {
   }
 
   // ---------- DISTRIK KAFE & KANTOR ----------
-  building({ x: 62, z: -9.3, w: 10, d: 8, h: 5, color: '#8a5a44', face: 'w', sign: 'KOPI CORNER', signBg: '#3b2418', awning: ['#e9c46a', '#8a5a44'], trim: '#f1e3c8' });
+  building({ x: 62, z: -9.3, w: 10, d: 8, h: 5, color: '#8a5a44', face: 'w', sign: 'KOPI CORNER', signBg: '#3b2418', awning: ['#e9c46a', '#8a5a44'], trim: '#f1e3c8', shell: true });
   for (const [x, z, col] of [[54.5, -11, '#e76f51'], [54.5, -6, '#2a9d8f'], [54.5, -15.6, '#e9c46a']] as [number, number, string][]) {
     b.cyl(x, 0, z, 0.6, 0.75, C.white, { seg: 10, collide: true });
     b.cyl(x, 0.75, z, 0.05, 1.6, C.black, { seg: 6 });
     b.cone(x, 2.2, z, 1.6, 0.6, col, 8);
   }
-  building({ x: 82, z: -12, w: 14, d: 14, h: 28, color: '#5a7fb5', face: 'w', sign: 'TECH HUB', signBg: '#14213d', tower: true });
-  building({ x: 68, z: 18, w: 14, d: 12, h: 12, color: '#d9d3c7', face: 'w', sign: 'CITY BANK', signBg: '#264653', columns: true });
+  building({ x: 82, z: -12, w: 14, d: 14, h: 28, color: '#5a7fb5', face: 'w', sign: 'TECH HUB', signBg: '#14213d', tower: true, shell: true });
+  building({ x: 68, z: 18, w: 14, d: 12, h: 12, color: '#d9d3c7', face: 'w', sign: 'CITY BANK', signBg: '#264653', columns: true, shell: true });
   building({ x: 88, z: 22, w: 12, d: 10, h: 10, color: '#d1495b', face: 's', sign: 'CINEMA', signBg: '#2b2d42' });
   building({ x: 66, z: -26, w: 12, d: 8, h: 18, color: '#9fb4c7', face: 'n', tower: true, label: 'Office' });
   building({ x: 92, z: -26, w: 10, d: 8, h: 22, color: '#b8c4a8', face: 'n', tower: true, label: 'Office' });
-  building({ x: 92, z: 11, w: 10, d: 10, h: 16, color: '#e0c9a6', face: 'w', tower: true, label: 'Hotel' });
+  building({ x: 92, z: 11, w: 10, d: 10, h: 16, color: '#e0c9a6', face: 'w', sign: 'GRAND HOTEL', signBg: '#7a1c1c', tower: true, label: 'Hotel', shell: true });
   for (const z of [-20, 8, 30]) tree(55, z, 0.9);
   // Balai kota + tangga
   {
@@ -771,7 +779,7 @@ export function buildCity(): City {
     for (const x of [40, 60]) tree(x, -60, 1);
   }
   building({ x: 84, z: -84, w: 14, d: 12, h: 9, color: '#c9a97c', face: 's', sign: 'MUSEUM', signBg: '#4a3728', columns: true });
-  building({ x: 84, z: -60, w: 12, d: 10, h: 8, color: '#7fb7be', face: 's', sign: 'CO-WORKING', signBg: '#1b4965' });
+  building({ x: 84, z: -60, w: 12, d: 10, h: 8, color: '#7fb7be', face: 's', sign: 'CO-WORKING', signBg: '#1b4965', shell: true });
   // lapangan basket
   {
     b.slab(14, 30, -92, -68, 0, 0.04, '#e08e45', { outline: false });
@@ -920,9 +928,13 @@ export function buildCity(): City {
     };
     let hcol = 0;
     const house = (x: number, z: number, w: number, d: number, face: Face, y = 0) => {
-      const h = rr(3.2, 3.8) + (rnd() > 0.72 ? 2.8 : 0);
+      const fw = face === 'e' || face === 'w' ? d : w, fd = face === 'e' || face === 'w' ? w : d;
+      // di bawah jalan layang: rumah satu lantai; baris paling utara di bawah ruas Canal Road dikosongkan.
+      // Angka acaknya tetap dipakai supaya rumah & pohon lain tidak bergeser.
+      const low = !y && underEast(x - fw / 2, z - fd / 2, x + fw / 2, z + fd / 2), empty = low && z < -35;
+      const h = rr(3.2, 3.8) + (rnd() > 0.72 && !low ? 2.8 : 0);
       const gable = rnd() > 0.35;
-      building({ x, y, z, w, d, h, color: kCols[hcol % kCols.length], face, roof: gable ? 'gable' : 'flat', roofColor: roofs[hcol % roofs.length], trim: '#f6f3ea', label: 'House' });
+      if (!empty) building({ x, y, z, w, d, h, color: kCols[hcol % kCols.length], face, roof: gable ? 'gable' : 'flat', roofColor: roofs[hcol % roofs.length], trim: '#f6f3ea', label: 'House' });
       hcol++;
       // pot tanaman di depan pintu
       const fx = face === 'e' ? 1 : face === 'w' ? -1 : 0, fz = face === 's' ? 1 : face === 'n' ? -1 : 0;
@@ -930,6 +942,7 @@ export function buildCity(): City {
         const sx = fx ? 0 : 1.3, sz = fz ? 0 : 1.3;
         const off = (face === 'e' || face === 'w') ? w / 2 : d / 2;
         const px = x + fx * (off + 0.35) + sx, pz = z + fz * (off + 0.35) + sz;
+        if (empty) { rnd(); return; }
         b.cyl(px, y, pz, 0.22, 0.35, '#b5653e', { seg: 6 });
         b.sphere(px, y + 0.55, pz, 0.3, rnd() > 0.5 ? C.leaf1 : C.leaf3, { detail: 0, outline: false });
       }
@@ -1005,6 +1018,8 @@ export function buildCity(): City {
   const zoo = buildZoo(ctx), garden = buildGarden(ctx), cable = buildCableCar(ctx);
   animated.push(zoo.update, garden.update, cable.update);
   buildFlyover(ctx);
+  buildViaducts(ctx);
+  const lifts = buildInteriors(ctx, { kopi: '#8a5a44', tech: '#5a7fb5', bank: '#d9d3c7', hotel: '#e0c9a6', cowork: '#7fb7be' });
   buildTunnelGates(ctx);
   const tunnel = buildTunnel(ctx);
   // tembok batas sekolah–kebun binatang (gerbang di x -127.6…-124.4)
@@ -1167,6 +1182,7 @@ export function buildCity(): City {
     rides: [...funfair.rides, ...garden.rides, ...cable.rides],
     funfair: { slide: funfair.slide, trampoline: funfair.trampoline, spots: funfair.spots },
     benches,
+    lifts,
     tunnel,
     update: (t) => animated.forEach((f) => f(t)),
   };

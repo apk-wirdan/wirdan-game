@@ -18,6 +18,8 @@ import { wasVisited } from './underground';
 import { outfitPreview } from '../ui/outfitPreview';
 import { mountStylePicker } from '../ui/stylePicker';
 import { wearStyle } from './data/styles';
+import { VEHICLES, VEHICLE_BY_ID, buyVehicle } from './data/vehicles';
+import { levelName, officeAt } from '../world/officeMap';
 import type { MissionEvent } from '../net/protocol';
 
 export interface PlayerApi {
@@ -28,6 +30,10 @@ export interface PlayerApi {
   applyLook(): void;
   setCarrying(n: number): void;
   teleport(x: number, z: number): void;
+  /** kendaraan pilihan di lemari berubah */
+  vehicleChanged(): void;
+  /** tinggi telapak kaki (atau roda) */
+  feetY(): number;
   /** posisi yang aman untuk disimpan (saat naik wahana: tempat turunnya, bukan di udara) */
   restPos(): [number, number, number];
 }
@@ -39,7 +45,7 @@ for (const m of MISSIONS) for (const s of m.steps) {
 }
 
 /** `under` = titiknya di trowongan, bukan di kota */
-interface Target { x: number; z: number; label: string; under?: boolean }
+interface Target { x: number; z: number; label: string; under?: boolean; /** tinggi lantai, untuk tujuan di dalam gedung */ y?: number }
 
 const WIRA: Speaker = { name: 'Wira', role: 'Courier', seed: 3 };
 
@@ -47,6 +53,8 @@ export class Game {
   busy = false;
   nearNpc: NpcActor | null = null;
   private zone = '';
+  /** gedung & lantai tempat pemain berada */
+  private room = '';
   private hintKey = '';
   private collectables: THREE.Object3D[] = [];
   private collectKey = '';
@@ -150,6 +158,7 @@ export class Game {
       <div class="text-[15px] opacity-70 mt-1">Completed: ${doneCount}/${MISSIONS.length}${act.length > 5 ? ` · +${act.length - 5} more` : ''}</div>`);
     this.hud.setParcels(s.bag.map((id) => PARCELS[id]).filter(Boolean), s.settings.hints);
     this.player.setCarrying(s.bag.length);
+    this.hud.get('btn-ride').style.display = s.vehicles.length ? '' : 'none';
     this.updateMarkers();
     this.updateVoiceNote();
     this.syncCollectables();
@@ -412,7 +421,7 @@ export class Game {
     if (!m) return;
     const st = this.step(m) as Extract<Step, { type: 'collect' }>;
     const p = this.prog(m.id);
-    st.items.forEach(([x, z], i) => {
+    st.items.forEach(([x, z, floor], i) => {
       if (p.got & (1 << i)) return;
       const isBook = st.what === 'notebook';
       const [w, h, d] = st.size ?? (isBook ? [0.45, 0.12, 0.6] : [0.9, 0.9, 0.9]);
@@ -421,7 +430,7 @@ export class Game {
         new THREE.BoxGeometry(w, h, d),
         new THREE.MeshToonMaterial({ color: col, emissive: col.clone().multiplyScalar(0.25) }),
       );
-      const base = st.under ? TUNNEL_Y : this.city.heightAt(x, z);
+      const base = floor ?? (st.under ? TUNNEL_Y : this.city.heightAt(x, z));
       mesh.position.set(x, base + (st.lift ?? (isBook ? 0.9 : 0.6)), z);
       mesh.userData = { i, mid: m.id, baseY: mesh.position.y };
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.06, 6, 24), new THREE.MeshBasicMaterial({ color: '#ffd166' }));
@@ -439,6 +448,17 @@ export class Game {
     // zona
     const under = isUnder(pos.y);
     const z = zoneAt(pos.x, pos.z, pos.y);
+    const feet = this.player.feetY(), inn = officeAt(pos.x, feet, pos.z), room = inn ? `${inn.o.id}:${inn.level}` : '';
+    if (room !== this.room) {
+      const entered = inn && !this.room.startsWith(inn.o.id);
+      this.room = room;
+      this.zone = '';
+      if (inn) {
+        this.zone = z;
+        this.hud.setZone(`🏢 <b>${inn.o.name}</b> · ${levelName(inn.o, inn.level)}`);
+        if (entered && t > 1) this.hud.toast(`🏢 Welcome to <b>${inn.o.name}</b>! <span class="opacity-70">Tangga ada di belakang${inn.o.lift ? ', lift di samping' : ''}.</span>`);
+      }
+    }
     if (z !== this.zone) {
       this.zone = z;
       const Z = ZONES[z];
@@ -459,7 +479,7 @@ export class Game {
         const st = this.step(m);
         if (st?.type === 'listen') {
           const spot = this.city.spots[st.spot];
-          if (spot && isUnder(spot.y) === under && Math.hypot(pos.x - spot.x, pos.z - spot.z) < spot.r) void this.arriveListen(m, st);
+          if (spot && isUnder(spot.y) === under && (!spot.floor || Math.abs(feet - spot.y) < 1.2) && Math.hypot(pos.x - spot.x, pos.z - spot.z) < spot.r) void this.arriveListen(m, st);
         }
       }
       for (const c of this.collectables) {
@@ -546,12 +566,12 @@ export class Game {
   private rawTarget(m: Mission): Target | null {
     const st = this.step(m);
     if (!st) return null;
-    const npc = (id: string) => ({ x: this.npcs[id].pos.x, z: this.npcs[id].pos.z, label: NPC_BY_ID[id].name, under: isUnder(this.npcs[id].pos.y) });
+    const npc = (id: string) => ({ x: this.npcs[id].pos.x, z: this.npcs[id].pos.z, label: NPC_BY_ID[id].name, y: this.npcs[id].pos.y, under: isUnder(this.npcs[id].pos.y) });
     const hinted = this.hintKey === `${m.id}:${this.prog(m.id).step}`;
     switch (st.type) {
       case 'talk': case 'pickup': case 'choice': return npc(st.npc);
       case 'deliver': return hinted ? npc(st.target) : null;
-      case 'listen': { const sp = this.city.spots[st.spot]; return hinted ? { x: sp.x, z: sp.z, label: sp.label, under: isUnder(sp.y) } : null; }
+      case 'listen': { const sp = this.city.spots[st.spot]; return hinted ? { x: sp.x, z: sp.z, label: sp.label, y: sp.floor ? sp.y : undefined, under: isUnder(sp.y) } : null; }
       case 'ride': {
         if (st.ride === 'tunnel') {
           // masuk dari satu gerbang, keluar dari gerbang yang lain
@@ -569,7 +589,7 @@ export class Game {
         if (!hinted) return null;
         const p = this.prog(m.id);
         const i = st.items.findIndex((_, k) => !(p.got & (1 << k)));
-        return i >= 0 ? { x: st.items[i][0], z: st.items[i][1], label: st.what, under: st.under } : null;
+        return i >= 0 ? { x: st.items[i][0], z: st.items[i][1], label: st.what, y: st.items[i][2], under: st.under } : null;
       }
       default: return null;
     }
@@ -581,11 +601,14 @@ export class Game {
     if (!tgt) { this.hud.setCompass(null); return; }
     const dx = tgt.x - pos.x, dz = tgt.z - pos.z;
     const dist = Math.hypot(dx, dz);
-    if (dist < 4) { this.hud.setCompass(null); return; }
+    // tujuan di lantai lain gedung yang sama: beri tahu naik atau turun
+    const up = tgt.y === undefined || dist > 16 ? 0 : tgt.y - this.player.feetY();
+    const floor = up > 2.5 ? ' · ⬆ naik' : up < -2.5 && this.room ? ' · ⬇ turun' : '';
+    if (dist < 4 && !floor) { this.hud.setCompass(null); return; }
     const fx = -Math.sin(this.cameraYaw), fz = -Math.cos(this.cameraYaw);
     const rx = -fz, rz = fx;
     const ang = Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz);
-    this.hud.setCompass(ang, `${tgt.label} · ${Math.round(dist)} m`);
+    this.hud.setCompass(ang, `${tgt.label} · ${Math.round(dist)} m${floor}`);
   }
 
   // ================= panel =================
@@ -593,6 +616,16 @@ export class Game {
     const slots: [ItemSlot, string][] = [['jacket', 'Jackets · Jaket'], ['hat', 'Hats · Topi'], ['bag', 'Bags · Tas'], ['shoes', 'Shoes · Sepatu']];
     /** item terkunci yang sedang "dicoba" di pratinjau besar */
     let tryOn: string | null = null;
+    /** kendaraan yang sudah diketuk sekali, menunggu ketukan kedua untuk membeli */
+    let pick: string | null = null;
+    const garage = () => `<h3 class="font-head text-[20px] mt-3 mb-1">Vehicles · Kendaraan <span class="text-[15px] opacity-70">(milikmu sendiri, pemain lain tidak bisa memakainya)</span></h3>
+      <div class="grid gap-2" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">${VEHICLES.map((v) => {
+        const owned = this.s.vehicles.includes(v.id), on = this.s.vehicle === v.id;
+        const status = on ? '✓ Dipilih' : owned ? 'Pilih' : this.s.coins < v.price ? `🔒 ${v.price} koin · kurang ${v.price - this.s.coins}` : pick === v.id ? `Ketuk lagi untuk beli · ${v.price}` : `Beli · ${v.price} koin`;
+        return `<button class="card text-left p-1.5 ${pick === v.id ? 'trying' : ''}" style="${on ? 'background:#e6f7e3' : ''}" data-vehicle="${v.id}">
+          <div class="thumb-box ${owned ? '' : 'locked'}" style="aspect-ratio:4/3"><img class="thumb" src="${outfitPreview.vehicle(v)}" alt="${esc(v.name)}" draggable="false"></div>
+          <div class="text-[16px] mt-1 leading-tight">${esc(v.name)}</div><div class="text-[14px] opacity-70">${esc(v.nameId)}<br>${esc(status)}</div></button>`;
+      }).join('')}</div>${this.s.vehicles.length ? '<div class="text-[15px] mt-1">Tekan tombol 🚗 (atau <b>G</b>) di jalan untuk naik dan turun.</div>' : ''}`;
     const pending = () => document.querySelectorAll<HTMLImageElement>('.modal img[data-thumb]:not([src])');
     const render = () => slots.map(([slot, label]) => `<h3 class="font-head text-[20px] mt-3 mb-1">${label}</h3>
       <div class="grid gap-2" style="grid-template-columns:repeat(auto-fill,minmax(128px,1fr))">${ITEMS.filter((i) => i.slot === slot).map((i) => {
@@ -611,6 +644,7 @@ export class Game {
           <div><h2>Wira's Wardrobe</h2><div class="opacity-70 text-[16px]">Lemari pakaian · ${ICON.coin.replace('width="22" height="22"', 'width="16" height="16" style="display:inline;vertical-align:-2px"')} ${this.s.coins} coins</div>
           ${tryOn ? `<div class="text-[15px] mt-1" style="color:#9b2226">Trying on: <b>${esc(ITEM_BY_ID[tryOn].name)}</b> <span class="opacity-70">· sedang dicoba</span></div>` : '<div class="text-[15px] opacity-60 mt-1">Tap a locked item to try it on · Ketuk item terkunci untuk mencoba</div>'}</div>
         </div><button class="ink-btn" data-close>Close ✕</button></div>
+      ${garage()}
       <h3 class="font-head text-[20px] mt-3 mb-1">Full styles · Gaya lengkap <span class="text-[15px] opacity-70">(finish all jobs to buy · tamatkan semua misi)</span></h3><div data-styles></div>${render()}`;
     const mountStyles = () => mountStylePicker(document.querySelector<HTMLElement>('.modal [data-styles]')!, {
       state: () => ({ ...this.s, signedIn: true }),
@@ -635,6 +669,19 @@ export class Game {
     };
     const redraw = () => { (document.querySelector('.modal') as HTMLElement).innerHTML = html(); mountStyles(); requestAnimationFrame(fill); };
     this.hud.modal(html(), (t) => {
+      const car = t.closest<HTMLElement>('[data-vehicle]');
+      if (car) {
+        const v = VEHICLE_BY_ID[car.dataset.vehicle!], s = this.s;
+        if (s.vehicles.includes(v.id)) { s.vehicle = v.id; pick = null; audio.sfx('click'); }
+        else if (s.coins < v.price) { audio.sfx('wrong'); this.hud.toast(`Not enough coins yet! <span class="opacity-70">Kurang ${v.price - s.coins} koin lagi.</span>`); return; }
+        else if (pick !== v.id) { pick = v.id; audio.sfx('click'); this.hud.toast(`Tap again to buy for ${v.price} coins · Ketuk lagi untuk membeli`); redraw(); return; }
+        else if (buyVehicle(s, v)) { pick = null; audio.sfx('levelup'); this.hud.toast(`🎉 <b>${esc(v.name)}</b> is yours! <span class="opacity-70">Tekan 🚗 atau G di jalan untuk mengemudi.</span>`, 5000); }
+        this.player.vehicleChanged();
+        this.save();
+        void saves.flush();
+        redraw();
+        return;
+      }
       const b = t.closest('[data-item]') as HTMLElement | null;
       if (!b) return;
       const item = ITEM_BY_ID[b.dataset.item!];
@@ -682,8 +729,8 @@ export class Game {
   openMap(): void {
     const under = isUnder(this.player.position.y);
     const others = this.others().filter((o) => isUnder(o.y) === under);
-    this.hud.modal(`<div class="flex justify-between items-start gap-2"><div><h2>${under ? 'Tunnel Map' : 'City Map'}</h2><div class="opacity-70 text-[16px]">${under ? 'Peta bawah tanah · hanya ruangan yang sudah kamu masuki yang tergambar' : 'Peta kota'} · ▲ = kamu · ★ = tracked job · ● = pemain lain</div></div><button class="ink-btn" data-close>Close ✕</button></div>
-      <canvas id="map-canvas" class="w-full mt-2" style="border:2.5px solid #1d1a2b;border-radius:4px;aspect-ratio:${under ? '58/34' : '1/1'};max-height:70vh;background:${under ? '#1b1613' : '#5fb0cc'}"></canvas>`);
+    this.hud.modal(`<div class="flex justify-between items-start gap-2"><div><h2>${under ? 'Tunnel Map' : 'City Map'}</h2><div class="opacity-70 text-[16px]">${under ? 'Peta trowongan · hanya lorong yang sudah kamu lewati yang tergambar' : 'Peta kota'} · ▲ = kamu · ★ = tracked job · ● = pemain lain</div></div><button class="ink-btn" data-close>Close ✕</button></div>
+      <canvas id="map-canvas" class="w-full mt-2" style="border:2.5px solid #1d1a2b;border-radius:4px;aspect-ratio:${under ? '94/54' : '1/1'};max-height:70vh;background:${under ? '#1b1613' : '#5fb0cc'}"></canvas>`);
     const cv = document.getElementById('map-canvas') as HTMLCanvasElement;
     const m = this.s.tracked ? MISSION_BY_ID[this.s.tracked] : null;
     const st = m ? this.step(m) : undefined;
@@ -709,6 +756,7 @@ export class Game {
       ${row('keys', 'Keyboard · Kontrol', s.keys === 'wasd' ? 'WASD = walk · Jalan' : 'A·S·D·E = camera · Kamera')}
       ${canFullscreen() ? `<button class="ink-btn w-full mt-2 flex justify-between" data-fullscreen><span>Full screen · Layar penuh</span><b>${isFullscreen() ? 'ON' : 'OFF'}</b></button>` : ''}
       ${row('style', 'Visual style · Gaya visual', s.style === 'comic' ? 'CARTOON · Kartun' : 'CLASSIC · Klasik')}
+      ${row('scare', 'Jumpscares in the tunnel · Kejutan hantu', s.scare ? 'ON' : 'OFF (mild · ringan)')}
       ${row('quality', 'Graphics · Grafis (shadows)', s.quality === 'high' ? 'HIGH' : 'LOW (mobile)')}
       <div class="mt-4 text-[16px] opacity-80">Voice: ${voice.available ? 'available' : 'not available in this browser'} · Progress is saved automatically.</div>
       <button class="ink-btn mt-3" data-reset style="background:#ffd0cc">Reset progress…</button>`;

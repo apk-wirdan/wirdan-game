@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { curve } from '../engine/materials';
 import { ROUNDABOUT } from '../world/city';
 import { FLY, flyPath, HALL_ROAD_Z } from '../world/flyover';
+import { VIADUCT_LOOPS } from '../world/viaduct';
 
 /**
  * Lalu lintas: mobil, angkot, taksi, dan motor berjalan di LAJUR KIRI (seperti di
  * Indonesia) dan memutari bundaran searah jarum jam. Kendaraan berhenti bila
  * Wira (atau kendaraan lain) menghalangi, lalu membunyikan klakson dengan marah.
- * Dua putaran jarak jauh memakai jalan layang (world/flyover.ts), Hall Road, dan Park Road.
+ * Dua putaran jarak jauh memakai jalan layang (world/flyover.ts), Hall Road, dan Park Road;
+ * lima putaran lain memakai jalan layang penyambung Kampung Warga dan Kebun Binatang–Taman Bunga (world/viaduct.ts).
  */
 
 /** [x, z, tinggi] — tinggi hanya diisi di jalan layang */
@@ -109,6 +111,7 @@ class Path {
 }
 
 // ---------- model kendaraan (low-poly, palet kota) ----------
+import type { DriverInfo } from './driving';
 import { makeVehicle, type Kind } from '../world/vehicles';
 
 // ---------- balon teks klakson ----------
@@ -193,9 +196,10 @@ export class Traffic {
     const uTurn: V2[] = Array.from({ length: 13 }, (_, i) => { const a = (i / 13) * P; return [FLY.x0 - Math.sin(a) * ur, zc + Math.cos(a) * ur]; });
     const tour: V2[] = [[0, -36], ...uTurn, ...flyPath(), [FLY.xTurn + FLY.r, HALL_ROAD_Z], [0, HALL_ROAD_Z]];
     const short = loops.length;
-    loops.push(tour, [...tour].reverse());
+    loops.push(tour, [...tour].reverse(), ...VIADUCT_LOOPS);
     const plan: Kind[][] = [['car', 'moto', 'angkot'], ['taxi', 'moto', 'car'], ['car', 'moto'], ['angkot', 'moto', 'car'],
-      ['car', 'moto', 'angkot', 'moto', 'taxi'], ['moto', 'car', 'taxi', 'moto', 'car']];
+      ['car', 'moto', 'angkot', 'moto', 'taxi'], ['moto', 'car', 'taxi', 'moto', 'car'],
+      ['car', 'moto', 'taxi'], ['angkot', 'moto', 'car'], ['moto', 'car', 'angkot', 'moto'], ['car', 'moto', 'angkot'], ['taxi', 'moto']];
     const colors = ['#e63946', '#457b9d', '#f6f3ea', '#2a9d8f', '#6d597a', '#3d405b', '#f4a261'];
     const mats = ANGRY.map(([a, b]) => new THREE.SpriteMaterial({ map: bubbleTexture([a, b], '#fffdf5'), depthWrite: false }));
     let id = 0;
@@ -215,8 +219,8 @@ export class Traffic {
     });
   }
 
-  /** perbarui kendaraan; dorong pemain keluar bila menabrak badan kendaraan. */
-  update(dt: number, player: THREE.Vector3, feetY: number): HonkEvent[] {
+  /** perbarui kendaraan; dorong pemain keluar bila menabrak badan kendaraan. `drv` = pemain sedang mengemudi */
+  update(dt: number, player: THREE.Vector3, feetY: number, drv: DriverInfo | null = null): HonkEvent[] {
     const events: HonkEvent[] = [];
     for (const v of this.vehicles) {
       const f = v.dir;
@@ -231,7 +235,12 @@ export class Traffic {
       if (onStreet) {
         const dx = player.x - v.pos.x, dz = player.z - v.pos.z;
         const along = dx * f.x + dz * f.z, lat = Math.abs(dx * f.z - dz * f.x);
-        if (along > -0.2 && along < v.half[1] + 5.5 && lat < v.half[0] + 0.8) { target = 0; v.blockedByPlayer = true; }
+        if (drv) {
+          // ukuran kendaraan pemain dilihat dari arah kendaraan ini, dan lajunya searah jalan
+          const c = Math.cos(drv.yaw) * f.z + Math.sin(drv.yaw) * f.x, s = Math.sqrt(Math.max(0, 1 - c * c));
+          const gap = along - v.half[1] - Math.abs(c) * drv.half - s * drv.radius, ahead = Math.max(0, drv.speed * c);
+          if (along > 0 && gap < 6 && lat < v.half[0] + Math.abs(c) * drv.radius + s * drv.half + 0.3) { target = Math.min(target, gap < 1.5 ? Math.max(0, ahead - 1) : ahead + (gap - 1.5)); v.blockedByPlayer = ahead < 1 && gap < 3; }
+        } else if (along > -0.2 && along < v.half[1] + 5.5 && lat < v.half[0] + 0.8) { target = 0; v.blockedByPlayer = true; }
       }
       // kendaraan lain di depan (dengan pemecah seri agar tidak saling menunggu)
       for (const o of this.vehicles) {
@@ -275,7 +284,8 @@ export class Traffic {
       if (onStreet) {
         const dx = player.x - v.pos.x, dz = player.z - v.pos.z;
         const lz = dx * f.x + dz * f.z, lx = dx * f.z - dz * f.x;
-        const hx = v.half[0] + 0.3, hz = v.half[1] + 0.3;
+        const c = drv ? Math.abs(Math.cos(drv.yaw) * f.z + Math.sin(drv.yaw) * f.x) : 0, s = Math.sqrt(1 - c * c);
+        const hx = v.half[0] + (drv ? c * drv.radius + s * drv.half : 0.3), hz = v.half[1] + (drv ? c * drv.half + s * drv.radius : 0.3);
         if (Math.abs(lx) < hx && Math.abs(lz) < hz) {
           const px = hx - Math.abs(lx), pz = hz - Math.abs(lz);
           if (px < pz) { const s = Math.sign(lx) || 1; player.x += f.z * s * px; player.z += -f.x * s * px; }

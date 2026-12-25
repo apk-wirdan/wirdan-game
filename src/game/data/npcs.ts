@@ -1,5 +1,6 @@
 import type { Look } from '../../engine/character';
 import { ROOMS } from '../../world/tunnelMap';
+import { spotIn, yawIn, type OfficeId } from '../../world/officeMap';
 
 export type Line = [en: string, id: string];
 
@@ -15,6 +16,8 @@ export interface NpcDef {
   bench?: string;
   /** berada di trowongan bawah tanah, bukan di kota */
   under?: boolean;
+  /** tinggi lantai tempat berdiri; dipakai di dalam gedung dan di bawah jalan layang */
+  y?: number;
   look: Look;
   /** kalimat saat paket salah alamat: "Lihat, aku ..." */
   self: Line;
@@ -23,6 +26,9 @@ export interface NpcDef {
 
 const SK = ['#f1c9a0', '#e3b088', '#d39a6e', '#bf8458', '#a36b45'];
 const N = Math.PI, S = 0, E = Math.PI / 2, W = -Math.PI / 2;
+
+/** posisi di dalam gedung; `ry` 0 = menghadap pintu */
+const inside = (id: OfficeId, level: number, lx: number, lz: number, ry = 0) => { const [x, z, y] = spotIn(id, level, lx, lz); return { x, z, y, ry: yawIn(id, ry) }; };
 
 export const NPCS: NpcDef[] = [
   // ================= PUSAT KOTA =================
@@ -257,9 +263,58 @@ export const NPCS: NpcDef[] = [
     self: ["I work at the co-working space. That's not my parcel.", 'Aku bekerja di co-working. Itu bukan paketku.'],
     chatter: [["A smile is the best first impression.", 'Senyum adalah kesan pertama terbaik.']],
   },
+  // ---- di dalam gedung (lantai & posisi dari world/officeMap.ts) ----
+  {
+    id: 'bagus', name: 'Mas Bagus', role: 'Café owner', ...inside('kopi', 0, 3.6, 0.6, W),
+    look: { skin: SK[2], hair: '#1f1a1c', hairStyle: 'short', top: '#2a9d8f', topStyle: 'shirt', apron: '#3b2418', bottom: '#2b2d42', shoes: '#111', beard: '#2b2024' },
+    self: ["I own this café. I have a beard and a dark brown apron.", 'Aku pemilik kafe ini. Aku berjanggut dan memakai celemek cokelat tua.'],
+    chatter: [["The best seats are on the roof!", 'Tempat duduk terbaik ada di atap!'], ["Fresh coffee, fresh ideas.", 'Kopi segar, ide segar.']],
+  },
+  {
+    id: 'vina', name: 'Mbak Vina', role: 'Receptionist', ...inside('tech', 0, -3.6, -0.2),
+    look: { skin: SK[0], hair: '#2b2024', hairStyle: 'bun', top: '#e9b824', topStyle: 'suit', trim: '#ffffff', bottom: '#2b2d42', shoes: '#111', skirt: true },
+    self: ["I'm the receptionist. I work on the first floor.", 'Aku resepsionis. Aku bekerja di lantai satu.'],
+    chatter: [["The lift is on the other side of the lobby.", 'Lift ada di sisi lain lobi.'], ["Welcome to the Tech Hub!", 'Selamat datang di Tech Hub!']],
+  },
+  {
+    id: 'reza', name: 'Pak Reza', role: 'Team leader', ...inside('tech', 3, 0.4, 2.4),
+    look: { skin: SK[1], hair: '#1f1a1c', hairStyle: 'short', glasses: '#d62828', top: '#7b2cbf', topStyle: 'hoodie', bottom: '#3d405b', shoes: '#f6f3ea' },
+    self: ["I'm the team leader in a purple hoodie.", 'Aku ketua tim berhoodie ungu.'],
+    chatter: [["I started here as an intern!", 'Dulu aku mulai di sini sebagai anak magang!'], ["The view from our roof is amazing.", 'Pemandangan dari atap kami luar biasa.']],
+  },
+  {
+    id: 'hana', name: 'Bu Hana', role: 'Bank manager', ...inside('bank', 0, -3.9, 0),
+    look: { skin: SK[1], hair: '#2b2024', hairStyle: 'bun', hijab: '#a2d2ff', top: '#264653', topStyle: 'suit', bottom: '#2b2d42', shoes: '#111', skirt: true },
+    self: ["I'm the bank manager. I'm behind the counter.", 'Aku manajer bank. Aku di belakang meja teller.'],
+    chatter: [["Save a little money every day.", 'Tabunglah sedikit uang setiap hari.']],
+  },
+  {
+    id: 'gatot', name: 'Pak Gatot', role: 'Vault guard', ...inside('bank', 2, 1.6, 2.6),
+    look: { skin: SK[4], hair: '#1f1a1c', hairStyle: 'short', hat: { type: 'police', color: '#1d3557' }, top: '#457b9d', topStyle: 'shirt', bottom: '#1d3557', shoes: '#111', width: 1.2, beard: '#1f1a1c' },
+    self: ["I guard the vault. I'm wearing a blue uniform.", 'Aku menjaga brankas. Aku memakai seragam biru.'],
+    chatter: [["Nobody passes without a key!", 'Tidak ada yang lewat tanpa kunci!']],
+  },
+  {
+    id: 'dara', name: 'Kak Dara', role: 'Designer', ...inside('cowork', 1, 2, 2),
+    look: { skin: SK[0], hair: '#9d4edd', hairStyle: 'ponytail', glasses: '#2b2a33', top: '#ff8fab', topStyle: 'tshirt', bottom: '#40688a', shoes: '#ffd166' },
+    self: ["I'm the designer with purple hair.", 'Aku desainer berambut ungu.'],
+    chatter: [["Every wall is a canvas!", 'Setiap dinding adalah kanvas!']],
+  },
+  {
+    id: 'rangga', name: 'Pak Rangga', role: 'Hotel manager', ...inside('hotel', 0, -3, -0.1),
+    look: { skin: SK[2], hair: '#1f1a1c', hairStyle: 'short', top: '#9d0208', topStyle: 'suit', trim: '#ffd166', bottom: '#2b2d42', shoes: '#111', tie: '#ffd166' },
+    self: ["I'm the hotel manager in a red suit.", 'Aku manajer hotel berjas merah.'],
+    chatter: [["Enjoy your stay at the Grand Hotel!", 'Selamat menikmati menginap di Grand Hotel!']],
+  },
+  {
+    id: 'nadine', name: 'Nadine', role: 'Singer', ...inside('hotel', 4, -0.8, 1.6),
+    look: { skin: SK[1], hair: '#3d2b1f', hairStyle: 'ponytail', hat: { type: 'sunhat', color: '#f6e2a8' }, top: '#e63946', topStyle: 'shirt', bottom: '#e63946', shoes: '#f6f3ea', skirt: true },
+    self: ["I'm the singer in a red dress and a sun hat.", 'Aku penyanyi bergaun merah dan bertopi lebar.'],
+    chatter: [["La la la... singing makes me happy!", 'La la la... bernyanyi membuatku bahagia!']],
+  },
   // ================= KAMPUNG WARGA =================
   {
-    id: 'pakrt', name: 'Pak RT Slamet', role: 'Neighborhood head', x: 107.5, z: 1.0, ry: W,
+    id: 'pakrt', name: 'Pak RT Slamet', role: 'Neighborhood head', x: 107.5, z: 1.0, y: 0, ry: W,
     look: { skin: SK[3], hair: '#d9d4c7', hairStyle: 'short', hat: { type: 'cap', color: '#1f1a1c' }, top: '#6b8f71', topStyle: 'shirt', bottom: '#3a3340', shoes: '#2b2a33', glasses: '#2b2a33', beard: '#d9d4c7' },
     self: ["I'm the head of this neighborhood. Welcome to our kampung!", 'Aku ketua RT di sini. Selamat datang di kampung kami!'],
     chatter: [["Our alleys are narrow, but our hearts are wide.", 'Gang kami sempit, tapi hati kami luas.'], ["Say 'excuse me' when you pass someone in the alley.", "Ucapkan 'excuse me' saat berpapasan di gang."]],
@@ -384,7 +439,7 @@ export const NPCS: NpcDef[] = [
   },
   // ================= KEBUN BINATANG =================
   {
-    id: 'nia', name: 'Mbak Nia', role: 'Zoo ticket seller', x: -104.6, z: 5.6, ry: N,
+    id: 'nia', name: 'Mbak Nia', role: 'Zoo ticket seller', x: -104.6, z: 5.6, y: 0, ry: N,
     look: { skin: SK[1], hair: '#2b2024', hairStyle: 'bun', hijab: '#74c69d', top: '#2d6a4f', topStyle: 'shirt', bottom: '#5e503f', shoes: '#3b2f2f', skirt: true },
     self: ["I sell the zoo tickets. That isn't for me.", 'Aku menjual tiket kebun binatang. Itu bukan untukku.'],
     chatter: [["Please don't feed the animals.", 'Tolong jangan memberi makan hewan.'], ["The penguins are the smallest animals here.", 'Pinguin adalah hewan terkecil di sini.']],
@@ -408,13 +463,13 @@ export const NPCS: NpcDef[] = [
     chatter: [["Shh! The lion is sleeping. Perfect photo!", 'Ssst! Singanya tidur. Foto yang sempurna!'], ["Orangutans are smarter than you think.", 'Orangutan lebih pintar daripada dugaanmu.']],
   },
   {
-    id: 'gilang', name: 'Gilang', role: 'Young visitor', x: -140.5, z: 3.7, ry: S,
+    id: 'gilang', name: 'Gilang', role: 'Young visitor', x: -140.5, z: 3.7, y: 0, ry: S,
     look: { skin: SK[2], hair: '#1f1a1c', hairStyle: 'spiky', top: '#ffd166', topStyle: 'tshirt', bottom: '#457b9d', shoes: '#e63946', scale: 0.8, bag: { type: 'backpack', color: '#2a9d8f' } },
     self: ["I'm just watching the penguins!", 'Aku cuma menonton pinguin!'],
     chatter: [["Penguins walk like my little brother!", 'Pinguin berjalan seperti adikku!'], ["Which animal do you like best?", 'Hewan mana yang paling kamu suka?']],
   },
   {
-    id: 'komang', name: 'Bli Komang', role: 'Reptile guide', x: -114.5, z: 3.7, ry: S,
+    id: 'komang', name: 'Bli Komang', role: 'Reptile guide', x: -114.5, z: 3.7, y: 0, ry: S,
     look: { skin: SK[4], hair: '#1f1a1c', hairStyle: 'short', hat: { type: 'headband', color: '#f4a261' }, top: '#f4a261', topStyle: 'shirt', bottom: '#6b4f3a', shoes: '#3b2f2f', beard: '#1f1a1c' },
     self: ["I look after the Komodo dragons. That's not for me.", 'Aku merawat komodo. Itu bukan untukku.'],
     chatter: [["Komodo dragons are the biggest lizards in the world.", 'Komodo adalah kadal terbesar di dunia.'], ["They look slow, but they can run fast!", 'Mereka kelihatan lambat, tapi bisa lari cepat!']],
@@ -427,7 +482,7 @@ export const NPCS: NpcDef[] = [
     chatter: [["Water the flowers in the morning.", 'Siram bunga di pagi hari.'], ["Roses are red, and these ones smell wonderful.", 'Mawar itu merah, dan yang ini harum sekali.']],
   },
   {
-    id: 'jaka', name: 'Pak Jaka', role: 'Boatman', x: -111.4, z: 40, ry: E,
+    id: 'jaka', name: 'Pak Jaka', role: 'Boatman', x: -111.4, z: 40, y: 0, ry: E,
     look: { skin: SK[4], hair: '#8d8d8d', hairStyle: 'short', hat: { type: 'captain', color: '#ffffff' }, top: '#ffffff', topStyle: 'tshirt', trim: '#1d4e89', bottom: '#1d4e89', shoes: '#f6f3ea', beard: '#8d8d8d' },
     self: ["I'm the boatman. I'm only waiting for passengers.", 'Aku tukang perahu. Aku cuma menunggu penumpang.'],
     chatter: [["The swan boats go around the island.", 'Perahu angsa berkeliling pulau.'], ["Sit down slowly, please. The boat moves!", 'Duduk pelan-pelan, ya. Perahunya bergoyang!']],
@@ -461,7 +516,7 @@ export const NPCS: NpcDef[] = [
     id: 'wiryo', name: 'Pak Wiryo', role: 'Tunnel keeper', x: -74.4, z: -26.6, ry: W,
     look: { skin: SK[3], hair: '#cfcfcf', hairStyle: 'short', beard: '#d9d4c7', hat: { type: 'beanie', color: '#5b4a6b' }, top: '#4a4038', topStyle: 'coat', trim: '#c9a24b', bottom: '#2f2b28', shoes: '#1f1b1a', held: 'cane' },
     self: ['I look after the tunnel gate. I never get parcels.', 'Aku menjaga gerbang trowongan. Aku tidak pernah dapat paket.'],
-    chatter: [['Stay near the candle stands. Ghosts hate the light!', 'Tetaplah dekat tempat lilin. Hantu benci cahaya!'], ['Is a ghost chasing you? Run! Ghosts are slower than you.', 'Dikejar hantu? Lari! Hantu lebih lambat darimu.'], ['Go into the library or the music room. Ghosts cannot follow you there.', 'Masuklah ke perpustakaan atau ruang musik. Hantu tidak bisa mengikutimu ke sana.']],
+    chatter: [['Stay near the candle stands. Ghosts hate the light!', 'Tetaplah dekat tempat lilin. Hantu benci cahaya!'], ['If you see a pocong, stop and look at it. It will go away!', 'Kalau melihat pocong, berhenti dan tatap dia. Dia akan pergi!'], ['Is the hairy giant chasing you? Run! He is slower than you.', 'Dikejar raksasa berbulu? Lari! Dia lebih lambat darimu.']],
   },
   {
     id: 'laras', name: 'Bu Laras', role: 'Museum curator', x: 98.6, z: -78.2, ry: W,

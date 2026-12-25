@@ -14,6 +14,7 @@ export const ICON = {
   jump: svg('<path d="M16 26V8M8 15l8-8 8 8"/>'),
   hand: svg('<path d="M10 17V8a2 2 0 014 0v7M14 14V6a2 2 0 014 0v8M18 14V8a2 2 0 014 0v10c0 6-4 10-9 10-4 0-6-3-8-6l-2-4a2 2 0 013-2l3 3"/>'),
   run: svg('<circle cx="20" cy="5" r="2.6" fill="#1d1a2b"/><path d="M8 14l5-4 6 1 3 6 5 1M13 10l-2 9-5 6M19 17l-3 6 4 5"/>'),
+  car: svg('<path d="M4 20v-4l4-1 4-6h9l4 6 3 1v4z" fill="#f4b41a"/><path d="M13 15h10"/><circle cx="10" cy="21" r="3" fill="#fffdf6"/><circle cx="23" cy="21" r="3" fill="#fffdf6"/>'),
   coin: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#f4c430" stroke="#1d1a2b" stroke-width="2.2"/><path d="M12 7v10M9.5 9.5h4a1.8 1.8 0 010 3.5h-3a1.8 1.8 0 000 3.5h4" stroke="#1d1a2b" stroke-width="1.8" fill="none"/></svg>',
   arrow: '<svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><path d="M20 4l10 26-10-6-10 6z" fill="#e9a23b" stroke="#1d1a2b" stroke-width="2.6" stroke-linejoin="round"/></svg>',
 };
@@ -63,6 +64,7 @@ export class Hud {
         </div>
         <div class="pointer-events-auto" id="prompt" style="display:none"></div>
         <div class="absolute right-24 bottom-6 flex gap-3 pointer-events-auto" id="touch-btns" style="display:none">
+          <button class="icon-btn" id="btn-ride" style="display:none" aria-label="Vehicle" title="Vehicle (G)">${ICON.car}<span class="kbd">G</span></button>
           <button class="icon-btn" id="btn-run" aria-label="Run">${ICON.run}<span class="kbd">Shift</span></button>
           <button class="icon-btn" id="btn-act" aria-label="Interact">${ICON.hand}<span class="kbd" id="kbd-act">F</span></button>
           <button class="icon-btn" id="btn-jump" aria-label="Jump">${ICON.jump}<span class="kbd">Spasi</span></button>
