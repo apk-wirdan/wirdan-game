@@ -1,0 +1,5 @@
+<resources>
+    <color name="brand">#3D9EE0</color>
+    <color name="icon_bg">#5CCFD0</color>
+    <style name="Theme.Wirdan" parent="android:Theme.Translucent.NoTitleBar" />
+</resources>

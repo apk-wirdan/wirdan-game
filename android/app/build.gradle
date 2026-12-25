@@ -1,0 +1,44 @@
+plugins { id 'com.android.application' }
+
+def host = property('gameHost')
+def keyFile = System.getenv('KEYSTORE_FILE')
+
+android {
+    namespace 'com.wirdan.game'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId property('appId')
+        minSdk 23
+        targetSdk 36
+        versionCode property('versionCode').toInteger()
+        versionName property('versionName')
+        manifestPlaceholders = [gameHost: host]
+        resValue 'string', 'launch_url', "https://${host}/"
+        resValue 'string', 'asset_statements',
+            "[{ \\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": { \\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${host}\\\" } }]"
+    }
+    signingConfigs {
+        if (keyFile) release {
+            storeFile file(keyFile)
+            storePassword System.getenv('KEYSTORE_PASSWORD')
+            keyAlias 'upload'
+            keyPassword System.getenv('KEYSTORE_PASSWORD')
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (keyFile) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2'
+}
