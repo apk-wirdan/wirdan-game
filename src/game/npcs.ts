@@ -3,6 +3,7 @@ import { buildCharacter, Animator, type BuiltCharacter } from '../engine/charact
 import { curve } from '../engine/materials';
 import type { PhysicsWorld } from '../engine/physics';
 import type { City } from '../world/city';
+import { TUNNEL_Y } from '../world/tunnelMap';
 import { NPCS, type NpcDef } from './data/npcs';
 
 function markerTexture(text: string, bg: string): THREE.CanvasTexture {
@@ -47,7 +48,7 @@ export class NpcActor {
       const b = city.benches[def.bench];
       x = b.x; z = b.z; ry = b.ry;
     }
-    const y = def.pose === 'sit' && def.bench ? 0 : world.groundAt(x, z);
+    const y = def.under ? TUNNEL_Y : def.pose === 'sit' && def.bench ? 0 : world.groundAt(x, z);
     this.pos.set(x, def.bench ? city.heightAt(x, z) : y, z);
     this.ch.root.position.copy(this.pos);
     this.baseRy = this.yaw = ry;

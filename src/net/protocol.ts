@@ -28,7 +28,9 @@ export type ClientMessage =
   | { t: 'mission'; id: string; step: number; ev: MissionEvent }
   /** minta server memilihkan misi yang paling sedikit dikerjakan pemain lain */
   | { t: 'claim'; ids: string[] }
-  | { t: 'chat'; text: string };
+  | { t: 'chat'; text: string }
+  /** laporkan pemain lain ke admin */
+  | { t: 'report'; id: string; reason: ReportReason };
 
 export type ServerMessage =
   | { t: 'welcome'; id: string; players: PublicPlayer[]; chat: ChatMessage[] }
@@ -41,10 +43,15 @@ export type ServerMessage =
   | { t: 'chat'; msg: ChatMessage }
   /** ganti isi kotak chat (admin membersihkan chat / menghapus pemain) */
   | { t: 'history'; chat: ChatMessage[] }
-  | { t: 'notice'; kind: 'filtered' | 'slow' };
+  | { t: 'notice'; kind: 'filtered' | 'slow' | 'reported' | 'report_failed' };
 
 export const ANIMS = ['Idle', 'Walk', 'Run', 'Jump', 'Interact', 'Sit', 'Talk'];
+/** alasan laporan yang bisa dipilih pemain */
+export const REPORT_REASONS = { chat: 'Chat kasar atau tidak pantas', ganggu: 'Mengganggu atau mengancam', pribadi: 'Meminta data pribadi', nama: 'Nama tidak pantas' } as const;
+export type ReportReason = keyof typeof REPORT_REASONS;
 export const MAX_CHAT = 160;
+/** batas ketinggian pemain: trowongan bawah tanah … puncak kereta gantung */
+export const Y_RANGE = [-46, 60] as const;
 
 /** kode penutupan WebSocket khusus game */
 export const CLOSE_REPLACED = 4001;

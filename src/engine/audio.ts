@@ -13,6 +13,11 @@ export class AudioSystem {
   private beat = 0;
   musicOn = true;
   private musicVol = 0.5;
+  /** suasana trowongan: musik diganti dengung rendah, angin, dan tetesan air */
+  private caveBus: GainNode | null = null;
+  private caveOn = false;
+  private caveTimer = 0;
+  private get bgm(): number { return this.musicOn && !this.caveOn ? this.musicVol : 0; }
 
   start(): void {
     if (this.ctx) { void this.ctx.resume(); return; }
@@ -26,7 +31,7 @@ export class AudioSystem {
     lp.type = 'lowpass';
     lp.frequency.value = 2600;
     this.musicBus = ctx.createGain();
-    this.musicBus.gain.value = this.musicOn ? this.musicVol : 0;
+    this.musicBus.gain.value = this.bgm;
     this.musicBus.connect(lp);
     lp.connect(this.master);
     this.sfxBus = ctx.createGain();
@@ -53,12 +58,79 @@ export class AudioSystem {
 
   setMusic(on: boolean): void {
     this.musicOn = on;
-    if (this.ctx) this.musicBus.gain.setTargetAtTime(on ? this.musicVol : 0, this.ctx.currentTime, 0.3);
+    if (this.ctx) this.musicBus.gain.setTargetAtTime(this.bgm, this.ctx.currentTime, 0.3);
   }
 
   /** kecilkan musik saat suara (TTS) diputar */
   duck(on: boolean): void {
-    if (this.ctx && this.musicOn) this.musicBus.gain.setTargetAtTime(on ? this.musicVol * 0.25 : this.musicVol, this.ctx.currentTime, 0.15);
+    if (this.ctx && this.musicOn) this.musicBus.gain.setTargetAtTime(on ? this.bgm * 0.25 : this.bgm, this.ctx.currentTime, 0.15);
+  }
+
+  // ---------- trowongan ----------
+  setCave(on: boolean): void {
+    if (this.caveOn === on) return;
+    this.caveOn = on;
+    const ctx = this.ctx;
+    if (!ctx) return;
+    this.musicBus.gain.setTargetAtTime(this.bgm, ctx.currentTime, 0.4);
+    if (on && !this.caveBus) this.buildCave(ctx);
+    this.caveBus!.gain.setTargetAtTime(on ? 0.8 : 0, ctx.currentTime, 0.6);
+    clearInterval(this.caveTimer);
+    if (on) this.caveTimer = window.setInterval(() => {
+      const r = Math.random();
+      if (r < 0.34) this.sfx('drip', 0.3 + Math.random() * 0.7);
+      else if (r < 0.4) this.sfx('whisper', 0.6);
+      else if (r < 0.43) this.sfx('creak', 0.6);
+    }, 1300);
+  }
+
+  private buildCave(ctx: AudioContext): void {
+    const bus = (this.caveBus = ctx.createGain());
+    bus.gain.value = 0;
+    bus.connect(this.master);
+    // dengung sumbang yang naik-turun pelan
+    for (const [f, v, lfo] of [[41, 0.2, 0.07], [43.6, 0.17, 0.05], [82.8, 0.05, 0.11], [116.5, 0.022, 0.09]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain();
+      o.type = f > 80 ? 'triangle' : 'sine';
+      o.frequency.value = f;
+      g.gain.value = v;
+      l.frequency.value = lfo;
+      lg.gain.value = v * 0.6;
+      l.connect(lg).connect(g.gain);
+      o.connect(g).connect(bus);
+      o.start(); l.start();
+    }
+    const wind = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), wg = ctx.createGain(), wl = ctx.createOscillator(), wlg = ctx.createGain();
+    wind.buffer = this.noise;
+    wind.loop = true;
+    bp.type = 'bandpass';
+    bp.frequency.value = 380;
+    bp.Q.value = 4;
+    wg.gain.value = 0.09;
+    wl.frequency.value = 0.08;
+    wlg.gain.value = 210;
+    wl.connect(wlg).connect(bp.frequency);
+    wind.connect(bp).connect(wg).connect(bus);
+    wind.start(); wl.start();
+  }
+
+  /** nada yang meluncur dari f0 ke f1 (Hz), untuk jeritan, tawa, dan geraman */
+  private slide(f0: number, f1: number, t: number, dur: number, vol: number, type: OscillatorType, wobble = 0): void {
+    const ctx = this.ctx!, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    if (wobble) {
+      const l = ctx.createOscillator(), lg = ctx.createGain();
+      l.frequency.value = 27; lg.gain.value = wobble;
+      l.connect(lg).connect(o.frequency);
+      l.start(t); l.stop(t + dur + 0.05);
+    }
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + Math.min(0.04, dur / 4));
+    g.gain.exponentialRampToValueAtTime(0.0006, t + dur);
+    o.connect(g).connect(this.sfxBus);
+    o.start(t); o.stop(t + dur + 0.05);
   }
 
   // ---------- musik ----------
@@ -143,7 +215,8 @@ export class AudioSystem {
   private hat(t: number, v: number): void { this.noiseHit(t, 0.05, v, 'highpass', 7000); }
 
   // ---------- efek suara ----------
-  sfx(name: 'click' | 'pickup' | 'deliver' | 'correct' | 'wrong' | 'coin' | 'jump' | 'splash' | 'complete' | 'voice' | 'levelup' | 'honk' | 'beep' | 'boing' | 'ride', vol = 1): void {
+  sfx(name: 'click' | 'pickup' | 'deliver' | 'correct' | 'wrong' | 'coin' | 'jump' | 'splash' | 'complete' | 'voice' | 'levelup' | 'honk' | 'beep' | 'boing' | 'ride'
+    | 'scream' | 'shriek' | 'whisper' | 'giggle' | 'growl' | 'hop' | 'step' | 'scrape' | 'drip' | 'creak' | 'heart' | 'match' | 'blow' | 'gate', vol = 1): void {
     const ctx = this.ctx;
     if (!ctx) return;
     const t = ctx.currentTime + 0.01;
@@ -169,6 +242,25 @@ export class AudioSystem {
         break;
       case 'boing': seq([60, 67, 74, 79], 0.04, 0.2, 0.16, 'sine'); break;
       case 'ride': seq([72, 76, 79, 84, 88], 0.06, 0.3, 0.14); break;
+      case 'scream': // kejutan: tumbukan rendah + paduan jeritan sumbang
+        this.noiseHit(t, 0.9, 0.42 * vol, 'bandpass', 2300, b);
+        this.noiseHit(t, 0.5, 0.5 * vol, 'lowpass', 180, b);
+        for (const [f0, f1] of [[720, 1650], [765, 1540], [1130, 2250], [510, 1190]]) this.slide(f0, f1, t, 0.95, 0.1 * vol, 'sawtooth', 70);
+        this.slide(95, 38, t, 1.1, 0.42 * vol, 'sine');
+        break;
+      case 'shriek': for (const f of [880, 932]) this.slide(f, f * 2.1, t, 0.8, 0.085 * vol, 'sawtooth', 50); this.noiseHit(t, 0.7, 0.13 * vol, 'highpass', 2600, b); break;
+      case 'whisper': for (let k = 0; k < 5; k++) this.noiseHit(t + k * (0.12 + Math.random() * 0.1), 0.13, 0.07 * vol, 'bandpass', 2200 + Math.random() * 2600, b); break;
+      case 'giggle': for (let k = 0; k < 6; k++) this.slide(900 + (k % 2) * 210 - k * 28, 660 - k * 20, t + k * 0.12, 0.1, 0.1 * vol, 'triangle', 20); break;
+      case 'growl': for (const f of [74, 79, 111]) this.slide(f, f * 0.62, t, 1.3, 0.2 * vol, 'sawtooth', 16); this.noiseHit(t, 1.1, 0.24 * vol, 'lowpass', 320, b); break;
+      case 'hop': if (vol > 0.02) { this.slide(110, 45, t, 0.16, 0.42 * vol, 'sine'); this.noiseHit(t, 0.09, 0.2 * vol, 'lowpass', 700, b); } break;
+      case 'step': if (vol > 0.02) { this.slide(70, 32, t, 0.26, 0.55 * vol, 'sine'); this.noiseHit(t, 0.14, 0.18 * vol, 'lowpass', 260, b); } break;
+      case 'scrape': if (vol > 0.02) this.noiseHit(t, 0.75, 0.2 * vol, 'bandpass', 950, b); break;
+      case 'drip': this.slide(1500 + Math.random() * 700, 620, t, 0.07, 0.07 * vol, 'sine'); this.slide(1300, 560, t + 0.17, 0.06, 0.022 * vol, 'sine'); break;
+      case 'creak': this.slide(190, 260, t, 0.7, 0.035 * vol, 'sawtooth', 30); break;
+      case 'heart': for (const dt of [0, 0.2]) this.slide(64, 40, t + dt, 0.17, 0.5 * vol, 'sine'); break;
+      case 'match': this.noiseHit(t, 0.32, 0.2 * vol, 'highpass', 3200, b); this.noiseHit(t + 0.1, 0.5, 0.09 * vol, 'bandpass', 900, b); break;
+      case 'blow': this.noiseHit(t, 0.5, 0.28 * vol, 'bandpass', 600, b); break;
+      case 'gate': this.slide(88, 52, t, 1.1, 0.16 * vol, 'sawtooth', 9); this.noiseHit(t + 0.85, 0.5, 0.36 * vol, 'lowpass', 240, b); break;
       case 'levelup': seq([72, 76, 79, 84, 79, 84, 91], 0.08, 0.4, 0.16); break;
     }
   }

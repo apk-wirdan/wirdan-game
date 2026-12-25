@@ -22,7 +22,7 @@ const PLAYERS_MS = 30_000;
 
 const when = (t: number | null) => (t ? new Date(t).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 const zoneName = (z: string | null) => ZONES[z as ZoneId]?.nameId ?? '—';
-const place = (x: number, z: number) => `${zoneName(zoneAt(x, z))}<small>x ${Math.round(x)}, z ${Math.round(z)}</small>`;
+const place = (x: number, z: number, zone: string | null) => `${zoneName(zone)}<small>x ${Math.round(x)}, z ${Math.round(z)}</small>`;
 const title = (id: string | null) => (id ? MISSION_BY_ID[id]?.title ?? id : '—');
 
 function mission(id: string | null, step: number, done: boolean, at: number | null): string {
@@ -38,6 +38,7 @@ const LOG_TEXT: Record<string, (l: Log) => string> = {
   pindah: (l) => `pindah ke ${zoneName(l.zone)}`,
   misi_mulai: (l) => `mengerjakan misi <b>${esc(title(l.detail))}</b>`,
   misi_selesai: (l) => `menyelesaikan misi <b>${esc(title(l.detail))}</b> 🎉`,
+  lapor: (l) => `🚩 <b>dilaporkan</b>: ${esc(l.detail ?? '')}`,
   chat: (l) => `💬 ${esc(l.detail ?? '')}${l.original ? `<span class="orig">Teks asli: ${esc(l.original)}</span>` : ''}`,
 };
 
@@ -77,7 +78,7 @@ function dashboard(email: string): void {
       <section class="panel"><div class="head"><h2>Lokasi pemain</h2></div><canvas id="map"></canvas></section>
       <section class="panel"><div class="head"><h2 id="log-title">Log semua pemain</h2>
         <div class="tools"><button id="all" hidden>Semua pemain</button>
-        <select id="type" aria-label="Jenis log"><option value="">Semua</option><option value="misi">Misi</option><option value="chat">Chat</option><option value="disensor">Chat disensor</option><option value="pindah">Pindah lokasi</option><option value="masuk">Masuk</option><option value="keluar">Keluar</option><option value="daftar">Daftar</option></select>
+        <select id="type" aria-label="Jenis log"><option value="">Semua</option><option value="misi">Misi</option><option value="chat">Chat</option><option value="lapor">Laporan pemain</option><option value="disensor">Chat disensor</option><option value="pindah">Pindah lokasi</option><option value="masuk">Masuk</option><option value="keluar">Keluar</option><option value="daftar">Daftar</option></select>
         <button id="clear" class="danger" disabled>🧹 Bersihkan log</button></div></div>
         <p id="log-note" class="on" role="status" hidden></p>
         <div id="bio"></div>
@@ -124,7 +125,7 @@ function dashboard(email: string): void {
         <td><b>${esc(p.name)}</b><small>${esc(p.email)}</small><small>Daftar ${when(p.created_at)}</small></td>
         <td>${p.age}</td><td class="address">${esc(p.address)}</td>
         <td>${l ? '<span class="on">● Online</span>' : `<span class="off">Offline</span><small>${when(p.seen_at)}</small>`}${p.blocked ? '<small class="err">⛔ Diblokir</small>' : ''}</td>
-        <td>${l ? place(l.x, l.z) : p.x !== null && p.z !== null ? place(p.x, p.z) : '—'}</td>
+        <td>${l ? place(l.x, l.z, zoneAt(l.x, l.z, l.y)) : p.x !== null && p.z !== null ? place(p.x, p.z, p.zone) : '—'}</td>
         <td>${current ? mission(l!.mission, l!.step, false, null) : mission(p.mission_id, l?.step ?? p.mission_step ?? 0, p.mission_state === 'done', p.mission_at)}</td>
         <td>Lv ${p.level ?? 1}<small>${p.missions_done ?? 0} misi selesai</small></td>
         <td><div class="tools"><button data-act="${p.blocked ? 'unblock' : 'block'}">${p.blocked ? 'Buka blokir' : 'Blokir'}</button><button data-act="delete" class="danger">Hapus</button></div></td></tr>`;
@@ -134,8 +135,9 @@ function dashboard(email: string): void {
   };
   /** posisi sekarang (online) atau terakhir (offline) di dalam kota */
   const spot = (p: Row) => {
-    const at = live.get(p.id) ?? p;
-    return at.x !== null && at.z !== null ? { x: at.x, z: at.z } : null;
+    const l = live.get(p.id);
+    if (l) return { x: l.x, z: l.z, zone: zoneAt(l.x, l.z, l.y) as string };
+    return p.x !== null && p.z !== null ? { x: p.x, z: p.z, zone: p.zone } : null;
   };
   const drawLive = () => {
     const p = players.find((x) => x.id === selected);
@@ -149,7 +151,7 @@ function dashboard(email: string): void {
     const row = (k: string, v: string) => `<dt>${k}</dt><dd>${v}</dd>`;
     $('bio').innerHTML = `<dl class="bio">${row('Nama', esc(p.name))}${row('Email', esc(p.email))}${row('Umur', `${p.age} tahun`)}${row('Alamat', esc(p.address))}
       ${row('Terdaftar', when(p.created_at))}${row('Status', on ? '<span class="on">● Online</span>' : `Offline, terakhir ${when(p.seen_at)}`)}
-      ${row(on ? 'Lokasi sekarang' : 'Lokasi terakhir', at ? `${place(at.x, at.z)}<small>Ditandai ★ di peta</small>` : 'Belum pernah masuk kota')}</dl>`;
+      ${row(on ? 'Lokasi sekarang' : 'Lokasi terakhir', at ? `${place(at.x, at.z, at.zone)}<small>Ditandai ★ di peta</small>` : 'Belum pernah masuk kota')}</dl>`;
   };
   const drawLogs = () => {
     $<HTMLButtonElement>('clear').disabled = !logs.length;

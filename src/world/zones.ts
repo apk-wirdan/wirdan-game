@@ -1,7 +1,7 @@
 /** Pembagian area kota. Tanpa Three.js agar bisa dipakai juga oleh Worker dan panel admin. */
-export type ZoneId = 'downtown' | 'harbor' | 'park' | 'office' | 'kampung' | 'funfair' | 'school' | 'station' | 'zoo' | 'garden';
+export type ZoneId = 'downtown' | 'harbor' | 'park' | 'office' | 'kampung' | 'funfair' | 'school' | 'station' | 'zoo' | 'garden' | 'tunnel';
 
-export const ZONES: Record<ZoneId, { name: string; nameId: string; theme: string; color: string; center: [number, number] }> = {
+export const ZONES: Record<ZoneId, { name: string; nameId: string; theme: string; color: string; center: [number, number]; /** di bawah tanah: tidak digambar di peta kota */ under?: boolean }> = {
   downtown: { name: 'City Center', nameId: 'Pusat Kota', theme: 'Daily Life', color: '#e07a5f', center: [0, 0] },
   harbor: { name: 'Harbor', nameId: 'Pelabuhan', theme: 'Travel & Directions', color: '#3d8fc4', center: [10, 60] },
   park: { name: 'Hill Park', nameId: 'Taman Bukit', theme: 'Nature & Idioms', color: '#4f9d5a', center: [-50, -75] },
@@ -12,9 +12,14 @@ export const ZONES: Record<ZoneId, { name: string; nameId: string; theme: string
   station: { name: 'Cable Car Station', nameId: 'Stasiun Kereta Gantung', theme: 'Time & Schedules', color: '#6d597a', center: [-80, -18] },
   zoo: { name: 'City Zoo', nameId: 'Kebun Binatang', theme: 'Animals & Comparisons', color: '#b5651d', center: [-126, 2] },
   garden: { name: 'Flower Garden', nameId: 'Taman Bunga', theme: 'Flowers & Weather', color: '#b5446e', center: [-126, 42] },
+  tunnel: { name: 'Underground Tunnel', nameId: 'Trowongan Bawah Tanah', theme: 'Mystery & Courage', color: '#5a3d7a', center: [6, -40], under: true },
 };
 
-export function zoneAt(x: number, z: number): ZoneId {
+/** true bila ketinggian `y` berada di trowongan bawah tanah, bukan di kota */
+export const isUnder = (y: number): boolean => y < -20;
+
+export function zoneAt(x: number, z: number, y = 0): ZoneId {
+  if (isUnder(y)) return 'tunnel';
   if (x > 100) return z < -42.4 ? 'funfair' : 'kampung';
   if (x < -100) return z < -42.4 ? 'school' : z < 12.5 ? 'zoo' : 'garden';
   if (x < -61 && z > -32 && z < -5) return 'station'; // sudut barat laut Pusat Kota

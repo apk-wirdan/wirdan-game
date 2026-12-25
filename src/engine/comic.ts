@@ -271,6 +271,14 @@ export class ComicPipeline {
     r.render(this.quadScene, this.quadCam);
   }
 
+  /** suasana gelap: hitam benar-benar hitam, dan tinta tidak lebih terang dari kegelapan */
+  setDark(on: boolean): void {
+    const u = this.quadMat.uniforms;
+    u.uInk.value.set(on ? '#030204' : '#262a38');
+    u.uShadowLift.value.set(...(on ? [0.012, 0.01, 0.018] : [0.13, 0.15, 0.2]) as [number, number, number]);
+    u.uPaper.value.set(...(on ? [1.0, 0.97, 0.9] : [1.0, 0.992, 0.955]) as [number, number, number]);
+  }
+
   dispose(): void {
     this.colorRT.dispose();
     this.geoRT.dispose();

@@ -20,9 +20,9 @@ export class SignAtlas {
   private uv: number[] = [];
   private idx: number[] = [];
 
-  constructor() {
+  constructor(private readonly h = H) {
     this.canvas.width = W;
-    this.canvas.height = H;
+    this.canvas.height = h;
     this.ctx = this.canvas.getContext('2d')!;
   }
 
@@ -37,14 +37,14 @@ export class SignAtlas {
     this.slots.set(key, i);
     const sx = (i % COLS) * SLOT_W;
     const sy = Math.floor(i / COLS) * SLOT_H;
-    if (sy + SLOT_H > H) console.error(`[signs] atlas penuh: "${text}"`);
+    if (sy + SLOT_H > this.h) console.error(`[signs] atlas penuh: "${text}"`);
     if (old === undefined) this.draw(text, sx, sy, bg, fg);
 
     const h = w / 4;
     const base = this.pos.length / 3;
     const corners: [number, number][] = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]];
     const u0 = sx / W, u1 = (sx + SLOT_W) / W;
-    const v0 = sy / H, v1 = (sy + SLOT_H) / H;
+    const v0 = sy / this.h, v1 = (sy + SLOT_H) / this.h;
     const uvs = [[u0, v1], [u1, v1], [u1, v0], [u0, v0]];
     const p = new THREE.Vector3();
     corners.forEach(([x, y], k) => {
@@ -73,7 +73,8 @@ export class SignAtlas {
     c.fillText(text, sx + SLOT_W / 2, sy + SLOT_H / 2 + 6);
   }
 
-  build(): THREE.Mesh {
+  /** `lit` = papan ikut gelap/terang oleh lampu (dipakai di trowongan) */
+  build(lit = false): THREE.Mesh {
     console.info(`[signs] ${this.n} papan`);
     const tex = new THREE.CanvasTexture(this.canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -83,7 +84,8 @@ export class SignAtlas {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setIndex(this.idx);
-    const mat = patchCurved(new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+    if (lit) g.computeVertexNormals();
+    const mat = patchCurved(lit ? new THREE.MeshLambertMaterial({ map: tex }) : new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
     const mesh = new THREE.Mesh(g, mat);
     mesh.frustumCulled = false;
     mesh.name = 'signs';

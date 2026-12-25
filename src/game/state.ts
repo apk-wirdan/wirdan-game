@@ -16,12 +16,16 @@ export interface SaveState {
   phrases: string[];
   stats: { deliveries: number; correct: number; wrong: number; hints: number };
   pos: [number, number, number] | null;
-  settings: { music: boolean; voice: boolean; hints: boolean; quality: 'high' | 'low'; style: 'comic' | 'classic'; keys: 'asde' | 'wasd' };
+  settings: { music: boolean; voice: boolean; hints: boolean; quality: 'high' | 'low'; style: 'comic' | 'classic'; keys: 'asde' | 'wasd'; /** adegan hantu menerkam layar + jeritan */ scare: boolean };
   started: boolean;
   /** versi peta tempat `pos` disimpan (2 = stasiun pindah, ada kebun binatang & taman bunga) */
   map?: number;
   /** misi pembuka yang dibagikan server (terbuka tanpa menunggu m1) */
   start?: string;
+  /** bagian trowongan yang sudah dijelajahi (hex, satu bit per sel) */
+  cave?: string;
+  /** gerbang tempat pemain terakhir memasuki trowongan */
+  caveFrom?: 'west' | 'east';
 }
 
 export function newSave(): SaveState {
@@ -31,7 +35,7 @@ export function newSave(): SaveState {
     missions: {}, tracked: 'm1', bag: [], words: [], phrases: [],
     stats: { deliveries: 0, correct: 0, wrong: 0, hints: 0 },
     pos: null,
-    settings: { music: true, voice: true, hints: true, quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high', style: 'comic', keys: 'asde' },
+    settings: { music: true, voice: true, hints: true, quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high', style: 'comic', keys: 'asde', scare: true },
     started: false, map: 2,
   };
 }
@@ -152,6 +156,8 @@ export class SaveManager {
     this.timer = window.setTimeout(() => void this.flush(), Math.max(2500, this.lastFlush + REMOTE_EVERY - Date.now()));
   }
 
+  /** akun dihapus: buang juga salinan progres di perangkat ini */
+  forget(): void { this.stop(); try { localStorage.removeItem(this.key); } catch { /* penyimpanan diblokir */ } }
   /** akun dibuka di tempat lain: berhenti menyimpan agar tidak menimpa progres di sana */
   stop(): void { this.stopped = true; clearTimeout(this.timer); }
 

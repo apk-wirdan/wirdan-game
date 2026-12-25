@@ -11,7 +11,10 @@ import { VOCAB } from './data/vocab';
 import { saves, levelInfo, type MissionProgress } from './state';
 import { ZONES, zoneAt, type City } from '../world/city';
 import type { NpcActor } from './npcs';
-import { drawMap } from '../ui/map';
+import { drawMap, drawTunnelMap } from '../ui/map';
+import { isUnder } from '../world/zones';
+import { GATES, TUNNEL_Y } from '../world/tunnelMap';
+import { wasVisited } from './underground';
 import { outfitPreview } from '../ui/outfitPreview';
 import { mountStylePicker } from '../ui/stylePicker';
 import { wearStyle } from './data/styles';
@@ -35,6 +38,9 @@ for (const m of MISSIONS) for (const s of m.steps) {
   if (s.type === 'choice' && s.gives) PARCELS[s.gives.id] = s.gives;
 }
 
+/** `under` = titiknya di trowongan, bukan di kota */
+interface Target { x: number; z: number; label: string; under?: boolean }
+
 const WIRA: Speaker = { name: 'Wira', role: 'Courier', seed: 3 };
 
 export class Game {
@@ -52,7 +58,7 @@ export class Game {
   /** meminta server memilih misi yang belum dikerjakan pemain lain; null bila tidak tersambung */
   claimMission: (ids: string[]) => Promise<string | null> = async () => null;
   /** pemain lain untuk peta kota */
-  others: () => { x: number; z: number; name: string }[] = () => [];
+  others: () => { x: number; y: number; z: number; name: string }[] = () => [];
   private assigning = false;
   private reported: string | null = null;
 
@@ -415,7 +421,7 @@ export class Game {
         new THREE.BoxGeometry(w, h, d),
         new THREE.MeshToonMaterial({ color: col, emissive: col.clone().multiplyScalar(0.25) }),
       );
-      const base = this.city.heightAt(x, z);
+      const base = st.under ? TUNNEL_Y : this.city.heightAt(x, z);
       mesh.position.set(x, base + (st.lift ?? (isBook ? 0.9 : 0.6)), z);
       mesh.userData = { i, mid: m.id, baseY: mesh.position.y };
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.06, 6, 24), new THREE.MeshBasicMaterial({ color: '#ffd166' }));
@@ -431,7 +437,8 @@ export class Game {
   update(dt: number, t: number): void {
     const pos = this.player.position;
     // zona
-    const z = zoneAt(pos.x, pos.z);
+    const under = isUnder(pos.y);
+    const z = zoneAt(pos.x, pos.z, pos.y);
     if (z !== this.zone) {
       this.zone = z;
       const Z = ZONES[z];
@@ -452,7 +459,7 @@ export class Game {
         const st = this.step(m);
         if (st?.type === 'listen') {
           const spot = this.city.spots[st.spot];
-          if (spot && Math.hypot(pos.x - spot.x, pos.z - spot.z) < spot.r) void this.arriveListen(m, st);
+          if (spot && isUnder(spot.y) === under && Math.hypot(pos.x - spot.x, pos.z - spot.z) < spot.r) void this.arriveListen(m, st);
         }
       }
       for (const c of this.collectables) {
@@ -503,7 +510,7 @@ export class Game {
     this.busy = true;
     try {
       audio.sfx('correct');
-      this.reward(10, 0, 'brave rider!');
+      this.reward(10, 0, id === 'tunnel' ? 'you crossed the tunnel!' : 'brave rider!');
       if (st.after?.length) await this.hud.say(this.speaker(st.npc), st.after, this.s.settings.voice);
       await this.advance(m);
     } finally {
@@ -525,16 +532,32 @@ export class Game {
     }
   }
 
-  private targetOf(m: Mission): { x: number; z: number; label: string } | null {
+  /** tujuan langkah misi; bila tujuannya di lapisan lain (kota ↔ trowongan), arahkan ke gerbang yang pas */
+  private targetOf(m: Mission): Target | null {
+    const t = this.rawTarget(m);
+    if (!t) return null;
+    const here = this.player.position, below = isUnder(here.y);
+    if (!!t.under === below) return t;
+    const to = below ? t : here;
+    const g = Object.values(GATES).sort((a, b) => Math.hypot(a.x - to.x, a.z - to.z) - Math.hypot(b.x - to.x, b.z - to.z))[0];
+    return below ? { x: g.foot.x, z: g.foot.z, label: g.label.replace('gate', 'exit'), under: true } : { x: g.x, z: g.z, label: g.label };
+  }
+
+  private rawTarget(m: Mission): Target | null {
     const st = this.step(m);
     if (!st) return null;
-    const npc = (id: string) => ({ x: this.npcs[id].pos.x, z: this.npcs[id].pos.z, label: NPC_BY_ID[id].name });
+    const npc = (id: string) => ({ x: this.npcs[id].pos.x, z: this.npcs[id].pos.z, label: NPC_BY_ID[id].name, under: isUnder(this.npcs[id].pos.y) });
     const hinted = this.hintKey === `${m.id}:${this.prog(m.id).step}`;
     switch (st.type) {
       case 'talk': case 'pickup': case 'choice': return npc(st.npc);
       case 'deliver': return hinted ? npc(st.target) : null;
-      case 'listen': { const sp = this.city.spots[st.spot]; return hinted ? { x: sp.x, z: sp.z, label: sp.label } : null; }
+      case 'listen': { const sp = this.city.spots[st.spot]; return hinted ? { x: sp.x, z: sp.z, label: sp.label, under: isUnder(sp.y) } : null; }
       case 'ride': {
+        if (st.ride === 'tunnel') {
+          // masuk dari satu gerbang, keluar dari gerbang yang lain
+          const inside = isUnder(this.player.position.y), g = inside && this.s.caveFrom === 'east' ? GATES.west : inside ? GATES.east : GATES.west;
+          return inside ? { x: g.foot.x, z: g.foot.z, label: g.label.replace('gate', 'exit'), under: true } : { x: g.x, z: g.z, label: g.label };
+        }
         // kereta gantung punya dua stasiun: tunjukkan yang terdekat
         const here = this.player.position;
         const near = this.city.rides.filter((r) => r.id === st.ride).map((r) => ({ x: r.spot.x, z: r.spot.z, label: r.name }))
@@ -546,7 +569,7 @@ export class Game {
         if (!hinted) return null;
         const p = this.prog(m.id);
         const i = st.items.findIndex((_, k) => !(p.got & (1 << k)));
-        return i >= 0 ? { x: st.items[i][0], z: st.items[i][1], label: st.what } : null;
+        return i >= 0 ? { x: st.items[i][0], z: st.items[i][1], label: st.what, under: st.under } : null;
       }
       default: return null;
     }
@@ -657,17 +680,23 @@ export class Game {
   }
 
   openMap(): void {
-    this.hud.modal(`<div class="flex justify-between items-start gap-2"><div><h2>City Map</h2><div class="opacity-70 text-[16px]">Peta kota · ▲ = kamu · ★ = tracked job · ● = pemain lain</div></div><button class="ink-btn" data-close>Close ✕</button></div>
-      <canvas id="map-canvas" class="w-full mt-2" style="border:2.5px solid #1d1a2b;border-radius:4px;aspect-ratio:1/1;max-height:70vh;background:#5fb0cc"></canvas>`);
+    const under = isUnder(this.player.position.y);
+    const others = this.others().filter((o) => isUnder(o.y) === under);
+    this.hud.modal(`<div class="flex justify-between items-start gap-2"><div><h2>${under ? 'Tunnel Map' : 'City Map'}</h2><div class="opacity-70 text-[16px]">${under ? 'Peta trowongan · hanya lorong yang sudah kamu lewati yang tergambar' : 'Peta kota'} · ▲ = kamu · ★ = tracked job · ● = pemain lain</div></div><button class="ink-btn" data-close>Close ✕</button></div>
+      <canvas id="map-canvas" class="w-full mt-2" style="border:2.5px solid #1d1a2b;border-radius:4px;aspect-ratio:${under ? '94/54' : '1/1'};max-height:70vh;background:${under ? '#1b1613' : '#5fb0cc'}"></canvas>`);
     const cv = document.getElementById('map-canvas') as HTMLCanvasElement;
     const m = this.s.tracked ? MISSION_BY_ID[this.s.tracked] : null;
     const st = m ? this.step(m) : undefined;
     let star: { x: number; z: number } | null = null;
     if (m && st) {
       const tgt = this.targetOf(m);
-      star = tgt ?? (st.type === 'deliver' || st.type === 'listen' ? null : { x: ZONES[m.zone].center[0], z: ZONES[m.zone].center[1] });
+      star = tgt ?? (st.type === 'deliver' || st.type === 'listen' || m.zone === 'tunnel' ? null : { x: ZONES[m.zone].center[0], z: ZONES[m.zone].center[1] });
     }
-    requestAnimationFrame(() => drawMap(cv, this.city.map, this.player.position, this.cameraYaw, star, this.others()));
+    if (under) {
+      requestAnimationFrame(() => drawTunnelMap(cv, wasVisited, this.player.position, this.cameraYaw, star, others));
+      return;
+    }
+    requestAnimationFrame(() => drawMap(cv, this.city.map, this.player.position, this.cameraYaw, star, others));
   }
 
   openSettings(onChange: () => void): void {
@@ -680,6 +709,7 @@ export class Game {
       ${row('keys', 'Keyboard · Kontrol', s.keys === 'wasd' ? 'WASD = walk · Jalan' : 'A·S·D·E = camera · Kamera')}
       ${canFullscreen() ? `<button class="ink-btn w-full mt-2 flex justify-between" data-fullscreen><span>Full screen · Layar penuh</span><b>${isFullscreen() ? 'ON' : 'OFF'}</b></button>` : ''}
       ${row('style', 'Visual style · Gaya visual', s.style === 'comic' ? 'CARTOON · Kartun' : 'CLASSIC · Klasik')}
+      ${row('scare', 'Jumpscares in the tunnel · Kejutan hantu', s.scare ? 'ON' : 'OFF (mild · ringan)')}
       ${row('quality', 'Graphics · Grafis (shadows)', s.quality === 'high' ? 'HIGH' : 'LOW (mobile)')}
       <div class="mt-4 text-[16px] opacity-80">Voice: ${voice.available ? 'available' : 'not available in this browser'} · Progress is saved automatically.</div>
       <button class="ink-btn mt-3" data-reset style="background:#ffd0cc">Reset progress…</button>`;

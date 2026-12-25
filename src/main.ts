@@ -16,17 +16,21 @@ import { saves, newSave, type SaveState } from './game/state';
 import { WIRA_LOOK, dressWira } from './game/outfit';
 import { MISSIONS } from './game/data/missions';
 import { Traffic } from './game/traffic';
+import { Underground } from './game/underground';
 import type { Ride, RideRun } from './world/funfair';
 import { NetClient } from './net/client';
 import { logout } from './net/account';
 import { Remotes } from './game/remotes';
 import { MISSION_BY_ID } from './game/data/missions';
-import { ZONES, zoneAt } from './world/zones';
+import { ZONES, isUnder, zoneAt } from './world/zones';
+import { TUNNEL_Y } from './world/tunnelMap';
 import { ChatBox } from './ui/chat';
 import { autoFullscreen, needsHomeScreen } from './ui/fullscreen';
 import { mountStylePicker } from './ui/stylePicker';
 import { wearStyle, type Style } from './game/data/styles';
-import { profileForm, requireAccount, type Account } from './ui/login';
+import { REPORT_REASONS, type ReportReason } from './net/protocol';
+import { isMuted, mute, mutedPlayers, unmute } from './ui/muted';
+import { deleteAccount, profileForm, requireAccount, type Account } from './ui/login';
 
 async function boot(hotData: unknown) {
   const stopAutoFullscreen = autoFullscreen();
@@ -78,6 +82,7 @@ async function boot(hotData: unknown) {
   const comic = new ComicPipeline(renderer, scene, camera);
   const skyU = (sky.material as THREE.ShaderMaterial).uniforms;
   let comicOn = false;
+  let cave: Underground | null = null;
   /** kelengkungan dunia saat pemain berada di permukaan tanah */
   let baseCurve = curve.uCurvature.value;
   const applyStyle = () => {
@@ -99,6 +104,7 @@ async function boot(hotData: unknown) {
     baseCurve = comicOn ? 0.0017 : 0.0011;
     curve.uCurvature.value = baseCurve;
     resize();
+    if (cave?.under) cave.sync(true);
   };
   const draw = () => {
     if (comicOn) comic.render(); else renderer.render(scene, camera);
@@ -208,18 +214,41 @@ async function boot(hotData: unknown) {
   chat.onFocus = () => input.releaseKeys();
   chat.onBlur = () => canvas.focus();
   chat.onPlayers = () => openPanel(showPlayers);
+  chat.onPlayer = (id, name) => openPanel(() => showPlayer(id, name));
+  chat.hidden = isMuted;
   if (innerWidth < 700) chat.toggle(false);
   const updateCount = () => chat.setCount(remotes.players.size + (net.status === 'online' ? 1 : 0));
 
   function showPlayers() {
-    const row = (name: string, x: number, z: number, mission: string | null, me = false) => {
+    const row = (name: string, { x, y, z }: THREE.Vector3, mission: string | null, me = false, id = '') => {
       const m = mission ? MISSION_BY_ID[mission] : null;
       return `<div class="card mb-2 flex justify-between gap-3 flex-wrap"><b>${esc(name)}${me ? ' (kamu)' : ''}</b>
-        <span class="text-[16px]">📍 ${ZONES[zoneAt(x, z)].nameId} · 🎯 ${m ? esc(m.title) : '—'}</span></div>`;
+        <span class="text-[16px]">📍 ${ZONES[zoneAt(x, z, y)].nameId} · 🎯 ${m ? esc(m.title) : '—'}</span>${me ? '' : `<button class="mini" data-player="${esc(id)}" data-name="${esc(name)}">${isMuted(id) ? '🔇 Diblokir' : '🚩 Lapor / blokir'}</button>`}</div>`;
     };
     hud.modal(`<div class="flex justify-between items-start gap-2 mb-3"><h2>Pemain online</h2><button class="ink-btn" data-close>Close ✕</button></div>
-      ${account ? row(account.profile.name, body.position.x, body.position.z, saves.state.tracked, true) : ''}
-      ${[...remotes.players.values()].map((p) => row(p.info.name, p.pos.x, p.pos.z, p.mission)).join('')}`);
+      ${account ? row(account.profile.name, body.position, saves.state.tracked, true) : ''}
+      ${[...remotes.players.values()].map((p) => row(p.info.name, p.pos, p.mission, false, p.info.id)).join('')}
+      ${mutedPlayers().some(([id]) => !remotes.players.has(id)) ? `<h3 class="mt-3 mb-2">Diblokir (sedang tidak online)</h3>${mutedPlayers().filter(([id]) => !remotes.players.has(id)).map(([id, name]) => `<div class="card mb-2 flex justify-between gap-3"><b>${esc(name)}</b><button class="mini" data-player="${esc(id)}" data-name="${esc(name)}">Buka blokir</button></div>`).join('')}` : ''}`,
+    (t) => { const b = t.closest<HTMLElement>('[data-player]'); if (b) showPlayer(b.dataset.player!, b.dataset.name!); });
+  }
+
+  /** laporkan pemain ke admin, atau sembunyikan chat-nya */
+  function showPlayer(id: string, name: string) {
+    hud.modal(`<div class="flex justify-between items-start gap-2 mb-3"><h2>${esc(name)}</h2><button class="ink-btn" data-close>Close ✕</button></div>
+      <div class="mb-2">Laporkan ke admin karena:</div>
+      <div class="flex flex-col gap-2">${Object.entries(REPORT_REASONS).map(([k, v]) => `<button class="mini" data-report="${k}">🚩 ${v}</button>`).join('')}
+      <button class="ink-btn text-center mt-2" data-mute>${isMuted(id) ? 'Buka blokir' : '🔇 Blokir (sembunyikan chat-nya)'}</button></div>`,
+    (t, close) => {
+      const reason = t.closest<HTMLElement>('[data-report]')?.dataset.report as ReportReason | undefined;
+      if (reason) {
+        if (!net.report(id, reason)) hud.toast('Belum tersambung ke server. Laporan belum terkirim.', 4000);
+        close();
+      } else if (t.closest('[data-mute]')) {
+        if (isMuted(id)) { unmute(id); hud.toast(`Blokir ${esc(name)} dibuka.`, 3000); }
+        else { mute(id, name); chat.forget(id); hud.toast(`${esc(name)} diblokir. Chat-nya tidak akan tampil lagi.`, 3000); }
+        close();
+      }
+    });
   }
 
   net.onMessage = (m) => {
@@ -234,10 +263,15 @@ async function boot(hotData: unknown) {
       case 'moves': for (const row of m.rows) remotes.players.get(row[0])?.move(row); break;
       case 'outfit': remotes.players.get(m.id)?.dress(m.outfit); break;
       case 'mission': { const p = remotes.players.get(m.id); if (p) p.mission = m.mission; break; }
-      case 'chat': chat.add(m.msg); remotes.players.get(m.msg.id)?.say(m.msg.text); break;
+      case 'chat': chat.add(m.msg); if (!isMuted(m.msg.id)) remotes.players.get(m.msg.id)?.say(m.msg.text); break;
       case 'history': chat.history(m.chat); chat.system('Chat dibersihkan admin.'); break;
       case 'notice':
-        hud.toast(m.kind === 'slow' ? '✋ Pelan-pelan, tunggu sebentar sebelum mengirim lagi.' : '⚠️ Kata yang kurang pantas disensor. Yuk, pakai bahasa yang sopan.', 4000);
+        hud.toast({
+          slow: '✋ Pelan-pelan, tunggu sebentar sebelum mengirim lagi.',
+          filtered: '⚠️ Kata yang kurang pantas disensor. Yuk, pakai bahasa yang sopan.',
+          reported: '🚩 Laporan terkirim ke admin. Terima kasih.',
+          report_failed: 'Laporan belum bisa dikirim. Coba lagi nanti.',
+        }[m.kind], 4000);
         break;
     }
     updateCount();
@@ -266,7 +300,7 @@ async function boot(hotData: unknown) {
   }
   game.onMission = (id, step, ev) => net.mission(id, step, ev);
   game.claimMission = (ids) => net.claim(ids);
-  game.others = () => [...remotes.players.values()].map((p) => ({ x: p.pos.x, z: p.pos.z, name: p.info.name }));
+  game.others = () => [...remotes.players.values()].map((p) => ({ x: p.pos.x, y: p.pos.y, z: p.pos.z, name: p.info.name }));
 
   // ---------- kamera ----------
   let camYaw = Math.PI * 0.08, camPitch = 0.32, camDist = 6.2;
@@ -281,6 +315,16 @@ async function boot(hotData: unknown) {
   const camTarget = new THREE.Vector3().copy(body.position);
   const camDir = new THREE.Vector3();
   let started = false;
+
+  cave = new Underground({
+    scene, camera, comic, city, hemi, body, wira, hud, remotes,
+    surface: [sun, sky, clouds, traffic.group],
+    root: app,
+    restore: () => applyStyle(),
+    turn: (yaw) => { facing = yaw; camYaw = yaw + Math.PI; camPitch = 0.3; camTarget.set(body.position.x, body.position.y + 1.25, body.position.z); },
+    onCrossed: () => void game.onActivity('tunnel'),
+  });
+  const under = cave;
 
   // ---------- tombol & keyboard ----------
   const openPanel = (fn: () => void) => { audio.sfx('click'); voice.stop(); fn(); };
@@ -319,8 +363,6 @@ async function boot(hotData: unknown) {
   };
 
   // ---------- layar judul ----------
-  /** buku panduan (Google Drive); ganti tautannya di sini */
-  const GUIDE_URL = 'https://drive.google.com/file/d/1sbNj8D-JjgWSNCowjiMd7tfO3yU76wtx/view?usp=sharing';
   const title = document.createElement('div');
   title.id = 'title';
   app.appendChild(title);
@@ -336,13 +378,12 @@ async function boot(hotData: unknown) {
       <div class="flex flex-col gap-2 mt-3">
         ${has ? `<button class="ink-btn primary text-center" data-start="continue">Lanjutkan ▸ <span class="opacity-70">(${done}/${MISSIONS.length} jobs)</span></button>` : ''}
         <button class="ink-btn ${has ? '' : 'primary'} text-center" data-start="new">${has ? 'Mulai dari awal' : 'Mulai main ▸'}</button>
-        <a class="ink-btn text-center" href="${GUIDE_URL}" target="_blank" rel="noopener">📖 Buku panduan game</a>
       </div>
       <div class="text-[15px] mt-4 opacity-75">${input.isTouch ? 'Geser kiri = jalan · geser kanan = kamera · tombol ✋ = bicara' : keysText()}</div>
       ${needsHomeScreen() ? '<div class="text-[15px] mt-2">📱 Layar penuh di iPhone: ketuk <b>Bagikan</b> → <b>Tambah ke Layar Utama</b>, lalu buka game dari ikonnya.</div>' : ''}
       <div class="text-[13px] mt-1 opacity-60">Level A1–B1 · ${MISSIONS.length} jobs · ${Object.keys(ZONES).length} zones · progress saved automatically</div>
       ${account ? `<div class="flex gap-2 mt-3 flex-wrap justify-center items-center text-[16px]">Halo, <b>${esc(account.profile.name)}</b>
-        <button class="mini" data-act="profile">Ubah biodata</button><button class="mini" data-act="logout">Keluar</button>
+        <button class="mini" data-act="profile">Ubah biodata</button><button class="mini" data-act="logout">Keluar</button><button class="mini" data-act="delete">Hapus akun</button><a class="mini" href="/privasi">Privasi</a>
         ${account.admin ? '<a class="mini" href="/admin">Panel admin</a>' : ''}</div>` : ''}
     </div>`;
     mountStylePicker(title.querySelector<HTMLElement>('[data-styles]')!, {
@@ -375,6 +416,10 @@ async function boot(hotData: unknown) {
   title.addEventListener('click', async (e) => {
     const act = ((e.target as HTMLElement).closest('[data-act]') as HTMLElement | null)?.dataset.act;
     if (act === 'logout') { await logout().catch(() => {}); location.reload(); return; }
+    if (act === 'delete' && account) {
+      if (await deleteAccount(title, account.email)) { saves.forget(); location.reload(); } else renderTitle();
+      return;
+    }
     if (act === 'profile' && account) {
       account.profile = await profileForm(title, account.email, account.profile) ?? account.profile;
       renderTitle();
@@ -430,7 +475,9 @@ async function boot(hotData: unknown) {
       return;
     }
 
-    const lock = game.busy || hud.modalOpen || hud.dialogOpen;
+    const talking = game.busy || hud.modalOpen || hud.dialogOpen;
+    under.update(dt, elapsed, talking);
+    const lock = talking || under.locked;
     input.enabled = !lock;
     input.update();
 
@@ -503,9 +550,8 @@ async function boot(hotData: unknown) {
       }
 
       // jatuh ke air → kembali ke daratan
-      if (body.position.y < -1.2) {
-        audio.sfx('splash');
-        hud.toast('Splash! Back to dry land. 💦');
+      if (under.under ? body.position.y < TUNNEL_Y - 3 : body.position.y < -1.2) {
+        if (!under.under) { audio.sfx('splash'); hud.toast('Splash! Back to dry land. 💦'); }
         body.position.copy(body.lastSafe);
         body.position.y += 0.3;
         body.velocity.set(0, 0, 0);
@@ -538,11 +584,12 @@ async function boot(hotData: unknown) {
       setBone('parcel_back', carrying > 0 && giveTimer <= 0);
       setBone('parcel_front', giveTimer > 0.15);
       anim.update(dt);
+      under.holdCandle(giveTimer > 0);
 
       // interaksi: NPC atau wahana
       const near = game.nearNpc;
       let nearRide: Ride | null = null;
-      if (!near) for (const r of city.rides) if (Math.hypot(r.spot.x - body.position.x, r.spot.z - body.position.z) < 2.6) nearRide = r;
+      if (!near && !under.under) for (const r of city.rides) if (Math.hypot(r.spot.x - body.position.x, r.spot.z - body.position.z) < 2.6) nearRide = r;
       const rideWait = nearRide?.wait?.() ?? 0;
       const actKey = input.isTouch ? '✋' : talkKey();
       if (near && !lock) hud.setPrompt(actKey, `Talk to ${near.def.name}`);
@@ -561,9 +608,14 @@ async function boot(hotData: unknown) {
         }
       }
     }
-    playHonks(traffic.update(dt, body.position, body.feetY));
+    if (!under.under) playHonks(traffic.update(dt, body.position, body.feetY));
 
-    for (const n of Object.values(npcs)) n.update(dt, elapsed, body.position);
+    for (const n of Object.values(npcs)) {
+      const here = isUnder(n.pos.y) === under.under;
+      n.ch.root.visible = here;
+      if (here) n.update(dt, elapsed, body.position);
+      else n.marker.visible = false;
+    }
     remotes.update(dt, body.position);
     net.update();
     game.cameraYaw = camYaw;
@@ -599,22 +651,24 @@ async function boot(hotData: unknown) {
     camTarget.z = THREE.MathUtils.damp(camTarget.z, body.position.z, 12, dt);
     camTarget.y = THREE.MathUtils.damp(camTarget.y, body.position.y + 1.25, 8, dt);
     camDir.set(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), Math.cos(camYaw) * Math.cos(camPitch));
-    const free = world.castDistance(camTarget, camDir, camDist);
+    const free = world.castDistance(camTarget, camDir, under.under ? Math.min(camDist, 4.6) : camDist);
     camera.position.copy(camTarget).addScaledVector(camDir, Math.max(1.2, free - 0.25));
     camera.lookAt(camTarget.x, camTarget.y + 0.15, camTarget.z);
+    under.afterCamera(dt, elapsed);
 
     // dunia melengkung berpusat di pemain, matahari mengikuti
     curve.uCurveCenter.value.copy(body.position);
     // makin tinggi pemain (kereta gantung, bianglala, bukit), makin landai lengkungannya,
     // supaya laut dan kota tidak hilang di balik cakrawala
     const bend = baseCurve / (1 + Math.max(0, body.position.y - 2) / 6);
-    curve.uCurvature.value += (bend - curve.uCurvature.value) * Math.min(1, dt * 3);
+    if (under.under) curve.uCurvature.value = 0; // langit-langit trowongan tetap lurus
+    else curve.uCurvature.value += (bend - curve.uCurvature.value) * Math.min(1, dt * 3);
     sun.position.copy(body.position).add(sunOffset);
     sun.target.position.copy(body.position);
     sky.position.copy(camera.position);
     clouds.position.set(camera.position.x, 0, camera.position.z);
     clouds.rotation.y = elapsed * 0.004;
-    city.update(elapsed);
+    if (!under.under) city.update(elapsed);
 
     saveTimer += dt;
     if (saveTimer > 10) { saveTimer = 0; game.save(); }
@@ -624,7 +678,7 @@ async function boot(hotData: unknown) {
   game.refresh();
   applyQuality();
   // hook kecil untuk pengujian otomatis / debugging dari konsol
-  (window as unknown as Record<string, unknown>).__wirdan = { net, remotes, city, world, body, npcs, game, player, saves, traffic, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
+  (window as unknown as Record<string, unknown>).__wirdan = { net, remotes, city, world, body, npcs, game, player, saves, traffic, cave: under, camPos: camera.position, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
   addEventListener('pagehide', () => { if (started) { game.save(); void saves.flush(true); } });
   void ICON;
 }

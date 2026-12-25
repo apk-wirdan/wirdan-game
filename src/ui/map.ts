@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { MapRect } from '../world/city';
 import { WORLD_BOUNDS, ZONES } from '../world/zones';
+import { ROOM_LIST, STANDS, TX, TZ, TILE, TUNNEL_X0, TUNNEL_Z0, cellOf, tileKind, tileX, tileZ } from '../world/tunnelMap';
 
 /** Peta 2D kota (kanvas) dari data tata letak yang sama dengan dunia 3D. */
 export function drawMap(cv: HTMLCanvasElement, rects: MapRect[], player: THREE.Vector3 | null, yaw: number, star: { x: number; z: number } | null, others: { x: number; z: number; name: string }[] = []): void {
@@ -59,6 +60,7 @@ export function drawMap(cv: HTMLCanvasElement, rects: MapRect[], player: THREE.V
   // nama zona
   g.font = `700 ${fs * 1.35}px Kalam, sans-serif`;
   for (const z of Object.values(ZONES)) {
+    if (z.under) continue;
     g.fillStyle = z.color;
     g.strokeStyle = '#fffdf6';
     g.lineWidth = 4;
@@ -98,6 +100,50 @@ export function drawMap(cv: HTMLCanvasElement, rects: MapRect[], player: THREE.V
   g.lineWidth = 2.5;
   g.beginPath();
   g.moveTo(0, -11); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath();
+  g.fill(); g.stroke();
+  g.restore();
+}
+
+/** Peta trowongan di atas kertas gelap: hanya bagian yang sudah dijelajahi (`seen`) yang tergambar. */
+export function drawTunnelMap(cv: HTMLCanvasElement, seen: (cell: number) => boolean, player: { x: number; z: number }, yaw: number, star: { x: number; z: number } | null, others: { x: number; z: number; name: string }[]): void {
+  const dpr = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr;
+  cv.height = H * dpr;
+  const g = cv.getContext('2d')!;
+  g.scale(dpr, dpr);
+  const s = Math.min(W / (TX * TILE), H / (TZ * TILE));
+  const ox = (W - TX * TILE * s) / 2, oz = (H - TZ * TILE * s) / 2;
+  const X = (x: number) => ox + (x - TUNNEL_X0) * s, Z = (z: number) => oz + (z - TUNNEL_Z0) * s;
+  g.fillStyle = '#1b1613';
+  g.fillRect(0, 0, W, H);
+  const known = (i: number, j: number) => tileKind(i, j) > 0 && seen(cellOf(tileX(i), tileZ(j)));
+  for (let j = 0; j < TZ; j++) for (let i = 0; i < TX; i++) {
+    if (!known(i, j)) continue;
+    g.fillStyle = tileKind(i, j) === 2 ? '#b98d52' : '#8d7a5c';
+    g.fillRect(X(tileX(i) - TILE / 2) - 0.3, Z(tileZ(j) - TILE / 2) - 0.3, TILE * s + 0.6, TILE * s + 0.6);
+  }
+  const dot = (x: number, z: number, r: number, c: string) => { g.fillStyle = c; g.beginPath(); g.arc(X(x), Z(z), r, 0, Math.PI * 2); g.fill(); };
+  for (const c of STANDS) if (seen(cellOf(c.x, c.z))) dot(c.x, c.z, Math.max(2, s * 0.8), '#ffe08a');
+  const fs = Math.max(9, Math.min(15, W / 58));
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = `700 ${fs}px Kalam, sans-serif`;
+  const text = (t: string, x: number, y: number, c: string) => { g.strokeStyle = '#1b1613'; g.lineWidth = 4; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
+  for (const R of ROOM_LIST) {
+    let any = R.id.startsWith('gate');
+    for (let x = R.x0 + 1; x < R.x1; x += 6) for (let z = R.z0 + 1; z < R.z1; z += 6) any ||= seen(cellOf(x, z));
+    if (any) text(R.name, Math.min(W - fs * 3.2, Math.max(fs * 3.2, X(R.x))), Z(R.z), R.safe ? '#c9f2b0' : '#ffe9c4');
+  }
+  for (const o of others) { dot(o.x, o.z, 5, '#ff6fae'); text(o.name, X(o.x), Z(o.z) - fs, '#ffd3e6'); }
+  if (star) { g.font = `${fs * 2}px sans-serif`; text('★', X(star.x), Z(star.z), '#ffd166'); }
+  g.save();
+  g.translate(X(player.x), Z(player.z));
+  g.rotate(-yaw);
+  g.fillStyle = '#ff9f1c';
+  g.strokeStyle = '#fffdf6';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(0, -10); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath();
   g.fill(); g.stroke();
   g.restore();
 }

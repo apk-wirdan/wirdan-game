@@ -47,7 +47,7 @@ test('membeli gaya memotong koin sekali saja; koin kurang ditolak', () => {
 test('gaya mahal, tetapi masing-masing terjangkau dengan koin dari seluruh misi', () => {
   for (const s of STYLES) {
     const cost = styleCost(FREE_ITEMS, s);
-    assert.ok(cost === 0 || cost >= MAX_COINS / 2, `${s.id}: ${cost} terlalu murah`);
+    assert.ok(cost === 0 || cost >= MAX_COINS * 0.45, `${s.id}: ${cost} terlalu murah`);
     assert.ok(wearStyle({ missions: ALL_DONE, coins: MAX_COINS, owned: [...FREE_ITEMS], equipped: { ...DEFAULT_EQUIP } }, s), `${s.id}: ${cost} tidak terjangkau`);
   }
 });

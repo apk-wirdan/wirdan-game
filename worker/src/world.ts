@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { ChatMessage, ClientMessage, MissionEvent, MoveRow, Outfit, PublicPlayer, ServerMessage } from '../../src/net/protocol';
-import { ANIMS, CLOSE_BLOCKED, CLOSE_DELETED, CLOSE_FULL, CLOSE_REPLACED, MAX_CHAT } from '../../src/net/protocol';
+import { ANIMS, CLOSE_BLOCKED, CLOSE_DELETED, CLOSE_FULL, CLOSE_REPLACED, MAX_CHAT, REPORT_REASONS, Y_RANGE } from '../../src/net/protocol';
 import { WORLD_BOUNDS as B, zoneAt } from '../../src/world/zones';
 import type { Env } from './env';
 import { cleanText, makeFilter, type Filter } from './filter';
@@ -31,7 +31,7 @@ export class World extends DurableObject<Env> {
   private chat: ChatMessage[] = [];
   private filter: Filter;
   /** batas laju per koneksi: [awal jendela, pesan umum, waktu-waktu chat] */
-  private rate = new Map<WebSocket, { from: number; n: number; chats: number[]; seen: number }>();
+  private rate = new Map<WebSocket, { from: number; n: number; chats: number[]; reports?: number[]; seen: number }>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -66,7 +66,7 @@ export class World extends DurableObject<Env> {
 
   /** daftar pemain online untuk panel admin */
   async live(): Promise<(PublicPlayer & { zone: string })[]> {
-    return [...this.conns.values()].filter((c) => c.ready).map((c) => ({ ...this.pub(c), zone: zoneAt(c.x, c.z) }));
+    return [...this.conns.values()].filter((c) => c.ready).map((c) => ({ ...this.pub(c), zone: zoneAt(c.x, c.z, c.y) }));
   }
 
   /** keluarkan pemain yang diblokir / dihapus admin; chat pemain yang dihapus ikut hilang */
@@ -112,7 +112,7 @@ export class World extends DurableObject<Env> {
         c.mission = MISSION_RE.test(m.mission ?? '') ? m.mission : null;
         c.step = num(m.step, 0, 99);
         c.ready = true;
-        c.zone = zoneAt(c.x, c.z);
+        c.zone = zoneAt(c.x, c.z, c.y);
         c.zoneAt = now;
         this.send(ws, { t: 'welcome', id: c.id, players: [...this.conns.values()].filter((o) => o.ready && o !== c).map((o) => this.pub(o)), chat: this.chat });
         this.broadcast({ t: 'join', player: this.pub(c) }, ws);
@@ -123,7 +123,7 @@ export class World extends DurableObject<Env> {
       case 'move': {
         this.place(c, m);
         c.a = ANIMS.includes(m.a) ? m.a : 'Idle';
-        const zone = zoneAt(c.x, c.z);
+        const zone = zoneAt(c.x, c.z, c.y);
         if (zone !== c.zone && now - c.zoneAt > 5000) {
           c.zone = zone;
           c.zoneAt = now;
@@ -172,6 +172,20 @@ export class World extends DurableObject<Env> {
         this.log(c, 'chat', text, flagged ? original : null);
         break;
       }
+      case 'report': {
+        const target = [...this.conns.values()].find((o) => o.id === m.id);
+        const said = this.chat.filter((x) => x.id === m.id).slice(-3).map((x) => `“${x.text}”`).join(' ');
+        r.reports = (r.reports ?? []).filter((t) => now - t < 600_000);
+        if (m.id === c.id || (!target && !said) || !Object.hasOwn(REPORT_REASONS, m.reason) || r.reports.length >= 5) {
+          this.send(ws, { t: 'notice', kind: 'report_failed' });
+          return;
+        }
+        r.reports.push(now);
+        // dicatat pada pemain yang dilaporkan, supaya admin bisa langsung membuka biodata dan log-nya
+        this.log({ id: m.id, x: target?.x ?? c.x, y: target?.y ?? c.y, z: target?.z ?? c.z }, 'lapor', `${REPORT_REASONS[m.reason]} — dilaporkan oleh ${c.name}${said ? `. Chat terakhir: ${said}` : ''}`);
+        this.send(ws, { t: 'notice', kind: 'reported' });
+        return;
+      }
       default: return;
     }
     ws.serializeAttachment(c);
@@ -195,7 +209,7 @@ export class World extends DurableObject<Env> {
   // ================= bantuan =================
   private place(c: Conn, m: { x: number; y: number; z: number; r: number }): void {
     c.x = num(m.x, B.x0, B.x1, c.x);
-    c.y = num(m.y, -5, 60, c.y);
+    c.y = num(m.y, ...Y_RANGE, c.y);
     c.z = num(m.z, B.z0, B.z1, c.z);
     c.r = num(m.r, -1000, 1000, c.r);
   }
@@ -247,17 +261,17 @@ export class World extends DurableObject<Env> {
     this.ctx.waitUntil(stmt.run().catch((e) => console.error('D1', e)));
   }
 
-  private log(c: Conn, type: string, detail: string | null = null, original: string | null = null): void {
+  private log(c: Pick<Conn, 'id' | 'x' | 'y' | 'z'>, type: string, detail: string | null = null, original: string | null = null): void {
     this.run(this.env.DB.prepare(
       'INSERT INTO activity_log (player_id, at, type, detail, original, zone, x, z) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    ).bind(c.id, Date.now(), type, detail, original, zoneAt(c.x, c.z), c.x, c.z));
+    ).bind(c.id, Date.now(), type, detail, original, zoneAt(c.x, c.z, c.y), c.x, c.z));
   }
 
   private saveWhere(c: Conn): void {
     this.run(this.env.DB.prepare(
       `INSERT INTO player_status (player_id, zone, x, z, seen_at) VALUES (?1, ?2, ?3, ?4, ?5)
        ON CONFLICT(player_id) DO UPDATE SET zone = ?2, x = ?3, z = ?4, seen_at = ?5`,
-    ).bind(c.id, zoneAt(c.x, c.z), c.x, c.z, Date.now()));
+    ).bind(c.id, zoneAt(c.x, c.z, c.y), c.x, c.z, Date.now()));
   }
 
   private saveMission(c: Conn, ev: MissionEvent): void {
@@ -266,6 +280,6 @@ export class World extends DurableObject<Env> {
        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?5)
        ON CONFLICT(player_id) DO UPDATE SET zone = ?2, x = ?3, z = ?4, seen_at = ?5,
          mission_id = ?6, mission_step = ?7, mission_state = ?8, mission_at = ?5`,
-    ).bind(c.id, zoneAt(c.x, c.z), c.x, c.z, Date.now(), c.mission, c.step, ev));
+    ).bind(c.id, zoneAt(c.x, c.z, c.y), c.x, c.z, Date.now(), c.mission, c.step, ev));
   }
 }

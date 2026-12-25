@@ -83,7 +83,7 @@ export function buildCableCar(ctx: WestCtx): { rides: Ride[]; update: () => void
 
   for (const [x, z, r] of [[-84, -13, Math.PI / 2], [-84, -23, Math.PI / 2], [-80, -7.5, Math.PI], [-70, -7.5, Math.PI]]) bench(x, z, r);
   for (const [x, z] of [[-86, -7.4], [-64, -7.4], [-64, -29], [-86, -29.5]]) lamp(x, z);
-  for (const [x, z] of [[-96.8, -29], [-96.8, -8], [-74, -29.5]]) tree(x, z, 0.85);
+  for (const [x, z] of [[-96.8, -29], [-96.8, -8], [-92, -29.3]]) tree(x, z, 0.85);
   spots.platform2 = { id: 'platform2', x: -71.5, y: CABLE.deck, z: -22.2, r: 2.4, label: 'Platform 2' };
 
   // ================= KABEL & TIANG =================

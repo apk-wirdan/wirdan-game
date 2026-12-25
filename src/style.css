@@ -144,6 +144,7 @@ button:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2
 .chat-log { max-height: 150px; overflow-y: auto; font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .chat-log .mine { color: #b3441e; }
 .chat-log i { opacity: .7; }
+.chat-name { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline dotted; }
 #chat-form { display: flex; gap: 6px; margin-top: 6px; }
 #chat .mini { box-shadow: 2px 2px 0 var(--color-ink); }
 @media (max-width: 640px) { #chat { bottom: 90px; transition: bottom .2s; } .has-prompt #chat { bottom: calc(100px + var(--prompt-h, 48px)); } .chat-log { max-height: 96px; } }
@@ -166,3 +167,18 @@ button:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2
 .style-card small { font-size: 14px; color: #5b5570; margin-top: auto; }
 .style-card.on { background: #ffe3b0; box-shadow: 0 0 0 2px var(--color-accent); }
 @media (max-width: 480px) { #title .paper { padding: 16px; } }
+
+/* ================= trowongan bawah tanah ================= */
+#cave-vignette, #cave-fade { position: fixed; inset: 0; pointer-events: none; opacity: 0; }
+/* di bawah HUD (z-index 10) supaya tulisan tetap terbaca; --fear 0…1 = seberapa dekat hantu */
+#cave-vignette { z-index: 5; transition: opacity .5s; --fear: 0; background:
+  radial-gradient(ellipse at 50% 52%, transparent 34%, rgb(0 0 0 / .82) 100%),
+  radial-gradient(ellipse at 50% 50%, transparent 45%, rgb(120 0 0 / calc(var(--fear) * .55)) 100%); }
+#cave-vignette.on { opacity: 1; }
+#cave-fade { z-index: 9; background: #000; transition: opacity .35s; }
+#cave-fade.on { opacity: 1; }
+#candle { display: flex; align-items: center; gap: 8px; }
+#candle .bar { flex: 1; }
+#candle .bar i { background: #ffb347; transition: width .3s; }
+#candle.low { background: #ffd0cc; }
+#candle.low .bar i { background: #d62828; }

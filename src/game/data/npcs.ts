@@ -1,4 +1,5 @@
 import type { Look } from '../../engine/character';
+import { ROOMS } from '../../world/tunnelMap';
 
 export type Line = [en: string, id: string];
 
@@ -12,6 +13,8 @@ export interface NpcDef {
   ry: number;
   pose?: 'idle' | 'sit' | 'taichi' | 'talk';
   bench?: string;
+  /** berada di trowongan bawah tanah, bukan di kota */
+  under?: boolean;
   look: Look;
   /** kalimat saat paket salah alamat: "Lihat, aku ..." */
   self: Line;
@@ -452,6 +455,37 @@ export const NPCS: NpcDef[] = [
     look: { skin: SK[4], hair: '#cfcfcf', hairStyle: 'bald', beard: '#e5e5e5', top: '#c8553d', topStyle: 'shirt', bottom: '#5e503f', shoes: '#3b2f2f', hat: { type: 'songkok', color: '#1f1f27' } },
     self: ["I look after the windmill. I didn't order that.", 'Aku merawat kincir angin. Aku tidak memesan itu.'],
     chatter: [["No wind, no water. The windmill does the work!", 'Tak ada angin, tak ada air. Kincir yang bekerja!'], ["Bees are a gardener's best friends.", 'Lebah adalah sahabat tukang kebun.']],
+  },
+  // ================= TROWONGAN BAWAH TANAH =================
+  {
+    id: 'wiryo', name: 'Pak Wiryo', role: 'Tunnel keeper', x: -74.4, z: -26.6, ry: W,
+    look: { skin: SK[3], hair: '#cfcfcf', hairStyle: 'short', beard: '#d9d4c7', hat: { type: 'beanie', color: '#5b4a6b' }, top: '#4a4038', topStyle: 'coat', trim: '#c9a24b', bottom: '#2f2b28', shoes: '#1f1b1a', held: 'cane' },
+    self: ['I look after the tunnel gate. I never get parcels.', 'Aku menjaga gerbang trowongan. Aku tidak pernah dapat paket.'],
+    chatter: [['Stay near the candle stands. Ghosts hate the light!', 'Tetaplah dekat tempat lilin. Hantu benci cahaya!'], ['If you see a pocong, stop and look at it. It will go away!', 'Kalau melihat pocong, berhenti dan tatap dia. Dia akan pergi!'], ['Is the hairy giant chasing you? Run! He is slower than you.', 'Dikejar raksasa berbulu? Lari! Dia lebih lambat darimu.']],
+  },
+  {
+    id: 'laras', name: 'Bu Laras', role: 'Museum curator', x: 98.6, z: -78.2, ry: W,
+    look: { skin: SK[1], hair: '#2b2024', hairStyle: 'bun', glasses: '#a4303f', top: '#6d2e46', topStyle: 'suit', bottom: '#2b2430', shoes: '#1d1a22', skirt: true, scarf: '#d5b9b2' },
+    self: ["I'm the museum curator. I collect old things, not parcels.", 'Aku kurator museum. Aku mengumpulkan benda kuno, bukan paket.'],
+    chatter: [['The tunnel is more than one hundred years old.', 'Trowongan itu berumur lebih dari seratus tahun.'], ['Every old building has a secret.', 'Setiap bangunan tua punya rahasia.']],
+  },
+  {
+    id: 'galih', name: 'Galih', role: 'Lost student', x: ROOMS.library.x - 2.4, z: ROOMS.library.z + 2.6, ry: S, under: true,
+    look: { skin: SK[2], hair: '#1f1a1c', hairStyle: 'spiky', top: '#f2c230', topStyle: 'raincoat', trim: '#ffffff', bottom: '#33415c', shoes: '#8d3b2f', scale: 0.92, bag: { type: 'backpack', color: '#3a7d6b' } },
+    self: ["That isn't mine. I only want to go home!", 'Itu bukan punyaku. Aku cuma mau pulang!'],
+    chatter: [['Did you hear that noise?', 'Kamu dengar suara itu?'], ['I am safe here. Ghosts never come into the library.', 'Aku aman di sini. Hantu tidak pernah masuk perpustakaan.']],
+  },
+  {
+    id: 'bagas', name: 'Dr. Bagas', role: 'Archaeologist', x: ROOMS.chapel.x + 2.6, z: ROOMS.chapel.z + 2.6, ry: N - 0.6, under: true,
+    look: { skin: SK[2], hair: '#3d2b1f', hairStyle: 'short', beard: '#3d2b1f', hat: { type: 'bucket', color: '#a68a64' }, top: '#b08968', topStyle: 'shirt', bottom: '#6b5b45', shoes: '#4a3728', glasses: '#2b2a33', bag: { type: 'messenger', color: '#6f4e37' }, held: 'brush' },
+    self: ["I'm an archaeologist. I only take things that are very old!", 'Aku arkeolog. Aku hanya mengambil benda yang sangat tua!'],
+    chatter: [['These stones are older than the city.', 'Batu-batu ini lebih tua dari kota.'], ['I was digging when my lamp went out.', 'Aku sedang menggali ketika lampuku padam.']],
+  },
+  {
+    id: 'clara', name: 'Noni Clara', role: 'Friendly ghost', x: ROOMS.music.x - 1.6, z: ROOMS.music.z + 0.6, ry: S, under: true,
+    look: { skin: '#cfd8dc', hair: '#e3dfcf', hairStyle: 'long', hat: { type: 'sunhat', color: '#dfe6e9' }, top: '#eef2f3', topStyle: 'coat', trim: '#a9c5cf', bottom: '#dfe6e9', shoes: '#b2bec3', skirt: true },
+    self: ['Nobody has sent me a parcel for one hundred years...', 'Sudah seratus tahun tidak ada yang mengirimiku paket...'],
+    chatter: [['Please do not be afraid of me.', 'Tolong jangan takut padaku.'], ['I still love music, even now.', 'Aku masih suka musik, bahkan sekarang.']],
   },
 ];
 

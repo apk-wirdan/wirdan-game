@@ -9,6 +9,8 @@ import { buildSchool } from './westside';
 import { buildZoo } from './zoo';
 import { buildGarden } from './garden';
 import { buildCableCar } from './cablecar';
+import { buildFlyover, FLY } from './flyover';
+import { buildTunnel, buildTunnelGates, type Tunnel } from './tunnel';
 import { buildFunfair, type ActivitySpots, type Ride, type Slide, type Trampoline } from './funfair';
 
 export { ZONES, zoneAt, type ZoneId } from './zones';
@@ -34,6 +36,8 @@ export interface City {
   /** semua wahana & kendaraan yang bisa dinaiki dengan tombol bicara */
   rides: Ride[];
   funfair: { slide: Slide; trampoline: Trampoline; spots: ActivitySpots };
+  /** trowongan bawah tanah; grupnya terpisah dari kota karena hanya salah satu yang digambar */
+  tunnel: Tunnel;
 }
 
 /** bundaran tengah kota */
@@ -600,7 +604,7 @@ export function buildCity(): City {
     for (const zEdge of [-41.8, -49.8]) {
       for (let x = -97; x < 99; x += 2) {
         if (bridges.some(([bx, w]) => Math.abs(x + 1 - bx) < w / 2 + 1.2)) continue;
-        if (zEdge < -45 && x + 2 > -96 && x < -88) continue; // muara sungai
+        if (x < FLY.x0 + 10) continue; // putaran & kaki jalan layang (punya pembatas sendiri)
         b.box(x + 1, 0.12, zEdge, 2, 0.08, 0.08, C.black, { outline: false });
         b.box(x + 1, 0.9, zEdge, 2, 0.08, 0.08, C.black, { outline: false });
         b.box(x, 0.12, zEdge, 0.08, 0.9, 0.08, C.black, { outline: false });
@@ -778,7 +782,7 @@ export function buildCity(): City {
     }
     rect(14, -92, 30, -68, '#e08e45', 'grass', 'Court');
   }
-  for (const [x, z] of [[10, -60], [34, -60], [66, -95], [97, -70], [10, -95]]) tree(x, z, 1.1);
+  for (const [x, z] of [[10, -60], [34, -60], [62.5, -89.5], [97, -70], [9, -88]]) tree(x, z, 1.1);
   bin(56.5, -13);
   bin(8, -10, '#2b6cb0');
 
@@ -1000,6 +1004,9 @@ export function buildCity(): City {
   buildSchool(ctx);
   const zoo = buildZoo(ctx), garden = buildGarden(ctx), cable = buildCableCar(ctx);
   animated.push(zoo.update, garden.update, cable.update);
+  buildFlyover(ctx);
+  buildTunnelGates(ctx);
+  const tunnel = buildTunnel(ctx);
   // tembok batas sekolah–kebun binatang (gerbang di x -127.6…-124.4)
   for (const [x0, x1] of [[-152, -128.6], [-123.4, -100]]) b.slab(x0, x1, -43.2, -42.8, 0, 1.6, '#d9b38c', { collide: true });
 
@@ -1011,7 +1018,7 @@ export function buildCity(): City {
     if (z > -96 && z < 66) tree(-156, z + rr(-1, 1), rr(1, 1.4), rnd() > 0.5 ? 'pine' : 'round');
     if (z > -40 && !(z > -12 && z < 10) && !(z > 28 && z < 48)) tree(97.5, z + rr(-1, 1), rr(0.9, 1.3));
   }
-  for (let x = -90; x < 100; x += 8) if (x > 4) tree(x, -97.5, rr(1, 1.4), 'pine');
+  for (let x = -90; x < 100; x += 8) if (x > 4) { const s = rr(1, 1.4); if (x < 75) tree(x, -99.2, s * 0.5, 'pine'); else tree(x, -97.5, s, 'pine'); } // di tepi Hall Road pohonnya kecil
   const wall = (x: number, z: number, w: number, d: number) => b.addCollider(GEO.box, trs(x, 2, z, 0, w, 20, d));
   // tepi barat kota lama: celah ke Sekolah (z -84…-76) & Kebun Binatang/Taman Bunga (Main St z -4…4, Sea Rd z 34…42)
   for (const [z0, z1] of [[-136, -84], [-76, -4], [4, 34], [42, 104]]) wall(-101, (z0 + z1) / 2, 2, z1 - z0);
@@ -1160,6 +1167,7 @@ export function buildCity(): City {
     rides: [...funfair.rides, ...garden.rides, ...cable.rides],
     funfair: { slide: funfair.slide, trampoline: funfair.trampoline, spots: funfair.spots },
     benches,
+    tunnel,
     update: (t) => animated.forEach((f) => f(t)),
   };
 }

@@ -48,6 +48,7 @@ function dispose(s: THREE.Sprite | null): void { s?.material.map?.dispose(); s?.
 
 export class RemotePlayer {
   readonly pos = new THREE.Vector3();
+  yaw = 0;
   mission: string | null;
   private ch: BuiltCharacter;
   private anim: Animator;
@@ -103,7 +104,7 @@ export class RemotePlayer {
     const turn = Math.atan2(Math.sin(q.r - p.r), Math.cos(q.r - p.r));
     const d = this.pos.distanceTo(viewer);
     this.ch.root.position.copy(this.pos);
-    this.ch.root.rotation.y = p.r + turn * k;
+    this.ch.root.rotation.y = this.yaw = p.r + turn * k;
     if (d < 45) { this.anim.play(k >= 1 ? q.a : p.a === 'Idle' ? q.a : p.a); this.anim.update(dt); }
 
     const c = curve.uCurveCenter.value;

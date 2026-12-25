@@ -143,4 +143,18 @@ export const VOCAB: Record<string, [string, string, string]> = {
   seeds: ['noun (plural)', 'benih', 'Plant the seeds in the soil.'],
   habit: ['noun', 'kebiasaan', 'Reading every day is a good habit.'],
   promise: ['noun / verb', 'janji / berjanji', 'I promise to help you.'],
+  // ---- Trowongan Bawah Tanah ----
+  tunnel: ['noun', 'trowongan', 'The tunnel is long and dark.'],
+  candle: ['noun', 'lilin', 'Please light the candle.'],
+  matches: ['noun (plural)', 'korek api', 'You need matches to light a candle.'],
+  dark: ['adjective', 'gelap', 'It is very dark down here.'],
+  scream: ['verb / noun', 'menjerit / jeritan', 'I heard a loud scream.'],
+  suddenly: ['adverb', 'tiba-tiba', 'Suddenly, the light went out.'],
+  underground: ['adjective / adverb', 'bawah tanah', 'There are many rooms underground.'],
+  diary: ['noun', 'buku harian', 'She writes in her diary every night.'],
+  curator: ['noun', 'kurator museum', 'The curator looks after the old paintings.'],
+  hide: ['verb', 'menyembunyikan, bersembunyi', 'They tried to hide the truth.'],
+  exit: ['noun', 'jalan keluar', 'Where is the exit?'],
+  lantern: ['noun', 'lentera', 'The old lantern still works.'],
+  hope: ['noun / verb', 'harapan / berharap', 'Never lose hope.'],
 };

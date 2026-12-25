@@ -1,4 +1,5 @@
 import type { ZoneId } from '../../world/city';
+import { ROOMS } from '../../world/tunnelMap';
 
 /** [English, Indonesia, pembicara opsional ('wira' atau id NPC)] */
 export type DLine = [string, string, string?];
@@ -15,9 +16,9 @@ export type Step =
   | { type: 'quiz'; q: string; options: Option[] }
   | { type: 'listen'; from: string; note: string; noteId: string; spot: string; arrive: DLine; obj: string }
   | { type: 'collect'; items: [number, number][]; what: string; obj: string;
-      /** nama tunggal untuk notifikasi, mis. 'a shirt' */ one?: string; color?: string; size?: [number, number, number]; lift?: number }
-  /** naik wahana, perosotan, trampolin, perahu, atau kereta gantung sampai selesai */
-  | { type: 'ride'; ride: 'ferris' | 'carousel' | 'swing' | 'slide' | 'trampoline' | 'boat' | 'cablecar'; npc: string; obj: string; after?: DLine[] };
+      /** nama tunggal untuk notifikasi, mis. 'a shirt' */ one?: string; color?: string; size?: [number, number, number]; lift?: number; /** barangnya di trowongan */ under?: boolean }
+  /** naik wahana, perosotan, trampolin, perahu, atau kereta gantung sampai selesai; 'tunnel' = menyeberangi trowongan dari gerbang ke gerbang */
+  | { type: 'ride'; ride: 'ferris' | 'carousel' | 'swing' | 'slide' | 'trampoline' | 'boat' | 'cablecar' | 'tunnel'; npc: string; obj: string; after?: DLine[] };
 
 export interface Mission {
   id: string;
@@ -811,6 +812,120 @@ export const MISSIONS: Mission[] = [
           { t: 'Yes! I will reading English every day.', r: ['After "will", no -ing: "I will READ".', 'Setelah "will", tanpa -ing: "I will READ".'] },
         ] },
       quiz('turn over a new leaf', 'Change your behavior and start again', 'Clean the garden', 'Read the next page of a book', '"Turn over a new leaf" means starting fresh with better habits.'),
+    ],
+  },
+  // ======================= TROWONGAN BAWAH TANAH (Mystery & Courage) =======================
+  {
+    id: 'm36', title: 'Get cold feet', meaning: 'to suddenly become too scared to do something', meaningId: 'tiba-tiba takut atau ragu melakukan sesuatu',
+    example: 'I wanted to sing on stage, but I got cold feet.', zone: 'tunnel', level: 'A2', requires: ['m26'], xp: 90, coins: 30, item: 'hat_explorer', words: ['tunnel', 'candle', 'matches', 'dark'],
+    steps: [
+      { type: 'talk', npc: 'wiryo', obj: 'Talk to Pak Wiryo at the tunnel gate, next to the Cable Car Station', lines: [
+        ['Shh... do you hear that? A student went into the old tunnel this morning.', 'Ssst... kamu dengar itu? Seorang siswa masuk ke trowongan tua pagi ini.'],
+        ['He wanted to cross it, but he got cold feet. Now he is too scared to move!', 'Dia mau menyeberanginya, tapi nyalinya ciut. Sekarang dia terlalu takut untuk bergerak!'],
+        ['Why is everyone afraid of this tunnel?', 'Kenapa semua orang takut pada trowongan ini?', 'wira'],
+        ['Because you are never alone down there...', 'Karena di bawah sana kamu tidak pernah sendirian...'],
+      ] },
+      { type: 'pickup', npc: 'wiryo', obj: 'Take the matches from Pak Wiryo', lines: [
+        ['Take these matches to him. And here is a candle for you. It is small, so stop at every candle stand!', 'Bawakan korek api ini untuknya. Dan ini lilin untukmu. Lilinnya kecil, jadi berhentilah di setiap tempat lilin!'],
+        ['If a ghost comes, run to a safe room. Good luck, Wira.', 'Kalau ada hantu, lari ke ruangan aman. Semoga berhasil, Wira.'],
+      ], parcel: { id: 'p_matches', label: 'For: the boy in a YELLOW raincoat.\nHe is hiding UNDERGROUND,\nin the room with many old BOOKS.', labelId: 'Untuk: anak laki-laki berjas hujan KUNING. Dia bersembunyi di BAWAH TANAH, di ruangan dengan banyak BUKU tua.' } },
+      { type: 'deliver', parcel: 'p_matches', target: 'galih', thanks: [
+        ['AAAH! Oh... you are not a ghost. You are a courier!', 'AAAH! Oh... kamu bukan hantu. Kamu kurir!'],
+        ['Matches! Now I can light my candle again. Thank you!', 'Korek api! Sekarang aku bisa menyalakan lilinku lagi. Terima kasih!'],
+      ] },
+      { type: 'choice', npc: 'galih', obj: 'Help Galih feel brave', intro: [['I walked in, and then I got cold feet. My legs are still shaking.', 'Aku masuk, lalu nyaliku ciut. Kakiku masih gemetar.']],
+        q: ['What should I do when I feel scared?', 'Aku harus bagaimana saat merasa takut?'], options: [
+          { t: 'You should breathe slowly and stay near the light.', ok: true, r: ['Breathe slowly... Yes, I feel better already.', 'Bernapas pelan... Ya, aku sudah merasa lebih baik.'] },
+          { t: 'You should to breathe slowly.', r: ['After "should", use the base verb without "to": "You should BREATHE".', 'Setelah "should", pakai kata kerja dasar tanpa "to": "You should BREATHE".'] },
+          { t: 'You should breathing slowly.', r: ['After "should", no -ing: "You should BREATHE".', 'Setelah "should", tanpa -ing: "You should BREATHE".'] },
+        ] },
+      quiz('get cold feet', 'Suddenly become too scared to do something', 'Forget to wear your shoes', 'Walk in cold water', 'If you get cold feet, you lose your courage at the last moment.'),
+    ],
+  },
+  {
+    id: 'm37', title: 'Jump out of your skin', meaning: 'to be extremely surprised or frightened', meaningId: 'terkejut setengah mati',
+    example: 'The door slammed and I nearly jumped out of my skin!', zone: 'tunnel', level: 'A2', requires: ['m36'], xp: 110, coins: 30, item: 'shoes_tunnel', words: ['scream', 'suddenly', 'underground', 'scared'],
+    steps: [
+      { type: 'talk', npc: 'galih', obj: 'Talk to Galih in the Old Library, underground', lines: [
+        ['I was walking in the dark when, suddenly, a white ghost jumped at me!', 'Aku sedang berjalan dalam gelap ketika tiba-tiba hantu putih melompat ke arahku!'],
+        ['I nearly jumped out of my skin! I screamed, I ran... and I dropped my notebooks.', 'Aku terkejut setengah mati! Aku menjerit, lari... dan menjatuhkan buku-buku catatanku.'],
+        ['There are four red notebooks. I dropped them in the PRISON, the CLINIC, the WELL room, and the CLASSROOM.', 'Ada empat buku catatan merah. Jatuhnya di PENJARA, KLINIK, ruang SUMUR, dan ruang KELAS.'],
+      ] },
+      { type: 'collect', under: true, what: 'notebooks', one: 'a red notebook', color: '#c1272d', size: [0.45, 0.12, 0.6], lift: 0.9, obj: 'Find 4 red notebooks: prison, clinic, well room, classroom',
+        items: [[ROOMS.prison.x, ROOMS.prison.z], [ROOMS.clinic.x, ROOMS.clinic.z], [ROOMS.well.x - 4, ROOMS.well.z - 4], [ROOMS.classroom.x - 0.4, ROOMS.classroom.z - 4.6]] },
+      { type: 'choice', npc: 'galih', obj: 'Take the notebooks back to Galih', intro: [['All four notebooks! But your face is so pale. What happened?', 'Keempat bukuku! Tapi wajahmu pucat sekali. Ada apa?']],
+        q: ['What were you doing when you saw the ghost?', 'Kamu sedang apa waktu melihat hantu itu?'], options: [
+          { t: 'I was looking for your notebooks when it appeared.', ok: true, r: ['And you did not stop? You are the bravest courier in town!', 'Dan kamu tidak berhenti? Kamu kurir paling berani di kota!'] },
+          { t: 'I looking for your notebooks when it appeared.', r: ['You need "was": "I WAS looking for...".', 'Perlu "was": "I WAS looking for...".'] },
+          { t: 'I am looking for your notebooks when it appeared.', r: ['It happened in the past, so say "I WAS looking".', 'Kejadiannya sudah lewat, jadi pakai "I WAS looking".'] },
+        ], after: [['A doctor of old things is digging in the CANDLE ROOM. He heard you scream, too!', 'Seorang ahli benda kuno sedang menggali di RUANG LILIN. Dia juga mendengar jeritanmu!']] },
+      { type: 'talk', npc: 'bagas', obj: 'Find Dr. Bagas in the Candle Room, underground', lines: [
+        ['WAAH! Oh, it is only you. I nearly jumped out of my skin!', 'WAAH! Oh, ternyata kamu. Aku terkejut setengah mati!'],
+        ['Sorry! Ghosts are everywhere down here.', 'Maaf! Di bawah sini hantu ada di mana-mana.', 'wira'],
+        ['I know. One of them plays the piano at night... Ask Bu Laras at the museum about it.', 'Aku tahu. Salah satunya bermain piano di malam hari... Tanyakan pada Bu Laras di museum.'],
+      ] },
+      quiz('jump out of your skin', 'Be extremely surprised or frightened', 'Change your clothes quickly', 'Jump very high for fun', 'You "jump out of your skin" when something scares you suddenly.'),
+    ],
+  },
+  {
+    id: 'm38', title: 'A skeleton in the closet', meaning: 'an embarrassing secret from the past', meaningId: 'rahasia memalukan dari masa lalu',
+    example: 'Every family has a skeleton in the closet.', zone: 'tunnel', level: 'B1', requires: ['m37'], xp: 120, coins: 30, item: 'bag_cape_night', words: ['secret', 'diary', 'curator', 'hide'],
+    steps: [
+      { type: 'talk', npc: 'laras', obj: 'Talk to Bu Laras beside the Museum', lines: [
+        ['A ghost who plays the piano? So the old story is true...', 'Hantu yang bermain piano? Jadi cerita lama itu benar...'],
+        ['One hundred years ago, the first mayor closed the tunnel. Nobody knows why.', 'Seratus tahun lalu, wali kota pertama menutup trowongan itu. Tak ada yang tahu alasannya.'],
+        ['I think our city has a skeleton in the closet. Go down, and I will send you a voice message.', 'Kurasa kota kita menyimpan rahasia kelam. Turunlah, nanti kukirim pesan suara.'],
+      ] },
+      { type: 'listen', from: 'Bu Laras', spot: 'under_music', obj: 'Listen to the voice message and find the right room underground',
+        note: 'Wira, listen carefully. Do not go to the crypt, and stay away from the train depot. You are looking for a room with red walls. There is a big black piano, and an old clock that stopped at midnight. Somebody is waiting for you there.',
+        noteId: 'Wira, dengarkan baik-baik. Jangan ke ruang makam, dan jauhi depo kereta. Kamu mencari ruangan berdinding merah. Di sana ada piano hitam besar dan jam tua yang berhenti di tengah malam. Seseorang sedang menunggumu di sana.',
+        arrive: ['A black piano and an old clock... this is the music room. W-who is there?', 'Piano hitam dan jam tua... ini ruang musik. S-siapa di sana?'] },
+      { type: 'choice', npc: 'clara', obj: 'Speak kindly to the lady in white', intro: [
+        ['You can see me? And you did not run away?', 'Kamu bisa melihatku? Dan kamu tidak lari?'],
+        ['I was a piano teacher. The mayor took my money and hid the truth down here.', 'Dulu aku guru piano. Wali kota mengambil uangku dan menyembunyikan kebenarannya di sini.'],
+      ],
+        q: ['For one hundred years, nobody has listened to me.', 'Selama seratus tahun, tidak ada yang mendengarkanku.'], options: [
+          { t: "I'm sorry to hear that. How can I help you?", ok: true, r: ['Such kind words... Please, take my diary to the museum.', 'Kata-kata yang baik sekali... Tolong bawa buku harianku ke museum.'] },
+          { t: "I'm sorry to hearing that.", r: ['After "sorry to", use the base verb: "sorry to HEAR that".', 'Setelah "sorry to", pakai kata kerja dasar: "sorry to HEAR that".'] },
+          { t: "That's not my problem.", r: ['How cold... Even a ghost has feelings. Try something kinder.', 'Dingin sekali... Hantu pun punya perasaan. Coba kalimat yang lebih baik.'] },
+        ], gives: { id: 'p_diary', label: 'For: the museum CURATOR.\nShe wears RED glasses and a dark red suit.\nShe is outside, BESIDE THE MUSEUM.', labelId: 'Untuk: KURATOR museum. Dia berkacamata MERAH dan bersetelan merah tua. Dia di luar, DI SAMPING MUSEUM.' } },
+      { type: 'deliver', parcel: 'p_diary', target: 'laras', thanks: [
+        ['Her diary! So this is the skeleton in the closet: the mayor was a thief.', 'Buku hariannya! Jadi inilah rahasia kelam itu: sang wali kota seorang pencuri.'],
+        ['Tomorrow everyone will read the true story in our museum.', 'Besok semua orang akan membaca kisah sebenarnya di museum kami.'],
+      ] },
+      quiz('a skeleton in the closet', 'An embarrassing secret from the past', 'Old bones in a museum', 'A very thin person', 'It means a secret that somebody wants to hide.'),
+    ],
+  },
+  {
+    id: 'm39', title: 'Light at the end of the tunnel', meaning: 'a sign that a difficult time will soon end', meaningId: 'tanda bahwa masa sulit akan segera berakhir',
+    example: 'The exams are hard, but there is light at the end of the tunnel.', zone: 'tunnel', level: 'B1', requires: ['m38'], xp: 150, coins: 30, item: 'jacket_lantern', words: ['exit', 'lantern', 'hope', 'brave'],
+    steps: [
+      { type: 'pickup', npc: 'laras', obj: 'Talk to Bu Laras beside the Museum', lines: [
+        ['The whole city knows the truth now. I wrote a letter to Noni Clara.', 'Seluruh kota kini tahu kebenarannya. Aku menulis surat untuk Noni Clara.'],
+        ['She has waited so long. Please tell her there is light at the end of the tunnel.', 'Dia sudah menunggu begitu lama. Tolong sampaikan bahwa masa sulitnya akan berakhir.'],
+      ], parcel: { id: 'p_letter_clara', label: 'For: the lady in WHITE\nwith a wide WHITE hat.\nShe waits UNDERGROUND, near the black piano.', labelId: 'Untuk: wanita berbaju PUTIH bertopi PUTIH lebar. Dia menunggu di BAWAH TANAH, dekat piano hitam.' } },
+      { type: 'deliver', parcel: 'p_letter_clara', target: 'clara', thanks: [
+        ['"We believe you, Clara." ... Oh! After one hundred years, somebody believes me!', '"Kami percaya padamu, Clara." ... Oh! Setelah seratus tahun, ada yang percaya padaku!'],
+      ] },
+      { type: 'collect', under: true, what: 'golden lanterns', one: 'a golden lantern', color: '#ffc83d', size: [0.36, 0.55, 0.36], lift: 0.9, obj: 'Find 3 golden lanterns: crypt, train depot, statue hall',
+        items: [[ROOMS.crypt.x, ROOMS.crypt.z], [ROOMS.depot.x + 5, ROOMS.depot.z], [ROOMS.statues.x, ROOMS.statues.z + 1.5]] },
+      { type: 'choice', npc: 'clara', obj: 'Bring the golden lanterns to Noni Clara', intro: [['My three lanterns! They showed people the way out, long ago.', 'Tiga lenteraku! Dulu lentera ini menunjukkan jalan keluar kepada orang-orang.']],
+        q: ['If I light them, what will happen?', 'Kalau kunyalakan, apa yang akan terjadi?'], options: [
+          { t: 'If you light them, everyone will find the exit.', ok: true, r: ['Yes! Nobody will be lost down here again.', 'Ya! Tidak akan ada lagi yang tersesat di sini.'] },
+          { t: 'If you will light them, everyone finds the exit.', r: ['Use the present after "if": "If you LIGHT them, everyone WILL find...".', 'Setelah "if" pakai bentuk sekarang: "If you LIGHT them, everyone WILL find...".'] },
+          { t: 'If you lit them, everyone will find the exit.', r: ['For a real plan: "If you LIGHT them, everyone WILL find...".', 'Untuk rencana nyata: "If you LIGHT them, everyone WILL find...".'] },
+        ], after: [
+          ['One last test, brave courier. Leave the tunnel, then cross it from one gate to the other.', 'Ujian terakhir, kurir pemberani. Keluarlah, lalu seberangi trowongan dari satu gerbang ke gerbang lainnya.'],
+          ['Do not lose hope in the dark. There is always light at the end of the tunnel.', 'Jangan hilang harapan dalam gelap. Selalu ada cahaya di ujung trowongan.'],
+        ] },
+      { type: 'ride', ride: 'tunnel', npc: 'laras', obj: 'Cross the whole tunnel: go in at one gate and come out at the other', after: [
+        ['I made it! I can see the sky again. There really is light at the end of the tunnel!', 'Aku berhasil! Aku bisa melihat langit lagi. Benar-benar ada cahaya di ujung trowongan!', 'wira'],
+      ] },
+      { type: 'talk', npc: 'laras', obj: 'Tell Bu Laras that Noni Clara is happy', lines: [
+        ['Noni Clara is smiling now. She lit her lanterns again.', 'Noni Clara sekarang tersenyum. Dia menyalakan lenteranya lagi.', 'wira'],
+        ['Then her long wait is over. You are the bravest courier I know!', 'Berarti penantian panjangnya selesai. Kamu kurir paling berani yang kukenal!'],
+      ] },
+      quiz('light at the end of the tunnel', 'A sign that a difficult time will soon end', 'A train is coming', 'A lamp for underground workers', 'It means things will get better soon.'),
     ],
   },
 ];

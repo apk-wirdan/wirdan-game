@@ -10,6 +10,7 @@ const { NPCS, NPC_BY_ID } = await import('../../src/game/data/npcs.ts');
 const { VOCAB } = await import('../../src/game/data/vocab.ts');
 const { ITEM_BY_ID } = await import('../../src/game/data/items.ts');
 const { ZONES, zoneAt } = await import('../../src/world/zones.ts');
+const { TUNNEL_Y } = await import('../../src/world/tunnelMap.ts');
 
 test('setiap misi merujuk NPC, kosakata, hadiah, dan paket yang ada', () => {
   assert.equal(new Set(MISSIONS.map((m) => m.id)).size, MISSIONS.length);
@@ -45,5 +46,5 @@ test('data misi di SQL sama dengan di game', () => {
 });
 
 test('titik tengah tiap area berada di area itu sendiri', () => {
-  for (const [id, z] of Object.entries(ZONES)) assert.equal(zoneAt(...z.center), id);
+  for (const [id, z] of Object.entries(ZONES)) assert.equal(zoneAt(...z.center, z.under ? TUNNEL_Y : 0), id);
 });
