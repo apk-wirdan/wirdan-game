@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { curve } from '../engine/materials';
 import { ROUNDABOUT } from '../world/city';
 import { FLY, flyPath, HALL_ROAD_Z } from '../world/flyover';
+import { armOf, JUNCTIONS, Signal, SignalLamps } from '../world/junctions';
 import { VIADUCT_LOOPS } from '../world/viaduct';
 
 /**
  * Lalu lintas: mobil, angkot, taksi, dan motor berjalan di LAJUR KIRI (seperti di
  * Indonesia) dan memutari bundaran searah jarum jam. Kendaraan berhenti bila
  * Wira (atau kendaraan lain) menghalangi, lalu membunyikan klakson dengan marah.
+ * Persimpangan diatur lampu lalu lintas (world/junctions.ts); di bundaran, yang sudah berputar didahulukan.
  * Dua putaran jarak jauh memakai jalan layang (world/flyover.ts), Hall Road, dan Park Road;
  * lima putaran lain memakai jalan layang penyambung Kampung Warga dan Kebun Binatang–Taman Bunga (world/viaduct.ts).
  */
@@ -79,7 +81,12 @@ function subdivide(p: V2[]): V2[] {
   return out;
 }
 
+/** ruas jalur di dalam persimpangan `j` (−1 = bundaran), dari garis henti `a` sampai keluar di `b` (b bisa > total) */
+interface Crossing { j: number; arm: number; a: number; b: number; ang: number; out: number }
+const RING = ROUNDABOUT.outer + 1.8;
+
 class Path {
+  crossings: Crossing[] = [];
   pts: THREE.Vector3[] = [];
   cum: number[] = [];
   total = 0;
@@ -93,6 +100,20 @@ class Path {
       this.pts.push(v);
     }
     this.total += this.pts[0].distanceTo(this.pts[this.pts.length - 1]);
+    const p = new THREE.Vector3(), d = new THREE.Vector3(), step = 0.25, n = Math.floor(this.total / step);
+    for (let j = -1; j < JUNCTIONS.length; j++) {
+      const J = JUNCTIONS[j];
+      const inside = (i: number) => { this.at(i * step, p, d); return J ? Math.abs(p.x - J.x) < J.r && Math.abs(p.z - J.z) < J.r && Math.abs(p.y - J.y) < 2 : Math.hypot(p.x, p.z) < RING && p.y < 2; };
+      for (let i = 0; i < n; i++) {
+        if (inside(i) || !inside(i + 1)) continue;
+        let e = i + 1;
+        while (inside(e) && e < i + n) e++;
+        this.at(e * step, p, d);
+        const out = Math.atan2(p.z, p.x);
+        this.at(i * step, p, d);
+        this.crossings.push({ j, arm: armOf(d.x, d.z), a: i * step, b: e * step, ang: Math.atan2(p.z, p.x), out });
+      }
+    }
   }
   /** mengisi posisi & arah mendatar; mengembalikan kemiringan (radian, positif = menanjak) */
   at(s: number, pos: THREE.Vector3, dir: THREE.Vector3): number {
@@ -177,19 +198,29 @@ export class Traffic {
   vehicles: Vehicle[] = [];
   private tmpP = new THREE.Vector3();
   private tmpD = new THREE.Vector3();
+  private q = new THREE.Vector3();
+  private qd = new THREE.Vector3();
+  readonly signals = JUNCTIONS.map((j) => new Signal(j));
+  private lamps = new SignalLamps(this.signals);
 
   constructor() {
+    this.group.add(this.lamps.mesh);
     const R = ROUNDABOUT.lane;
     const P = Math.PI;
+    // masuk & keluar bundaran menyerong: tanpa ini jalurnya patah dan kendaraan menyerempet lajur sebelah
+    const e = 0.32, M = 17.5, quarter = (k: number): V2[] => {
+      const gate = (q: number): V2 => [Math.round(Math.cos(q * P / 2)) * M, Math.round(Math.sin(q * P / 2)) * M];
+      return [gate(k), ...arc(k * P / 2 + e, (k + 1) * P / 2 - e, R), gate(k + 1)];
+    };
     const loops: V2[][] = [
       // L1: Main St barat → bundaran (barat→utara) → Harbor Rd utara → Canal Rd → West St
-      [[-56, 0], ...arc(P, 1.5 * P, R), [0, -36], [-56, -36]],
+      [[-56, 0], ...quarter(2), [0, -36], [-56, -36]],
       // L2: Harbor Rd utara ke selatan → bundaran (utara→timur) → Main St timur → East St → Canal Rd
-      [[0, -36], ...arc(1.5 * P, 2 * P, R), [48, 0], [48, -36]],
+      [[0, -36], ...quarter(3), [48, 0], [48, -36]],
       // L3: Sea Rd timur → East St → Main St ke barat → bundaran (timur→selatan) → Harbor Rd selatan
-      [[0, 38], [48, 38], [48, 0], ...arc(0, 0.5 * P, R)],
+      [[0, 38], [48, 38], [48, 0], ...quarter(0)],
       // L4: Harbor Rd selatan ke utara → bundaran (selatan→barat) → Main St barat → West St → Sea Rd
-      [...arc(0.5 * P, P, R), [-56, 0], [-56, 38], [0, 38]],
+      [...quarter(1), [-56, 0], [-56, 38], [0, 38]],
     ];
     // L5 & L6: Canal Rd barat → putaran → jalan layang → Hall Road → Park Road → Canal Rd, dan arah sebaliknya
     const zc = (FLY.z - 36) / 2, ur = (-36 - FLY.z) / 2;
@@ -219,9 +250,86 @@ export class Traffic {
     });
   }
 
+  /** persimpangan berikutnya di jalur: `d` = jarak bemper depan ke garis henti (negatif = sudah di dalam) */
+  private *near(v: Vehicle): Generator<[Crossing, number]> {
+    const L = v.path.total, s = ((v.s % L) + L) % L;
+    for (const c of v.path.crossings) {
+      let d = c.a - s - v.half[1];
+      const len = c.b - c.a + v.half[1] * 2;
+      if (d < -len) d += L; else if (d > L - len) d -= L;
+      yield [c, d];
+    }
+  }
+
+  /** kecepatan aman terhadap kendaraan lain yang berada di jalur beberapa meter ke depan */
+  private ahead(v: Vehicle): number {
+    let best = Infinity;
+    const near = this.vehicles.filter((o) => o !== v && Math.abs(o.pos.y - v.pos.y) < 2.5 && o.pos.distanceToSquared(v.pos) < 196);
+    if (!near.length) return best;
+    for (let d = 0.4; d < 7.5; d += 0.6) {
+      v.path.at(v.s + v.half[1] + d, this.q, this.qd);
+      for (const o of near) {
+        const dx = this.q.x - o.pos.x, dz = this.q.z - o.pos.z, along = this.qd.x * o.dir.x + this.qd.z * o.dir.z;
+        const lz = Math.abs(dx * o.dir.x + dz * o.dir.z), lx = Math.abs(dx * o.dir.z - dz * o.dir.x), cross = Math.sqrt(Math.max(0, 1 - along * along));
+        if (lx > o.half[0] + v.half[0] * Math.abs(along) + 0.2 || lz > o.half[1] + v.half[0] * cross + 0.2) continue;
+        const flow = Math.max(0, along) * o.speed;
+        best = Math.min(best, d < 1.4 ? Math.max(0, flow - 1.5) : flow + (d - 1.2) * 1.5);
+      }
+      if (best < Infinity) break;
+    }
+    return best;
+  }
+
+  /** jarak ke garis tempat kendaraan ini harus berhenti (Infinity = boleh jalan) */
+  private stopLine(v: Vehicle): number {
+    for (const [c, d] of this.near(v)) {
+      if (d < 0 || d > 25) continue;
+      if (c.j < 0) { if (d < 9 && this.ringBusy(v, c)) return d; continue; }
+      const light = this.signals[c.j].light(c.arm);
+      if (light === 'r' || (light === 'y' && d > (v.speed * v.speed) / 12)) return d;
+      // jangan masuk bila tempat keluarnya masih penuh
+      v.path.at(c.b + v.half[1] + 0.8, this.q, this.qd);
+      if (d < 8 && this.vehicles.some((o) => o !== v && o.speed < 2 && Math.abs(o.pos.y - this.q.y) < 2.5 && o.dir.dot(this.qd) > 0.6 && o.pos.distanceTo(this.q) < v.half[1] + o.half[1] + 0.8)) return d;
+    }
+    return Infinity;
+  }
+
+  /** ada kendaraan di bundaran yang akan lewat di depan pintu masuk ini? (berputar searah sudut membesar) */
+  private ringBusy(v: Vehicle, c: Crossing): boolean {
+    const T = Math.PI * 2, turn = (a: number) => ((a % T) + T) % T;
+    for (const o of this.vehicles) {
+      if (o === v || o.pos.y > 2 || Math.hypot(o.pos.x, o.pos.z) > RING) continue;
+      const a = Math.atan2(o.pos.z, o.pos.x), gap = turn(c.ang + 0.5 - a);
+      if (gap > 2.1) continue;
+      const own = [...this.near(o)].find(([k, d]) => k.j < 0 && d < 0);
+      if (own && turn(own[0].out - a) < gap - 0.3) continue; // keluar sebelum sampai di sini
+      return true;
+    }
+    return false;
+  }
+
+  private updateSignals(dt: number, player: THREE.Vector3, feetY: number, drv: DriverInfo | null): void {
+    const want = JUNCTIONS.map(() => [false, false, false, false]), busy = JUNCTIONS.map(() => false);
+    for (const v of this.vehicles) for (const [c, d] of this.near(v)) {
+      if (c.j < 0) continue;
+      if (d < 0) busy[c.j] = true; else if (d < 22) want[c.j][c.arm] = true;
+    }
+    // kendaraan pemain juga dihitung, supaya lampunya ikut menjadi hijau
+    if (drv) JUNCTIONS.forEach((j, i) => {
+      const dx = player.x - j.x, dz = player.z - j.z;
+      if (Math.abs(feetY - j.y) > 2 || Math.max(Math.abs(dx), Math.abs(dz)) > 26) return;
+      const arm = armOf(-dx, -dz);
+      if (Math.max(Math.abs(dx), Math.abs(dz)) < j.r) { if (Math.abs(drv.speed) > 0.5) busy[i] = true; }
+      else if (Math.min(Math.abs(dx), Math.abs(dz)) < 4) want[i][arm] = true;
+    });
+    this.signals.forEach((s, i) => s.update(dt, want[i], busy[i]));
+    this.lamps.update();
+  }
+
   /** perbarui kendaraan; dorong pemain keluar bila menabrak badan kendaraan. `drv` = pemain sedang mengemudi */
   update(dt: number, player: THREE.Vector3, feetY: number, drv: DriverInfo | null = null): HonkEvent[] {
     const events: HonkEvent[] = [];
+    this.updateSignals(dt, player, feetY, drv);
     for (const v of this.vehicles) {
       const f = v.dir;
       // hanya bila sama tinggi: pemain di jembatan penyeberangan, atau di bawah jalan layang, tidak menghalangi
@@ -242,18 +350,11 @@ export class Traffic {
           if (along > 0 && gap < 6 && lat < v.half[0] + Math.abs(c) * drv.radius + s * drv.half + 0.3) { target = Math.min(target, gap < 1.5 ? Math.max(0, ahead - 1) : ahead + (gap - 1.5)); v.blockedByPlayer = ahead < 1 && gap < 3; }
         } else if (along > -0.2 && along < v.half[1] + 5.5 && lat < v.half[0] + 0.8) { target = 0; v.blockedByPlayer = true; }
       }
-      // kendaraan lain di depan (dengan pemecah seri agar tidak saling menunggu)
-      for (const o of this.vehicles) {
-        if (o === v || Math.abs(o.pos.y - v.pos.y) > 2.5) continue; // yang satu lewat di atas yang lain
-        const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z;
-        const along = dx * f.x + dz * f.z;
-        if (along <= 0 || along > v.half[1] + o.half[1] + 3.5) continue;
-        const lat = Math.abs(dx * f.z - dz * f.x);
-        if (lat > v.half[0] + o.half[0] + 0.3) continue;
-        const back = -(dx * o.dir.x + dz * o.dir.z); // posisi saya di depan kendaraan lain?
-        if (back > 0 && back < 8 && v.id < o.id) continue;
-        target = 0;
-      }
+      // kendaraan lain di jalur yang akan dilewati
+      target = Math.min(target, this.ahead(v));
+      // lampu merah, simpang yang masih penuh, dan giliran masuk bundaran
+      const stop = this.stopLine(v);
+      if (stop < 40) target = Math.min(target, stop < 0.35 ? 0 : Math.sqrt(9 * (stop - 0.3)));
       const acc = target > v.speed ? 3.5 : 14;
       v.speed += Math.max(-acc * dt, Math.min(acc * dt, target - v.speed));
       v.s += v.speed * dt;

@@ -10,7 +10,8 @@ import { buildZoo } from './zoo';
 import { buildGarden } from './garden';
 import { buildCableCar } from './cablecar';
 import { buildFlyover, FLY } from './flyover';
-import { buildViaducts, underEast } from './viaduct';
+import { buildSignals } from './junctions';
+import { EAST, WEST, buildViaducts, underEast } from './viaduct';
 import { buildInteriors, type Lift } from './interiors';
 import { buildTunnel, buildTunnelGates, type Tunnel } from './tunnel';
 import { buildFunfair, type ActivitySpots, type Ride, type Slide, type Trampoline } from './funfair';
@@ -227,12 +228,13 @@ export function buildCity(): City {
       for (let z = Math.min(z0, z1) + 2; z < Math.max(z0, z1) - 2; z += 6) b.slab(xc - 0.12, xc + 0.12, z, z + 3, 0.04, 0.055, C.line, { outline: false });
     }
   };
-  road(-100, -4, -14, 4, 'Main Street');
-  road(14, -4, 100, 4);
+  // Main Street, Canal Road & Sea Road berhenti di kaki jalan layang (world/viaduct.ts): di kolongnya tidak ada aspal
+  road(WEST.x0, -4, -14, 4, 'Main Street');
+  road(14, -4, EAST.x0, 4);
   road(-4, -42, 4, -14);
   road(-4, 14, 4, 34, 'Harbor Road');
-  road(-100, -40, 100, -32, 'Canal Road');
-  road(-100, 34, 100, 42, 'Sea Road');
+  road(-100, -40, EAST.x0, -32, 'Canal Road');
+  road(WEST.x0, 34, EAST.x0, 42, 'Sea Road');
   road(-60, -32, -52, -4);
   road(-60, 4, -52, 34);
   road(44, -32, 52, -4);
@@ -875,25 +877,22 @@ export function buildCity(): City {
     b.slab(K0, K1, KZ0, KZ1, -6, 0, gangCol, { collide: true, outline: false });
     rect(K0, KZ0, K1, KZ1, gangCol, 'plaza');
     b.slab(K0, K1, 67.6, 68.1, -5, 0.15, C.stone, { collide: true });
-    // jalan masuk dari Main Street & Sea Road
-    road(100, -4, 108, 4);
-    road(100, 34, 106, 42);
     // tembok keliling kampung
     // tembok keliling (celah di x 124.4–127.6 = gerbang ke Taman Ria)
     for (const [x0, z0, x1, z1] of [[K0, KZ0, 124.4, KZ0 + 0.4], [127.6, KZ0, K1, KZ0 + 0.4], [K1 - 0.4, KZ0, K1, KZ1]] as number[][]) b.slab(x0, x1, z0, z1, 0, 2.2, '#d9b38c', { collide: true });
     for (const gx of [124.1, 127.9]) { b.box(gx, 0, KZ0 + 0.2, 0.7, 3.2, 0.7, '#f15bb5', { collide: true }); b.sphere(gx, 3.5, KZ0 + 0.2, 0.4, '#e9c46a'); }
     for (let z = -38; z < 66; z += 7) tree(156, z + rr(-1, 1), rr(1, 1.4), rnd() > 0.5 ? 'round' : 'palm');
 
-    // gapura masuk
+    // gapura masuk: di utara jalan layang, supaya tidak terhalang tiangnya
     {
-      const gx = 103;
-      for (const gz of [-3.6, 3.6]) {
+      const gx = 101.5, gc = -7;
+      for (const gz of [gc - 2.7, gc + 2.7]) {
         b.box(gx, 0, gz, 1.0, 4.6, 1.0, '#f1e3c8', { collide: true });
         b.box(gx, 4.6, gz, 1.3, 0.4, 1.3, '#c8553d');
       }
-      b.box(gx, 4.0, 0, 0.6, 0.9, 7.6, '#c8553d');
-      signs.add('KAMPUNG WARGA', trs(gx - 0.32, 4.45, 0, -Math.PI / 2), 5.6, '#7a2e1f');
-      signs.add('KAMPUNG WARGA', trs(gx + 0.32, 4.45, 0, Math.PI / 2), 5.6, '#7a2e1f');
+      b.box(gx, 4.0, gc, 0.6, 0.9, 5.8, '#c8553d');
+      signs.add('KAMPUNG WARGA', trs(gx - 0.32, 4.45, gc, -Math.PI / 2), 4.6, '#7a2e1f');
+      signs.add('KAMPUNG WARGA', trs(gx + 0.32, 4.45, gc, Math.PI / 2), 4.6, '#7a2e1f');
     }
 
     // ---- teras atas (dataran tinggi) + tangga naik ----
@@ -1021,6 +1020,7 @@ export function buildCity(): City {
   animated.push(zoo.update, garden.update, cable.update);
   buildFlyover(ctx);
   buildViaducts(ctx);
+  buildSignals(ctx);
   const interiors = buildInteriors(ctx, { kopi: '#8a5a44', tech: '#5a7fb5', bank: '#d9d3c7', hotel: '#e0c9a6', cowork: '#7fb7be' });
   buildTunnelGates(ctx);
   const tunnel = buildTunnel(ctx);
@@ -1037,8 +1037,10 @@ export function buildCity(): City {
   }
   for (let x = -90; x < 100; x += 8) if (x > 4) { const s = rr(1, 1.4); if (x < 75) tree(x, -99.2, s * 0.5, 'pine'); else tree(x, -97.5, s, 'pine'); } // di tepi Hall Road pohonnya kecil
   const wall = (x: number, z: number, w: number, d: number) => b.addCollider(GEO.box, trs(x, 2, z, 0, w, 20, d));
-  // tepi barat kota lama: celah ke Sekolah (z -84…-76) & Kebun Binatang/Taman Bunga (Main St z -4…4, Sea Rd z 34…42)
-  for (const [z0, z1] of [[-136, -84], [-76, -4], [4, 34], [42, 104]]) wall(-101, (z0 + z1) / 2, 2, z1 - z0);
+  // tepi barat kota lama: celah ke Sekolah (z -84…-76) & Kebun Binatang/Taman Bunga (gerbang z 4…8 dan z 28,6…34)
+  for (const [z0, z1] of [[-136, -84], [-76, -4], [8.6, 28.4], [42, 104]]) wall(-101, (z0 + z1) / 2, 2, z1 - z0);
+  // di kolong jalan layang: pagar rendah saja, supaya kendaraan di atasnya bisa lewat
+  for (const [z0, z1] of [[-4, 3.6], [34.2, 42]]) b.addCollider(GEO.box, trs(-101, 1.5, (z0 + z1) / 2, 0, 1, 3, z1 - z0));
   wall(-153, -16, 2, 240);    // tepi barat Sekolah, Kebun Binatang & Taman Bunga
   wall(-139.8, -43, 24.4, 2); // batas sekolah–kebun binatang (gerbang di tengah)
   wall(-112.2, -43, 24.4, 2);

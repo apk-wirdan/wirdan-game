@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { GEO, trs } from '../engine/builder';
+import { EAST } from './signalPlan';
 import type { WestCtx } from './westside';
+
+export { EAST };
 
 /**
  * JALAN LAYANG penyambung jalan buntu:
@@ -49,8 +52,6 @@ export class Route {
 }
 
 const Q = Math.PI / 2;
-/** TIMUR: sumbu gang utara–selatan kampung, tinggi lantai (di atas atap rumah satu lantai) */
-export const EAST = { x0: 56, x: 126, h: 7.6, z: [-36, 0, 38] as const, r: 12, ramp: 48 };
 const EL = EAST.x - EAST.r - EAST.x0;
 export const eastRing = new Route(EAST.x0, EAST.z[0], 0, [
   { len: EL, k: 0 }, { len: EAST.r * Q, k: 1 / EAST.r }, { len: EAST.z[2] - EAST.z[0] - 2 * EAST.r, k: 0 }, { len: EAST.r * Q, k: 1 / EAST.r }, { len: EL, k: 0 },

@@ -161,7 +161,7 @@ export const NPCS: NpcDef[] = [
     chatter: [["I come to the park to draw trees.", 'Aku datang ke taman untuk menggambar pohon.']],
   },
   {
-    id: 'bayu', name: 'Bayu', role: 'Skateboarder', x: -31, z: -38.5, ry: N,
+    id: 'bayu', name: 'Bayu', role: 'Skateboarder', x: -31, z: -30.4, ry: N,
     look: { skin: SK[3], hair: '#1f1a1c', hairStyle: 'spiky', hat: { type: 'cap', color: '#d62828' }, top: '#2b2d42', topStyle: 'tshirt', bottom: '#8d99ae', shoes: '#e63946' },
     self: ["Look, my cap is red, not blue.", 'Lihat, topiku merah, bukan biru.'],
     chatter: [["Skateboarding is my favorite sport!", 'Skateboard adalah olahraga favoritku!']],
@@ -246,7 +246,7 @@ export const NPCS: NpcDef[] = [
     chatter: [["We're planning a new bike lane!", 'Kami merencanakan jalur sepeda baru!']],
   },
   {
-    id: 'nisa', name: 'Nisa', role: 'Café customer', x: 55.6, z: -3.2, ry: E,
+    id: 'nisa', name: 'Nisa', role: 'Café customer', x: 53.4, z: -8.4, ry: E,
     look: { skin: SK[0], hair: '#2b2024', hairStyle: 'bun', hijab: '#f497b6', top: '#ffffff', topStyle: 'shirt', bottom: '#6d597a', shoes: '#111', skirt: true },
     self: ["My hijab is pink, but I don't have a laptop bag.", 'Hijabku merah muda, tapi aku tidak membawa tas laptop.'],
     chatter: [["This café has the best wifi in town.", 'Kafe ini punya wifi terbaik di kota.']],
@@ -314,7 +314,7 @@ export const NPCS: NpcDef[] = [
   },
   // ================= KAMPUNG WARGA =================
   {
-    id: 'pakrt', name: 'Pak RT Slamet', role: 'Neighborhood head', x: 107.5, z: 1.0, y: 0, ry: W,
+    id: 'pakrt', name: 'Pak RT Slamet', role: 'Neighborhood head', x: 104.4, z: -9, y: 0, ry: W,
     look: { skin: SK[3], hair: '#d9d4c7', hairStyle: 'short', hat: { type: 'cap', color: '#1f1a1c' }, top: '#6b8f71', topStyle: 'shirt', bottom: '#3a3340', shoes: '#2b2a33', glasses: '#2b2a33', beard: '#d9d4c7' },
     self: ["I'm the head of this neighborhood. Welcome to our kampung!", 'Aku ketua RT di sini. Selamat datang di kampung kami!'],
     chatter: [["Our alleys are narrow, but our hearts are wide.", 'Gang kami sempit, tapi hati kami luas.'], ["Say 'excuse me' when you pass someone in the alley.", "Ucapkan 'excuse me' saat berpapasan di gang."]],
@@ -439,7 +439,7 @@ export const NPCS: NpcDef[] = [
   },
   // ================= KEBUN BINATANG =================
   {
-    id: 'nia', name: 'Mbak Nia', role: 'Zoo ticket seller', x: -104.6, z: 5.6, y: 0, ry: N,
+    id: 'nia', name: 'Mbak Nia', role: 'Zoo ticket seller', x: -104.6, z: 7.6, y: 0, ry: N,
     look: { skin: SK[1], hair: '#2b2024', hairStyle: 'bun', hijab: '#74c69d', top: '#2d6a4f', topStyle: 'shirt', bottom: '#5e503f', shoes: '#3b2f2f', skirt: true },
     self: ["I sell the zoo tickets. That isn't for me.", 'Aku menjual tiket kebun binatang. Itu bukan untukku.'],
     chatter: [["Please don't feed the animals.", 'Tolong jangan memberi makan hewan.'], ["The penguins are the smallest animals here.", 'Pinguin adalah hewan terkecil di sini.']],

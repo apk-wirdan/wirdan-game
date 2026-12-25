@@ -196,7 +196,8 @@ export function buildSchool(ctx: WestCtx): void {
   // ================================================================
   // PAGAR & GERBANG Kebun Binatang (Main Street) dan Taman Bunga (Sea Road)
   // ================================================================
-  for (const [z0, z1] of [[-42, -5.2], [5.2, 32.8], [43.2, 67.4]]) fenceX(-100.5, z0, z1);
-  gateArch(-100.5, 0, 5.2, 'ZOO · KEBUN BINATANG', '#2d6a4f');
-  gateArch(-100.5, 38, 5.2, 'FLOWER GARDEN', '#b5446e');
+  for (const [z0, z1] of [[-42, 3.5], [8.5, 28.2], [34.4, 67.4]]) fenceX(-100.5, z0, z1);
+  // keduanya di samping jalan layang, bukan di kolongnya, supaya tidak terhalang tiang
+  gateArch(-100.5, 6, 2.5, 'ZOO · KEBUN BINATANG', '#2d6a4f');
+  gateArch(-100.5, 31.3, 3.1, 'FLOWER GARDEN', '#b5446e');
 }

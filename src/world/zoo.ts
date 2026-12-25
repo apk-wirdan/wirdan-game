@@ -249,7 +249,7 @@ export function buildZoo(ctx: WestCtx): { update: (t: number) => void } {
   put('komodo', -114, 8.4, 3.4, 1.5, 0.1, 0, 0);
 
   // ---------- loket, kios, bangku, lampu ----------
-  building({ x: -104.6, z: 8.8, w: 5, d: 4, h: 3.1, color: '#ffd166', face: 'n', sign: 'ZOO TICKETS', signBg: '#2d6a4f', awning: ['#2d6a4f', '#fdf6e3'], label: 'Zoo Tickets' });
+  building({ x: -104.6, z: 10.2, w: 5, d: 3.6, h: 3.1, color: '#ffd166', face: 'n', sign: 'ZOO TICKETS', signBg: '#2d6a4f', awning: ['#2d6a4f', '#fdf6e3'], label: 'Zoo Tickets' });
   for (const [x, z, r] of [[-131, -22, Math.PI / 2], [-121, -22, -Math.PI / 2], [-131, 1.8, 0], [-116, 3.4, Math.PI]] as number[][]) bench(x, z, r);
   for (const [x, z] of [[-130.6, -5], [-121.4, -5], [-130.6, -30], [-121.4, -30], [-106, 4.6]]) lamp(x, z);
   for (const [x, z] of [[-150.6, -41], [-150.6, -22], [-150.6, -2], [-101.8, -22], [-101.8, -40], [-131, 11.6]]) tree(x, z, 0.9);

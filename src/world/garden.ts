@@ -115,6 +115,7 @@ export function buildGarden(ctx: WestCtx): { rides: Ride[]; update: (t: number) 
   // ================= JALAN SETAPAK =================
   const path = (x0: number, x1: number, z0: number, z1: number, y = 0.06) => { b.slab(x0, x1, z0, z1, 0, y, F.path, { outline: false }); rect(x0, z0, x1, z1, F.path, 'plaza'); };
   path(dx1, X1, 35.5, 40.5);
+  path(-107.5, X1, 28.6, 34, 0.063); // dari gerbang
   path(-111.5, -107.5, 16.5, 63, 0.064);
   path(-149, -111.5, 16.5, 20, 0.063);
   path(-149, -111.5, 57.5, 61, 0.063);
@@ -138,7 +139,7 @@ export function buildGarden(ctx: WestCtx): { rides: Ride[]; update: (t: number) 
   bed(-119, -113, 62.2, 66.4, ['#f15bb5', '#ffffff']);
   bed(-106, -102, 43.5, 52, ['#e63946', '#ffd166', '#f15bb5'], 'Tulips');
   bed(-106, -102, 54, 62.5, ['#ffffff', '#ff8fab']);
-  bed(-106, -102, 24, 32.5, ['#9b5de5', '#ffd166']);
+  bed(-106, -102, 23, 27.6, ['#9b5de5', '#ffd166']);
   bed(-146, -138, 13.4, 15.8, ['#ffffff', '#ffd166']);
   // gerbang lengkung bunga
   for (const z of [27, 50]) {
