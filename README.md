@@ -115,6 +115,7 @@ Skema lama (**WASD** = jalan, **E** = bicara, kamera bebas 360° dengan mouse) b
 - **Hadiah:** XP, koin, kostum (jaket/topi/tas/sepatu), dan kosakata baru di **Notebook**.
 - **Lemari (B):** setiap item tampil sebagai gambar 3D Wira yang memakainya (jaket, topi, tas dari belakang, sepatu dari dekat), plus pratinjau seluruh badan. Ketuk item terkunci untuk mencobanya di pratinjau sebelum membeli.
 - **Gaya lengkap:** pilih di layar login, layar judul, atau Lemari. Gaya gratis langsung dipakai; gaya terkunci (750–1.400 koin) bisa dicoba dulu, lalu dibeli setelah **semua misi tamat**. Menamatkan semua misi menghasilkan sekitar 1.750 koin. Harga gaya = jumlah harga item yang belum dimiliki. Atur daftarnya di `src/game/data/styles.ts` dan harga item di `src/game/data/items.ts`.
+- **Layar biru muda kosong (hanya tombol yang terlihat):** browser memutus kartu grafis. Game kini memulihkannya sendiri dan pindah ke grafis LOW; bila belum pulih dalam 4 detik, muncul tombol **Muat ulang**. Kodenya di `src/ui/gpuLost.ts`.
 - **Pengaturan ⚙️ → Visual style:** **Kartun** (garis tinta & warna pastel) atau **Klasik** (lebih ringan untuk HP lama).
 
 ## Multipemain

@@ -42,6 +42,8 @@ export interface City {
   funfair: { slide: Slide; trampoline: Trampoline; spots: ActivitySpots };
   /** lift di dalam gedung bertingkat */
   lifts: Lift[];
+  /** gambar perabot hanya di gedung yang dekat dengan (x, z) */
+  showNear: (x: number, z: number) => void;
   /** trowongan bawah tanah; grupnya terpisah dari kota karena hanya salah satu yang digambar */
   tunnel: Tunnel;
 }
@@ -1019,7 +1021,7 @@ export function buildCity(): City {
   animated.push(zoo.update, garden.update, cable.update);
   buildFlyover(ctx);
   buildViaducts(ctx);
-  const lifts = buildInteriors(ctx, { kopi: '#8a5a44', tech: '#5a7fb5', bank: '#d9d3c7', hotel: '#e0c9a6', cowork: '#7fb7be' });
+  const interiors = buildInteriors(ctx, { kopi: '#8a5a44', tech: '#5a7fb5', bank: '#d9d3c7', hotel: '#e0c9a6', cowork: '#7fb7be' });
   buildTunnelGates(ctx);
   const tunnel = buildTunnel(ctx);
   // tembok batas sekolah–kebun binatang (gerbang di x -127.6…-124.4)
@@ -1182,7 +1184,8 @@ export function buildCity(): City {
     rides: [...funfair.rides, ...garden.rides, ...cable.rides],
     funfair: { slide: funfair.slide, trampoline: funfair.trampoline, spots: funfair.spots },
     benches,
-    lifts,
+    lifts: interiors.lifts,
+    showNear: interiors.update,
     tunnel,
     update: (t) => animated.forEach((f) => f(t)),
   };

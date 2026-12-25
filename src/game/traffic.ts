@@ -259,6 +259,7 @@ export class Traffic {
       v.s += v.speed * dt;
       v.slope = v.path.at(v.s, v.pos, v.dir);
       v.group.position.copy(v.pos);
+      v.group.visible = v.pos.distanceToSquared(player) < 130 * 130; // yang jauh tertutup kabut: tidak perlu digambar
       v.group.rotation.y = Math.atan2(v.dir.x, v.dir.z);
       v.group.rotation.x = -v.slope;
       v.group.rotation.z = v.kind === 'moto' ? -Math.min(0.25, Math.max(-0.25, (1 - f.dot(this.tmpD)) * 3)) * Math.sign(f.x * this.tmpD.z - f.z * this.tmpD.x) : 0;
@@ -284,7 +285,7 @@ export class Traffic {
       if (onStreet) {
         const dx = player.x - v.pos.x, dz = player.z - v.pos.z;
         const lz = dx * f.x + dz * f.z, lx = dx * f.z - dz * f.x;
-        const c = drv ? Math.abs(Math.cos(drv.yaw) * f.z + Math.sin(drv.yaw) * f.x) : 0, s = Math.sqrt(1 - c * c);
+        const c = drv ? Math.abs(Math.cos(drv.yaw) * f.z + Math.sin(drv.yaw) * f.x) : 0, s = Math.sqrt(Math.max(0, 1 - c * c));
         const hx = v.half[0] + (drv ? c * drv.radius + s * drv.half : 0.3), hz = v.half[1] + (drv ? c * drv.half + s * drv.radius : 0.3);
         if (Math.abs(lx) < hx && Math.abs(lz) < hz) {
           const px = hx - Math.abs(lx), pz = hz - Math.abs(lz);

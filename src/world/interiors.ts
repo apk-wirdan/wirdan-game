@@ -1,4 +1,6 @@
-import { GEO, trs } from '../engine/builder';
+import type * as THREE from 'three';
+import { GEO, WorldBuilder, trs, type PartOptions } from '../engine/builder';
+import { sharedMaterials } from '../engine/materials';
 import type { WestCtx } from './westside';
 import { OFFICES, STAIR_W, WALL, faceYaw, spotIn, toWorld, type Office, type OfficeId } from './officeMap';
 
@@ -6,31 +8,45 @@ import { OFFICES, STAIR_W, WALL, faceYaw, spotIn, toWorld, type Office, type Off
  * Isi gedung Distrik Kafe & Kantor: dinding berjendela, lantai, tangga bolak-balik, pagar, perabot, dan atap.
  * Papan nama, tenda, dan jejak peta tetap digambar `building()` di city.ts (dengan `shell: true`).
  */
+/** perabot & pagar hanya digambar bila pemain sedekat ini (m) dari gedungnya, supaya ringan di kartu grafis */
+const NEAR = 45;
+/** pembuat detail: gambarnya terpisah per gedung, tabrakannya tetap ikut kota */
+interface Detail { add(geo: THREE.BufferGeometry, color: string, m: THREE.Matrix4, opts?: PartOptions): void; addCollider(geo: THREE.BufferGeometry, m: THREE.Matrix4): void }
+
 export interface Lift { office: Office; x: number; z: number }
 
 const C = { wall: '#f1e8d8', floor: '#e2cfae', slab: '#cbbf9f', stair: '#a8a293', rail: '#2f6e8f', wood: '#a8774e', dark: '#2b2a33', white: '#f6f3ea', screen: '#5cc8e0', leaf: '#5ea867', metal: '#9aa3ab' };
 
-export function buildInteriors(ctx: WestCtx, colors: Record<OfficeId, string>): Lift[] {
-  const lifts: Lift[] = [];
+export function buildInteriors(ctx: WestCtx, colors: Record<OfficeId, string>): { lifts: Lift[]; update: (x: number, z: number) => void } {
+  const lifts: Lift[] = [], rooms: { o: Office; group: THREE.Group }[] = [];
   for (const o of Object.values(OFFICES)) {
-    shell(ctx, o, colors[o.id]);
-    furnish(ctx, o);
+    const wb = new WorldBuilder();
+    const detail: Detail = {
+      add: (geo, color, m, opts = {}) => { wb.add(geo, color, m, { ...opts, collide: false }); if (opts.collide) ctx.b.addCollider(geo, m); },
+      addCollider: (geo, m) => ctx.b.addCollider(geo, m),
+    };
+    shell(ctx, o, colors[o.id], detail);
+    furnish(ctx, o, detail);
+    const group = wb.build(sharedMaterials.world, sharedMaterials.outline).group;
+    group.name = `isi-${o.id}`;
+    ctx.group.add(group);
+    rooms.push({ o, group });
     if (o.lift) { const [x, z] = toWorld(o, o.lift.x, o.lift.z); lifts.push({ office: o, x, z }); }
   }
   const [x, z, y] = spotIn('tech', OFFICES.tech.levels, -2, 2);
   ctx.spots.tech_roof = { id: 'tech_roof', x, y, z, r: 3.5, label: 'Tech Hub rooftop', floor: true };
   const [hx, hz, hy] = spotIn('hotel', 2, -2, 2);
   ctx.spots.hotel_room = { id: 'hotel_room', x: hx, y: hy, z: hz, r: 2.6, label: 'Hotel, third floor', floor: true };
-  return lifts;
+  return { lifts, update: (px, pz) => { for (const { o, group } of rooms) group.visible = Math.hypot(px - o.x, pz - o.z) < NEAR; } };
 }
 
 const baseOf = (o: Office) => trs(o.x, 0, o.z, faceYaw[o.face]);
 
-function shell(ctx: WestCtx, o: Office, color: string): void {
+function shell(ctx: WestCtx, o: Office, color: string, detail: Detail): void {
   const { b } = ctx, base = baseOf(o);
-  const box = (x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, col: string | null, collide = false, outline = true) => {
+  const box = (x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, col: string | null, collide = false, outline = true, to: Detail = b) => {
     const m = base.clone().multiply(trs((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, 0, x1 - x0, y1 - y0, z1 - z0));
-    if (col) b.add(GEO.box, col, m, { collide, outline }); else b.addCollider(GEO.box, m);
+    if (col) to.add(GEO.box, col, m, { collide, outline }); else to.addCollider(GEO.box, m);
   };
   const hw = o.w / 2, hd = o.d / 2, top = o.levels * o.H, back = -hd + WALL;
 
@@ -87,9 +103,9 @@ function shell(ctx: WestCtx, o: Office, color: string): void {
     slab(r, hw - e, z0, z1);
     // pagar: dua sisi panjang + ujung bawah tangga (ujung atas = tempat keluar)
     const rail = (a: number, c: number, p: number, q: number) => {
-      box(a, c, p, q, y + 0.95, y + 1.03, C.rail); box(a, c, p, q, y + 0.45, y + 0.5, C.rail, false, false);
+      box(a, c, p, q, y + 0.95, y + 1.03, C.rail, false, true, detail); box(a, c, p, q, y + 0.45, y + 0.5, C.rail, false, false, detail);
       const n = Math.max(1, Math.round(Math.max(c - a, q - p) / 1.3));
-      for (let i = 0; i <= n; i++) { const px = a + 0.03 + ((c - a - 0.06) * i) / n, pz = p + 0.03 + ((q - p - 0.06) * i) / n; box(px - 0.03, px + 0.03, pz - 0.03, pz + 0.03, y, y + 1, C.rail, false, false); }
+      for (let i = 0; i <= n; i++) { const px = a + 0.03 + ((c - a - 0.06) * i) / n, pz = p + 0.03 + ((q - p - 0.06) * i) / n; box(px - 0.03, px + 0.03, pz - 0.03, pz + 0.03, y, y + 1, C.rail, false, false, detail); }
       box(a, c, p, q, y, y + 1.25, null);
     };
     rail(-r, r, z1, z1 + 0.06);
@@ -116,8 +132,8 @@ function shell(ctx: WestCtx, o: Office, color: string): void {
   }
 }
 
-function furnish(ctx: WestCtx, o: Office): void {
-  const { b, signs } = ctx, base = baseOf(o);
+function furnish(ctx: WestCtx, o: Office, b: Detail): void {
+  const { signs } = ctx, base = baseOf(o);
   /** perabot di lantai `k` pada (lx, lz) lokal, diputar `ry` */
   const at = (k: number, lx: number, lz: number, ry = 0) => {
     const m = base.clone().multiply(trs(lx, k * o.H + 0.03, lz, ry));

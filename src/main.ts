@@ -16,6 +16,7 @@ import { saves, newSave, type SaveState } from './game/state';
 import { WIRA_LOOK, dressWira } from './game/outfit';
 import { MISSIONS } from './game/data/missions';
 import { Traffic } from './game/traffic';
+import { watchGpu } from './ui/gpuLost';
 import { Driving } from './game/driving';
 import { levelName } from './world/officeMap';
 import { Underground } from './game/underground';
@@ -51,6 +52,7 @@ async function boot(hotData: unknown) {
   canvas.tabIndex = 0;
   app.prepend(canvas);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const gpuNote = watchGpu(canvas);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
@@ -489,6 +491,7 @@ async function boot(hotData: unknown) {
 
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.05);
+    if (gpuNote.lost) return; // kartu grafis terputus: jeda sampai pulih
     elapsed += dt;
     time.value = elapsed;
 
@@ -500,6 +503,7 @@ async function boot(hotData: unknown) {
       curve.uCurveCenter.value.set(0, 0, 0);
       for (const n of Object.values(npcs)) n.update(dt, elapsed, camera.position);
       city.update(elapsed);
+      city.showNear(camera.position.x, camera.position.z);
       traffic.update(dt, camera.position, 99);
       draw();
       return;
@@ -677,6 +681,17 @@ async function boot(hotData: unknown) {
         }
       }
     }
+    // pengaman: posisi atau kamera yang rusak (NaN) akan membuat layar kosong selamanya
+    if (!Number.isFinite(body.position.x + body.position.y + body.position.z)) {
+      if (driving.active) getOff(true);
+      if (Number.isFinite(body.lastSafe.x + body.lastSafe.y + body.lastSafe.z)) body.position.copy(body.lastSafe); else body.position.set(-15, 0.5, -6);
+      body.velocity.set(0, 0, 0);
+    }
+    if (!Number.isFinite(facing)) wira.root.rotation.y = facing = driving.yaw = 0;
+    if (!Number.isFinite(speedNow)) speedNow = 0;
+    if (!Number.isFinite(camYaw + camPitch + camDist)) { camYaw = facing + Math.PI; camPitch = 0.3; camDist = 5; }
+    if (!Number.isFinite(camTarget.x + camTarget.y + camTarget.z)) camTarget.copy(body.position);
+    if (!Number.isFinite(curve.uCurvature.value)) curve.uCurvature.value = baseCurve;
     if (!under.under) {
       const px = body.position.x, pz = body.position.z;
       playHonks(traffic.update(dt, body.position, body.feetY, driving.info));
@@ -741,7 +756,7 @@ async function boot(hotData: unknown) {
     sky.position.copy(camera.position);
     clouds.position.set(camera.position.x, 0, camera.position.z);
     clouds.rotation.y = elapsed * 0.004;
-    if (!under.under) city.update(elapsed);
+    if (!under.under) { city.update(elapsed); city.showNear(body.position.x, body.position.z); }
 
     saveTimer += dt;
     if (saveTimer > 10) { saveTimer = 0; game.save(); }
@@ -750,6 +765,16 @@ async function boot(hotData: unknown) {
 
   game.refresh();
   applyQuality();
+  gpuNote.onLost = () => {
+    // lanjut dengan grafis ringan supaya tidak terputus lagi; pilihan ini ikut tersimpan bila halaman dimuat ulang
+    saves.state.settings.quality = 'low';
+    if (started) game.save();
+    void saves.flush(true);
+  };
+  gpuNote.onRestored = () => {
+    applyQuality();
+    hud.toast('Graphics are back, now in light mode. <span class="opacity-70">Gambar pulih; grafis diubah ke LOW. Bisa diatur lagi di ⚙️.</span>', 6000);
+  };
   // hook kecil untuk pengujian otomatis / debugging dari konsol
   (window as unknown as Record<string, unknown>).__wirdan = { net, remotes, city, world, body, driving, npcs, game, player, saves, traffic, cave: under, camPos: camera.position, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
   addEventListener('pagehide', () => { if (started) { game.save(); void saves.flush(true); } });
