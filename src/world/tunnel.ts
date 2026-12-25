@@ -5,12 +5,12 @@ import { gradientMap, patchCurved, sharedMaterials } from '../engine/materials';
 import { SignAtlas } from './signs';
 import type { WestCtx } from './westside';
 import {
-  CORRIDORS, CORRIDOR_H, GATES, ROOMS, ROOM_H, ROOM_LIST, STANDS, TILE, TUNNEL_Y, TX, TZ,
-  tileKind, tileX, tileZ, type Gate, type Room,
+  DOORS, DOOR_H, GATES, ROOMS, ROOM_LIST, STANDS, TILE, TUNNEL_Y, TX, TZ,
+  roomAt, tileKind, tileX, tileZ, type Gate, type Room,
 } from './tunnelMap';
 
 /**
- * TROWONGAN BAWAH TANAH: bentuk 3D dari denah di tunnelMap.ts, plus dua gerbangnya di kota.
+ * RUANG BAWAH TANAH: aula besar dan ruangan-ruangan seram dari denah di tunnelMap.ts, plus dua gerbangnya di kota.
  * Dibagi menjadi potongan ±24 m supaya hanya yang terlihat kamera yang digambar.
  */
 const Y = TUNNEL_Y;
@@ -78,7 +78,6 @@ export function buildTunnel(ctx: WestCtx): Tunnel {
   const CHUNK = 12; // ubin
 
   // ================= LANTAI, DINDING, LANGIT-LANGIT =================
-  const roomOfTile = (i: number, j: number) => { const x = tileX(i), z = tileZ(j); return ROOM_LIST.find((R) => x > R.x0 && x < R.x1 && z > R.z0 && z < R.z1); };
   for (let cj = 0; cj < TZ; cj += CHUNK) for (let ci = 0; ci < TX; ci += CHUNK) {
     const pos: number[] = [], nor: number[] = [], uv: number[] = [];
     /** segi empat a→b→c→d berlawanan arah jarum jam dilihat dari sisi yang tampak */
@@ -90,16 +89,15 @@ export function buildTunnel(ctx: WestCtx): Tunnel {
       const k = tileKind(i, j);
       if (!k) continue;
       const x0 = tileX(i) - TILE / 2, x1 = x0 + TILE, z0 = tileZ(j) - TILE / 2, z1 = z0 + TILE;
-      const R = k === 2 ? roomOfTile(i, j) : undefined;
-      const h = k === 2 ? ROOM_H : CORRIDOR_H, T = Y + h;
-      // warna lorong berubah dari barat ke timur: petunjuk arah yang halus
-      const wall = (R && WALL[R.id]) ?? (i < TX / 3 ? '#80705e' : i < (TX * 2) / 3 ? '#6e7478' : '#78705a');
+      const R = k === 2 ? roomAt(tileX(i), tileZ(j)) : null;
+      const T = Y + (R?.top ?? DOOR_H);
+      const wall = (R && WALL[R.id]) ?? '#78705a';
       quad([0, 1, 0], R ? '#6e665b' : '#5d574e', [x0, Y, z1], [x1, Y, z1], [x1, Y, z0], [x0, Y, z0]);
       quad([0, -1, 0], '#4b463f', [x0, T, z0], [x1, T, z0], [x1, T, z1], [x0, T, z1]);
       const side = (di: number, dj: number, p: number[], q: number[], n: [number, number, number]) => {
         const o = tileKind(i + di, j + dj);
         // pintu ruangan: dinding di atas ambang (langit-langit ruangan lebih tinggi)
-        const lo = o === 0 ? Y : o === 1 && k === 2 ? Y + CORRIDOR_H : null;
+        const lo = o === 0 ? Y : o === 1 && k === 2 ? Y + DOOR_H : null;
         if (lo === null) return;
         quad(n, wall, [p[0], lo, p[1]], [q[0], lo, q[1]], [q[0], T, q[1]], [p[0], T, p[1]]);
       };
@@ -153,7 +151,7 @@ export function buildTunnel(ctx: WestCtx): Tunnel {
   /** papan nama kayu menggantung di tengah ruangan, terbaca dari dua sisi */
   const roomSign = (R: Room) => {
     const b = at(R.x, R.z);
-    for (const dx of [-1, 1]) b.box(R.x + dx, Y + 3.6, R.z, 0.04, 1.4, 0.04, C.iron, { outline: false });
+    for (const dx of [-1, 1]) b.box(R.x + dx, Y + 3.6, R.z, 0.04, R.top - 3.6, 0.04, C.iron, { outline: false });
     b.box(R.x, Y + 2.95, R.z, 2.9, 0.74, 0.08, C.wood2);
     for (const e of [0, Math.PI]) signs.add(R.name, trs(R.x, Y + 3.32, R.z + (e ? -0.06 : 0.06), e), 2.7, '#2a1d12', '#d9c08a');
   };
@@ -188,32 +186,18 @@ export function buildTunnel(ctx: WestCtx): Tunnel {
   };
   const chain = (x: number, z: number, top: number, n: number) => { const b = at(x, z); for (let k = 0; k < n; k++) b.box(x, Y + top - 0.14 * (k + 1), z, k % 2 ? 0.03 : 0.08, 0.16, k % 2 ? 0.08 : 0.03, C.iron, { outline: false }); };
 
-  // ---------- lorong: rangka kayu, akar, puing, tulang ----------
+  // ---------- pintu: kusen kayu, dan papan nama ruangan di sisi aula ----------
   const nearStand = (x: number, z: number) => STANDS.some((s) => Math.hypot(s.x - x, s.z - z) < 2);
-  for (const k of CORRIDORS) {
-    const b = at(k.x, k.z), H = CORRIDOR_H;
-    const straight = k.exits.length === 2 && k.exits[0][0] === -k.exits[1][0] && k.exits[0][1] === -k.exits[1][1];
-    const p = rnd();
-    if (straight && p < 0.42) {
-      // penyangga kayu melintang lorong
-      const alongX = k.exits[0][0] !== 0;
-      for (const s of [-1, 1]) b.box(k.x + (alongX ? 0 : s * 1.82), Y, k.z + (alongX ? s * 1.82 : 0), 0.26, H - 0.28, 0.26, C.wood);
-      b.box(k.x, Y + H - 0.3, k.z, alongX ? 0.32 : 4, 0.3, alongX ? 4 : 0.32, C.wood2);
-      if (p < 0.12) chain(k.x + (alongX ? 0 : rr(-1, 1)), k.z + (alongX ? rr(-1, 1) : 0), H - 0.3, 5 + Math.floor(rnd() * 5));
-    }
-    // sudut yang pasti bertembok
-    const cx = pick([-1, 1]), cz = pick([-1, 1]), qx = k.x + cx * 1.5, qz = k.z + cz * 1.5;
-    if (nearStand(qx, qz)) continue;
-    const q = rnd();
-    if (k.exits.length === 1 || q < 0.1) bones(qx, qz);
-    else if (q < 0.24) rubble(qx, qz);
-    else if (q < 0.3) barrel(qx, qz);
-    else if (q < 0.35) crate(qx, qz, rr(0.6, 0.9), rr(0, 1));
-    if (rnd() < 0.3) web(k.x + cx * 1.98, k.z + cz * 1.98, cx, cz, H - 0.02);
-    // akar pohon kota menembus langit-langit
-    if (rnd() < 0.16) for (let n = 0; n < 5; n++) { const L = rr(0.4, 1.1), x = k.x + rr(-1.2, 1.2), z = k.z + rr(-1.2, 1.2); b.add(GEO.cone6, '#4a3826', trs(x, Y + H - L / 2, z, 0, 0.05, L, 0.05, Math.PI + rr(-0.25, 0.25), rr(-0.25, 0.25)), { outline: false }); }
+  for (const d of DOORS) {
+    const b = at(d.x, d.z), across = d.dx !== 0;
+    for (const s of [-1, 1]) b.box(d.x + (across ? 0 : s * 1.86), Y, d.z + (across ? s * 1.86 : 0), across ? 2.2 : 0.28, DOOR_H - 0.28, across ? 0.28 : 2.2, C.wood);
+    b.box(d.x, Y + DOOR_H - 0.3, d.z, across ? 2.2 : 4, 0.3, across ? 4 : 2.2, C.wood2);
+    if (d.b !== 'statues') continue;
+    const ry = Math.atan2(d.dx, d.dz), sx = d.x + d.dx * 1.06, sz = d.z + d.dz * 1.06;
+    b.box(sx, Y + 3.42, sz, 3.0, 0.78, 0.08, C.wood2, { ry });
+    signs.add(ROOMS[d.a].name, trs(sx + d.dx * 0.06, Y + 3.81, sz + d.dz * 0.06, ry), 2.8, '#2a1d12', '#d9c08a');
   }
-  for (const R of ROOM_LIST) for (const [x, z, dx, dz] of [[R.x0, R.z0, -1, -1], [R.x1, R.z1, 1, 1], [R.x1, R.z0, 1, -1]]) web(x - dx * 0.02, z - dz * 0.02, dx, dz, ROOM_H - 0.02);
+  for (const R of ROOM_LIST) for (const [x, z, dx, dz] of [[R.x0, R.z0, -1, -1], [R.x1, R.z1, 1, 1], [R.x1, R.z0, 1, -1]]) web(x - dx * 0.02, z - dz * 0.02, dx, dz, R.top - 0.02);
 
   // ---------- PERPUSTAKAAN ----------
   {
@@ -328,7 +312,44 @@ export function buildTunnel(ctx: WestCtx): Tunnel {
   // ---------- AULA PATUNG ----------
   {
     const R = ROOMS.statues;
-    for (const [x, z, ry] of [[R.x0 + 2.2, R.z - 0.5, Math.PI / 2], [R.x1 - 2.2, R.z - 0.5, -Math.PI / 2], [R.x - 3, R.z0 + 1.8, 0], [R.x + 3, R.z0 + 1.8, 0], [R.x - 3, R.z1 - 1.8, Math.PI], [R.x + 2, R.z1 - 1.8, Math.PI]]) {
+    // pilar batu; di antaranya bergantian tempat lilin dan patung yang menangis
+    for (let dx = -33; dx <= 33; dx += 11) for (const s of [-1, 1]) {
+      const x = R.x + dx, z = R.z + s * 7, b = at(x, z);
+      b.box(x, Y, z, 1.7, 0.6, 1.7, C.stone);
+      b.cyl(x, Y + 0.6, z, 0.6, R.top - 1.2, '#6f6a72', { seg: 10 });
+      b.box(x, Y + R.top - 0.6, z, 1.9, 0.6, 1.9, C.stone);
+      solid(x, 0, z, 1.6, R.top, 1.6);
+      if ((dx / 11 + (s > 0 ? 1 : 0)) % 2 === 0) for (const e of [-1, 1]) chain(x + e * 0.75, z - s * 0.7, 4.6, 9);
+      if (rnd() < 0.6) bones(x + pick([-1.4, 1.4]), z + s * rr(0, 0.8));
+      else rubble(x + pick([-1.4, 1.4]), z);
+    }
+    // karpet merah lusuh dari gerbang ke gerbang
+    for (let x = R.x0 + 1; x < R.x1; x += 4) if (Math.abs(x + 2 - R.x) > 5) at(x + 2, R.z).box(x + 2, Y, R.z, 4, 0.03, 3.4 - (rnd() < 0.3 ? 0.5 : 0), rnd() < 0.5 ? '#4a1518' : '#3f1216', { outline: false });
+    // lingkaran lilin di lantai tengah aula
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * Math.PI * 2, x = R.x + Math.cos(a) * 3.6, z = R.z + Math.sin(a) * 3.6, h = rr(0.12, 0.34);
+      at(x, z).cyl(x, Y, z, 0.06, h, C.wax, { seg: 6, outline: false });
+      flame(x, Y + h + 0.09, z, 0.9);
+    }
+    // lampu gantung tua
+    for (const dx of [-22, 0, 22]) {
+      const x = R.x + dx, z = R.z, b = at(x, z), y = 4.9;
+      b.cyl(x, Y + y, z, 0.03, R.top - y, C.iron, { seg: 6, outline: false });
+      b.cyl(x, Y + y - 0.1, z, 0.22, 0.35, C.brass);
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2, r = 1.25, cx = x + Math.cos(a) * r, cz = z + Math.sin(a) * r;
+        b.box(x + (Math.cos(a) * r) / 2, Y + y, z + (Math.sin(a) * r) / 2, r, 0.05, 0.05, C.iron, { ry: -a, outline: false });
+        b.cyl(cx, Y + y + 0.05, cz, 0.05, 0.24, C.wax, { seg: 6, outline: false });
+        if (k % 3) flame(cx, Y + y + 0.38, cz);
+      }
+    }
+    // tirai robek di antara pintu
+    for (const [dx, s] of [[-36, -1], [-26, -1], [-15.5, -1], [6, -1], [-36, 1], [-26, 1], [3, 1], [11, 1], [31, 1]]) for (let k = 0; k < 5; k++) {
+      const L = rr(2.4, 4.4), x = R.x + dx + (k - 2) * 0.42, z = R.z + s * 13.85;
+      at(x, z).box(x, Y + 6.4 - L, z, 0.4, L, 0.07, k % 2 ? '#3d1a26' : '#4d2230', { ry: rr(-0.25, 0.25) });
+    }
+    for (const [dx, s] of [[-27.5, 1], [-16.5, -1], [-5.5, 1], [5.5, -1], [16.5, 1], [27.5, -1]]) {
+      const x = R.x + dx, z = R.z + s * 7, ry = s > 0 ? Math.PI : 0;
       const b = at(x, z), m = trs(x, Y, z, ry), S = '#96918a';
       const put = (g: THREE.BufferGeometry, col: string, px: number, py: number, pz: number, sx: number, sy: number, sz: number, rx = 0) => b.add(g, col, m.clone().multiply(trs(px, py, pz, 0, sx, sy, sz, rx)));
       put(GEO.box, C.stone, 0, 0.4, 0, 1.2, 0.8, 1.2);

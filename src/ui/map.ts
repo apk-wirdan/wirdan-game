@@ -104,7 +104,7 @@ export function drawMap(cv: HTMLCanvasElement, rects: MapRect[], player: THREE.V
   g.restore();
 }
 
-/** Peta trowongan di atas kertas gelap: hanya bagian yang sudah dijelajahi (`seen`) yang tergambar. */
+/** Peta bawah tanah di atas kertas gelap: hanya ruangan yang sudah dijelajahi (`seen`) yang tergambar. */
 export function drawTunnelMap(cv: HTMLCanvasElement, seen: (cell: number) => boolean, player: { x: number; z: number }, yaw: number, star: { x: number; z: number } | null, others: { x: number; z: number; name: string }[]): void {
   const dpr = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
   cv.width = W * dpr;

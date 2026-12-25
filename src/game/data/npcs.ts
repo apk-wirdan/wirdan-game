@@ -461,7 +461,7 @@ export const NPCS: NpcDef[] = [
     id: 'wiryo', name: 'Pak Wiryo', role: 'Tunnel keeper', x: -74.4, z: -26.6, ry: W,
     look: { skin: SK[3], hair: '#cfcfcf', hairStyle: 'short', beard: '#d9d4c7', hat: { type: 'beanie', color: '#5b4a6b' }, top: '#4a4038', topStyle: 'coat', trim: '#c9a24b', bottom: '#2f2b28', shoes: '#1f1b1a', held: 'cane' },
     self: ['I look after the tunnel gate. I never get parcels.', 'Aku menjaga gerbang trowongan. Aku tidak pernah dapat paket.'],
-    chatter: [['Stay near the candle stands. Ghosts hate the light!', 'Tetaplah dekat tempat lilin. Hantu benci cahaya!'], ['If you see a pocong, stop and look at it. It will go away!', 'Kalau melihat pocong, berhenti dan tatap dia. Dia akan pergi!'], ['Is the hairy giant chasing you? Run! He is slower than you.', 'Dikejar raksasa berbulu? Lari! Dia lebih lambat darimu.']],
+    chatter: [['Stay near the candle stands. Ghosts hate the light!', 'Tetaplah dekat tempat lilin. Hantu benci cahaya!'], ['Is a ghost chasing you? Run! Ghosts are slower than you.', 'Dikejar hantu? Lari! Hantu lebih lambat darimu.'], ['Go into the library or the music room. Ghosts cannot follow you there.', 'Masuklah ke perpustakaan atau ruang musik. Hantu tidak bisa mengikutimu ke sana.']],
   },
   {
     id: 'laras', name: 'Bu Laras', role: 'Museum curator', x: 98.6, z: -78.2, ry: W,

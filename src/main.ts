@@ -654,7 +654,6 @@ async function boot(hotData: unknown) {
     const free = world.castDistance(camTarget, camDir, under.under ? Math.min(camDist, 4.6) : camDist);
     camera.position.copy(camTarget).addScaledVector(camDir, Math.max(1.2, free - 0.25));
     camera.lookAt(camTarget.x, camTarget.y + 0.15, camTarget.z);
-    under.afterCamera(dt, elapsed);
 
     // dunia melengkung berpusat di pemain, matahari mengikuti
     curve.uCurveCenter.value.copy(body.position);

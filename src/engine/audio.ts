@@ -13,10 +13,16 @@ export class AudioSystem {
   private beat = 0;
   musicOn = true;
   private musicVol = 0.5;
-  /** suasana trowongan: musik diganti dengung rendah, angin, dan tetesan air */
+  /** suasana bawah tanah: musik kota diganti lagu seram, dengung rendah, angin, dan tetesan air */
   private caveBus: GainNode | null = null;
   private caveOn = false;
   private caveTimer = 0;
+  /** lagu seram ruang bawah tanah; ikut pengaturan musik */
+  private eerieBus: GainNode | null = null;
+  private eerieTimer = 0;
+  private eerieNext = 0;
+  private eerieBeat = 0;
+  private get eerie(): number { return this.musicOn && this.caveOn ? 0.6 : 0; }
   private get bgm(): number { return this.musicOn && !this.caveOn ? this.musicVol : 0; }
 
   start(): void {
@@ -54,16 +60,24 @@ export class AudioSystem {
     crackle.start();
     this.nextBeat = ctx.currentTime + 0.1;
     this.timer = window.setInterval(() => this.schedule(), 90);
+    // progres tersimpan bisa langsung mulai di bawah tanah, sebelum audio diizinkan browser
+    if (this.caveOn) { this.caveOn = false; this.setCave(true); }
+  }
+
+  private setBuses(k: number, glide: number): void {
+    const t = this.ctx!.currentTime;
+    this.musicBus.gain.setTargetAtTime(this.bgm * k, t, glide);
+    this.eerieBus?.gain.setTargetAtTime(this.eerie * k, t, glide);
   }
 
   setMusic(on: boolean): void {
     this.musicOn = on;
-    if (this.ctx) this.musicBus.gain.setTargetAtTime(this.bgm, this.ctx.currentTime, 0.3);
+    if (this.ctx) this.setBuses(1, 0.3);
   }
 
   /** kecilkan musik saat suara (TTS) diputar */
   duck(on: boolean): void {
-    if (this.ctx && this.musicOn) this.musicBus.gain.setTargetAtTime(on ? this.bgm * 0.25 : this.bgm, this.ctx.currentTime, 0.15);
+    if (this.ctx && this.musicOn) this.setBuses(on ? 0.25 : 1, 0.15);
   }
 
   // ---------- trowongan ----------
@@ -72,15 +86,21 @@ export class AudioSystem {
     this.caveOn = on;
     const ctx = this.ctx;
     if (!ctx) return;
-    this.musicBus.gain.setTargetAtTime(this.bgm, ctx.currentTime, 0.4);
-    if (on && !this.caveBus) this.buildCave(ctx);
+    if (on && !this.caveBus) { this.buildCave(ctx); this.buildEerie(ctx); }
+    this.setBuses(1, 0.6);
     this.caveBus!.gain.setTargetAtTime(on ? 0.8 : 0, ctx.currentTime, 0.6);
     clearInterval(this.caveTimer);
+    clearInterval(this.eerieTimer);
+    if (on) {
+      // lagu selalu mulai dari awal setiap kali pemain masuk
+      this.eerieBeat = 0;
+      this.eerieNext = ctx.currentTime + 0.8;
+      this.eerieTimer = window.setInterval(() => this.scheduleEerie(), 90);
+    }
     if (on) this.caveTimer = window.setInterval(() => {
       const r = Math.random();
       if (r < 0.34) this.sfx('drip', 0.3 + Math.random() * 0.7);
-      else if (r < 0.4) this.sfx('whisper', 0.6);
-      else if (r < 0.43) this.sfx('creak', 0.6);
+      else if (r < 0.37) this.sfx('creak', 0.5);
     }, 1300);
   }
 
@@ -114,7 +134,81 @@ export class AudioSystem {
     wind.start(); wl.start();
   }
 
-  /** nada yang meluncur dari f0 ke f1 (Hz), untuk jeritan, tawa, dan geraman */
+  // ---------- lagu seram: waltz kotak musik tua dalam D minor ----------
+  /** satu angka = 1/8 ketukan (6 per birama), 0 = diam; lagu asli untuk game ini */
+  private readonly eerieTune = [
+    [74, 0, 77, 0, 81, 0], [80, 0, 0, 0, 77, 0], [79, 0, 76, 0, 73, 0], [74, 0, 0, 0, 0, 0],
+    [74, 0, 77, 0, 82, 0], [81, 0, 0, 0, 80, 81], [77, 0, 75, 0, 74, 0], [73, 0, 0, 0, 0, 0],
+    [70, 0, 74, 0, 79, 0], [77, 0, 0, 0, 74, 0], [76, 0, 73, 0, 70, 0], [69, 0, 0, 0, 0, 0],
+    [74, 0, 77, 0, 81, 0], [80, 0, 77, 0, 74, 0], [75, 0, 73, 0, 70, 73], [74, 0, 0, 0, 0, 0],
+  ];
+  // Dm Bdim A7 Dm | Gm Dm Bdim A | Gm Dm A7 A | Dm Bdim A7 Dm
+  private readonly eerieChords = [
+    [38, 57, 62, 65], [35, 56, 62, 65], [33, 55, 61, 64], [38, 57, 62, 65], [43, 58, 62, 67], [38, 57, 62, 65], [35, 56, 62, 65], [33, 57, 61, 64],
+    [43, 58, 62, 67], [38, 57, 62, 65], [33, 55, 61, 64], [33, 57, 61, 64], [38, 57, 62, 65], [35, 56, 62, 65], [33, 55, 61, 64], [38, 57, 62, 65],
+  ];
+
+  private buildEerie(ctx: AudioContext): void {
+    const bus = (this.eerieBus = ctx.createGain());
+    bus.gain.value = 0;
+    bus.connect(this.master);
+    // gema aula batu
+    const echo = ctx.createDelay(1), back = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain();
+    echo.delayTime.value = 0.43;
+    back.gain.value = 0.46;
+    lp.type = 'lowpass';
+    lp.frequency.value = 1700;
+    wet.gain.value = 0.42;
+    bus.connect(echo);
+    echo.connect(lp).connect(back).connect(echo);
+    lp.connect(wet).connect(this.master);
+  }
+
+  private scheduleEerie(): void {
+    const ctx = this.ctx!, bus = this.eerieBus!, e = 0.36; // panjang 1/8
+    // tab yang lama tertidur: lanjut dari sekarang, jangan mengejar nada yang terlewat
+    if (this.eerieNext < ctx.currentTime) this.eerieNext = ctx.currentTime + 0.05;
+    while (this.eerieNext < ctx.currentTime + 0.35) {
+      const t = this.eerieNext, step = this.eerieBeat % 6, bar = Math.floor(this.eerieBeat / 6);
+      // empat birama pertama tiap putaran hanya iringan, lalu melodi 16 birama
+      const at = bar % 20, chord = this.eerieChords[at < 4 ? at : at - 4], note = at < 4 ? 0 : this.eerieTune[at - 4][step];
+      if (step === 0) {
+        this.tone(chord[0], t, e * 6.5, 0.2, 'sine', bus);
+        this.tone(chord[0] + 12, t, e * 5, 0.05, 'triangle', bus);
+        // paduan suara jauh yang membengkak pelan, tiap dua birama
+        if (bar % 2 === 0) for (const n of chord.slice(1)) this.swell(n, t, e * 12.5, 0.026, bus);
+      } else if (step === 2 || step === 4) for (const n of chord.slice(1)) this.tone(n, t, e * 1.4, 0.022, 'triangle', bus);
+      if (note) {
+        const late = t + Math.random() * 0.03; // pegas kotak musik yang sudah tua
+        this.tone(note + 12, late, 1.9, 0.075, 'sine', bus);
+        this.tone(note + 24, late, 0.7, 0.02, 'triangle', bus);
+        this.tone(note + 12.22, late, 1.2, 0.022, 'sine', bus);
+      }
+      this.eerieNext += e * (at >= 18 ? 1.06 : 1);
+      this.eerieBeat++;
+    }
+  }
+
+  private swell(m: number, t: number, dur: number, vol: number, bus: AudioNode): void {
+    const ctx = this.ctx!, g = ctx.createGain(), lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 900;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + dur * 0.45);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    lp.connect(g).connect(bus);
+    for (const cents of [-11, 9]) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = this.freq(m);
+      o.detune.value = cents;
+      o.connect(lp);
+      o.start(t);
+      o.stop(t + dur + 0.05);
+    }
+  }
+
+  /** nada yang meluncur dari f0 ke f1 (Hz), untuk tawa dan geraman */
   private slide(f0: number, f1: number, t: number, dur: number, vol: number, type: OscillatorType, wobble = 0): void {
     const ctx = this.ctx!, o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type;
@@ -216,7 +310,7 @@ export class AudioSystem {
 
   // ---------- efek suara ----------
   sfx(name: 'click' | 'pickup' | 'deliver' | 'correct' | 'wrong' | 'coin' | 'jump' | 'splash' | 'complete' | 'voice' | 'levelup' | 'honk' | 'beep' | 'boing' | 'ride'
-    | 'scream' | 'shriek' | 'whisper' | 'giggle' | 'growl' | 'hop' | 'step' | 'scrape' | 'drip' | 'creak' | 'heart' | 'match' | 'blow' | 'gate', vol = 1): void {
+    | 'whisper' | 'giggle' | 'growl' | 'hop' | 'step' | 'scrape' | 'drip' | 'creak' | 'heart' | 'match' | 'blow' | 'gate', vol = 1): void {
     const ctx = this.ctx;
     if (!ctx) return;
     const t = ctx.currentTime + 0.01;
@@ -242,13 +336,6 @@ export class AudioSystem {
         break;
       case 'boing': seq([60, 67, 74, 79], 0.04, 0.2, 0.16, 'sine'); break;
       case 'ride': seq([72, 76, 79, 84, 88], 0.06, 0.3, 0.14); break;
-      case 'scream': // kejutan: tumbukan rendah + paduan jeritan sumbang
-        this.noiseHit(t, 0.9, 0.42 * vol, 'bandpass', 2300, b);
-        this.noiseHit(t, 0.5, 0.5 * vol, 'lowpass', 180, b);
-        for (const [f0, f1] of [[720, 1650], [765, 1540], [1130, 2250], [510, 1190]]) this.slide(f0, f1, t, 0.95, 0.1 * vol, 'sawtooth', 70);
-        this.slide(95, 38, t, 1.1, 0.42 * vol, 'sine');
-        break;
-      case 'shriek': for (const f of [880, 932]) this.slide(f, f * 2.1, t, 0.8, 0.085 * vol, 'sawtooth', 50); this.noiseHit(t, 0.7, 0.13 * vol, 'highpass', 2600, b); break;
       case 'whisper': for (let k = 0; k < 5; k++) this.noiseHit(t + k * (0.12 + Math.random() * 0.1), 0.13, 0.07 * vol, 'bandpass', 2200 + Math.random() * 2600, b); break;
       case 'giggle': for (let k = 0; k < 6; k++) this.slide(900 + (k % 2) * 210 - k * 28, 660 - k * 20, t + k * 0.12, 0.1, 0.1 * vol, 'triangle', 20); break;
       case 'growl': for (const f of [74, 79, 111]) this.slide(f, f * 0.62, t, 1.3, 0.2 * vol, 'sawtooth', 16); this.noiseHit(t, 1.1, 0.24 * vol, 'lowpass', 320, b); break;
@@ -265,7 +352,7 @@ export class AudioSystem {
     }
   }
 
-  dispose(): void { clearInterval(this.timer); }
+  dispose(): void { clearInterval(this.timer); clearInterval(this.caveTimer); clearInterval(this.eerieTimer); }
 }
 
 export const audio = new AudioSystem();

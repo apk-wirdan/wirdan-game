@@ -682,8 +682,8 @@ export class Game {
   openMap(): void {
     const under = isUnder(this.player.position.y);
     const others = this.others().filter((o) => isUnder(o.y) === under);
-    this.hud.modal(`<div class="flex justify-between items-start gap-2"><div><h2>${under ? 'Tunnel Map' : 'City Map'}</h2><div class="opacity-70 text-[16px]">${under ? 'Peta trowongan · hanya lorong yang sudah kamu lewati yang tergambar' : 'Peta kota'} · ▲ = kamu · ★ = tracked job · ● = pemain lain</div></div><button class="ink-btn" data-close>Close ✕</button></div>
-      <canvas id="map-canvas" class="w-full mt-2" style="border:2.5px solid #1d1a2b;border-radius:4px;aspect-ratio:${under ? '94/54' : '1/1'};max-height:70vh;background:${under ? '#1b1613' : '#5fb0cc'}"></canvas>`);
+    this.hud.modal(`<div class="flex justify-between items-start gap-2"><div><h2>${under ? 'Tunnel Map' : 'City Map'}</h2><div class="opacity-70 text-[16px]">${under ? 'Peta bawah tanah · hanya ruangan yang sudah kamu masuki yang tergambar' : 'Peta kota'} · ▲ = kamu · ★ = tracked job · ● = pemain lain</div></div><button class="ink-btn" data-close>Close ✕</button></div>
+      <canvas id="map-canvas" class="w-full mt-2" style="border:2.5px solid #1d1a2b;border-radius:4px;aspect-ratio:${under ? '58/34' : '1/1'};max-height:70vh;background:${under ? '#1b1613' : '#5fb0cc'}"></canvas>`);
     const cv = document.getElementById('map-canvas') as HTMLCanvasElement;
     const m = this.s.tracked ? MISSION_BY_ID[this.s.tracked] : null;
     const st = m ? this.step(m) : undefined;
@@ -709,7 +709,6 @@ export class Game {
       ${row('keys', 'Keyboard · Kontrol', s.keys === 'wasd' ? 'WASD = walk · Jalan' : 'A·S·D·E = camera · Kamera')}
       ${canFullscreen() ? `<button class="ink-btn w-full mt-2 flex justify-between" data-fullscreen><span>Full screen · Layar penuh</span><b>${isFullscreen() ? 'ON' : 'OFF'}</b></button>` : ''}
       ${row('style', 'Visual style · Gaya visual', s.style === 'comic' ? 'CARTOON · Kartun' : 'CLASSIC · Klasik')}
-      ${row('scare', 'Jumpscares in the tunnel · Kejutan hantu', s.scare ? 'ON' : 'OFF (mild · ringan)')}
       ${row('quality', 'Graphics · Grafis (shadows)', s.quality === 'high' ? 'HIGH' : 'LOW (mobile)')}
       <div class="mt-4 text-[16px] opacity-80">Voice: ${voice.available ? 'available' : 'not available in this browser'} · Progress is saved automatically.</div>
       <button class="ink-btn mt-3" data-reset style="background:#ffd0cc">Reset progress…</button>`;

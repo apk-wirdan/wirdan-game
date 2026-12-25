@@ -4,7 +4,7 @@ Game petualangan 3D bergaya kartun untuk belajar bahasa Inggris (A1–B1). Tokoh
 Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang siap di-deploy **100% lewat browser GitHub dan Cloudflare Dashboard** (tanpa PowerShell / CLI).
 
 **Baru di versi ini**
-- **Trowongan Bawah Tanah:** arena baru yang gelap di bawah kota, masuk di sebelah **Stasiun** dan tembus ke samping **Museum**. Labirin luas dengan 10 ruangan, 6 jenis hantu, dan cahaya sebatang lilin. Ada 4 misi baru (m36–m39).
+- **Trowongan Bawah Tanah:** aula tua yang gelap di bawah kota, masuk di sebelah **Stasiun** dan tembus ke samping **Museum**. Bukan labirin lagi: 9 ruangan seram membuka langsung ke satu aula besar. Ada 6 jenis hantu yang mendekat dan mengejar (tanpa jumpscare), lagu seram, dan cahaya sebatang lilin. Ada 4 misi baru (m36–m39).
 - **Admin** bisa memblokir / menghapus pemain dan membersihkan chat dari panel `/admin`.
 - **Kostum lebih mahal:** gaya lengkap 750–1.400 koin dan baru bisa dibeli setelah semua misi tamat; item satuan 100–650 koin bisa dibeli kapan saja.
 - **Pilih gaya saat login:** 4 gaya gratis dan 10 gaya terkunci yang dibuka dengan koin hasil misi.
@@ -31,10 +31,10 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 - `worker/src/world.ts` — Server dunia bersama (Durable Object + WebSocket): gerakan, chat, pembagian misi, log
 - `src/net/`, `src/game/remotes.ts`, `src/ui/chat.ts`, `src/ui/login.ts` — Sisi multipemain di browser
 - `admin.html`, `src/admin/` — Panel admin
-- `src/` — Kode game (`main.ts`, mesin 3D, mode kartun, karakter anime, lalu lintas `game/traffic.ts`, Taman Ria `world/funfair.ts`, Kebun Binatang `world/zoo.ts`, Taman Bunga & danau `world/garden.ts`, kereta gantung `world/cablecar.ts`, trowongan `world/tunnelMap.ts` (denah) + `world/tunnel.ts` (bangunan) + `game/underground.ts` (lilin, pintu, kejutan) + `game/ghosts.ts` (hantu), 39 misi, 75 NPC, HUD)
+- `src/` — Kode game (`main.ts`, mesin 3D, mode kartun, karakter anime, lalu lintas `game/traffic.ts`, Taman Ria `world/funfair.ts`, Kebun Binatang `world/zoo.ts`, Taman Bunga & danau `world/garden.ts`, kereta gantung `world/cablecar.ts`, trowongan `world/tunnelMap.ts` (denah) + `world/tunnel.ts` (bangunan) + `game/underground.ts` (lilin & pintu) + `game/ghosts.ts` (hantu), 39 misi, 75 NPC, HUD)
 - `dev/showcase.html` — Halaman pratinjau karakter untuk developer (tidak ikut build)
 - `index.html`, `vite.config.ts`, `tsconfig.json` — Halaman utama dan konfigurasi build game
-- `db/schema_dan_seed_d1.sql` — 9 tabel + 2 view SQLite + data 35 misi idiom
+- `db/schema_dan_seed_d1.sql` — 9 tabel + 2 view SQLite + data 39 misi idiom
 - `docs/` — Gambar pratinjau
 
 ## Cara Deploy lewat Browser (Tanpa PowerShell)
@@ -77,13 +77,13 @@ Skema lama (**WASD** = jalan, **E** = bicara, kamera bebas 360° dengan mouse) b
 - **Kebun Binatang:** gajah, jerapah, singa, orangutan, pinguin, dan komodo berjalan di kandangnya masing-masing. Ada jalan tembus ke Sekolah dan Taman Bunga.
 - **Taman Bunga & danau:** hamparan bunga, rumah kaca, kincir angin, dan danau dengan pulau kecil. **Tiga perahu angsa** berkeliling pulau; tunggu perahu singgah di dermaga (paling lama ±10 detik), lalu tekan **F**. Satu putaran 50 detik.
 - **Kereta gantung:** dua gondola bolak-balik antara stasiun Pusat Kota dan **stasiun mini di Taman Ria**, bisa dinaiki dari kedua ujung dengan **F**. Perjalanan 36 detik; gondola berikutnya datang paling lama ±36 detik (hitung mundur tampil di layar). Selama perahu/gondola berjalan pemain tidak bisa turun. Jadwalnya memakai jam perangkat, jadi pemain lain melihat gondola di tempat yang sama selama jam perangkatnya tepat. Atur waktu di `CABLE` (`src/world/cablecar.ts`) dan `BOAT` (`src/world/garden.ts`).
-- **Trowongan Bawah Tanah:** berjalan saja ke dalam gerbang batu di sebelah stasiun (dijaga Pak Wiryo) atau di samping museum. Denah labirinnya tetap dan sama untuk semua pemain; jalur terpendek antar gerbang ±300 m.
-  - **Lilin** habis dalam ±2¾ menit. Dekati tempat lilin untuk menyalakannya penuh lagi; di situ juga tersimpan titik kembali. Lilin yang habis hanya meredup, tidak pernah gelap total.
+- **Trowongan Bawah Tanah:** berjalan saja ke dalam gerbang batu di sebelah stasiun (dijaga Pak Wiryo) atau di samping museum. Kedua gerbang berada di ujung **Aula Patung** yang panjangnya 76 m, dan semua ruangan lain membuka langsung ke aula itu dengan papan nama di atas pintunya. Denahnya sama untuk semua pemain; ukuran ruangan dan letak pintu ada di `src/world/tunnelMap.ts`.
+  - **Lilin** habis dalam ±2¾ menit. Dekati tempat lilin untuk menyalakannya penuh lagi. Lilin yang habis hanya meredup, tidak pernah gelap total.
   - **Ruang aman** (hantu tidak bisa masuk): Perpustakaan Tua, Ruang Musik, Ruang Lilin, dan ruang di kedua gerbang. Ruang lain: Penjara, Klinik, Ruang Makam, Ruang Sumur, Ruang Kelas, Depo Kereta, Aula Patung.
-  - **Hantu:** Pocong (mendekat saat tidak dilihat; tatap dari dekat ±4 detik dan ia pergi), Kuntilanak (melesat sambil menjerit), Tuyul (mencuri lilin), Genderuwo (mengejar, tetapi kalah cepat dari lari), Suster Ngesot (merayap), Muka Rata (berbalik saat didekati). Tertangkap = kembali ke tempat lilin atau ruangan terakhir; progres dan koin tidak berkurang.
+  - **Hantu:** Pocong (melompat), Kuntilanak (melayang), Tuyul (berlari kecil), Genderuwo (berlari berat), Suster Ngesot (merayap), Muka Rata (berjalan kaku). Semuanya hanya mendekat lalu mengejar, paling banyak dua sekaligus, dan selalu kalah cepat dari lari. Tidak ada wajah yang menerkam layar atau jeritan. Bila tersentuh, lilin berkurang 20% dan hantunya memudar; pemain tidak dipindahkan, progres dan koin tidak berkurang.
   - Hantu berjalan di perangkat masing-masing, jadi tiap pemain melihat hantu yang berbeda. Pemain lain di trowongan tetap terlihat.
-  - Peta (**M**) di bawah tanah hanya menggambar lorong yang sudah dilewati.
-  - Untuk anak kecil: **Settings → Jumpscares in the tunnel → OFF** menghilangkan wajah hantu yang menerkam layar dan jeritannya.
+  - Peta (**M**) di bawah tanah hanya menggambar ruangan yang sudah dimasuki.
+  - **Lagu seram** (waltz kotak musik tua, disintesis di `src/engine/audio.ts`) dimulai setiap kali masuk dan berganti ke musik kota saat keluar. Bisa dimatikan lewat **Settings → Music**.
 - **Taman Ria (wahana bisa dinaiki):** Bianglala, Komidi Putar, Ayunan Terbang — dekati papan wahana lalu tekan **F** untuk naik/turun; **Perosotan** (naik tangga, luncuran otomatis) dan **Trampolin** (memantul tinggi). Masuk lewat gerbang dari Distrik Kantor atau dari gang utara Kampung Warga.
 - **Sungai hutan:** ujung barat kanal berbelok ke utara masuk ke hutan Taman Bukit lalu mengalir ke gorong-gorong; ada jembatan kayu dari hutan ke gerbang Sekolah. Sekolah dan hutan dibatasi dinding; Kebun Binatang & Taman Bunga dipagari besi dengan gerbang di Main Street & Sea Road. Sekolah punya parkiran mobil/motor serta meja-kursi (berpayung).
 - **Bundaran air mancur** di tengah kota menyambung Main Street dan Harbor Road.
@@ -96,7 +96,7 @@ Skema lama (**WASD** = jalan, **E** = bicara, kamera bebas 360° dengan mouse) b
 - **Misi Stasiun (m26, m35):** *Better late than never* (antar dompet penumpang; dengarkan pengumuman untuk menemukan peron yang benar; menyebut jam "a quarter past four"), *The sky's the limit* (naik kereta gantung mengantar surat ke operator stasiun mini, lalu naik lagi untuk kembali).
 - **Misi Kebun Binatang (m27–m30):** *Hold your horses* (cari 3 keranjang daun, "taller than"), *Monkey business* (cari barang Bimo yang diambil orangutan), *The elephant in the room* (pesan suara, membicarakan masalah dengan sopan), *The lion's share* (membagi makanan, "the most").
 - **Misi Taman Bunga (m31–m34):** *Fresh as a daisy* (buket untuk Oma Ros), *Rock the boat* (naik perahu angsa, mendamaikan Pak Jaka & Kirana), *Nip it in the bud* (cabut 4 gulma, pesan suara ke kincir angin), *Turn over a new leaf* (benih untuk Tegar).
-- **Misi Trowongan (m36–m39, terbuka setelah m26):** *Get cold feet* (antar korek api ke Galih yang bersembunyi), *Jump out of your skin* (cari 4 buku catatan di ruangan berhantu), *A skeleton in the closet* (dengarkan pesan suara untuk menemukan ruang Noni Clara, bawa buku hariannya ke museum), *Light at the end of the tunnel* (3 lentera emas, lalu menyeberangi seluruh trowongan).
+- **Misi Trowongan (m36–m39, terbuka setelah m26):** *Get cold feet* (antar korek api ke Galih yang bersembunyi), *Jump out of your skin* (cari 4 buku catatan di ruangan berhantu), *A skeleton in the closet* (dengarkan pesan suara untuk menemukan ruang Noni Clara, bawa buku hariannya ke museum), *Light at the end of the tunnel* (3 lentera emas, lalu menyeberang dari gerbang ke gerbang).
 - **Misi Taman Ria (m21–m24):** *Have a blast* (beli tiket, naik komidi putar), *On cloud nine* (beli gulali untuk Sekar, naik bianglala bersama), *Butterflies in my stomach* (naik ayunan terbang untuk menyemangati Dika), *Jump for joy* (cari 3 balon Om Popo, meluncur di perosotan, memantul di trampolin). Langkah wahana hanya dihitung bila dinaiki **sampai selesai**.
 - **Pilihan ganda = jawaban Wira:** setiap pilihan di dialog & kuis idiom tampil sebagai balon ucapan Wira. Setelah dipilih, Wira mengucapkannya (teks + suara + animasi bicara), lalu lawan bicara menanggapi — jawaban salah dikoreksi dan pemain bisa memilih lagi.
 - **Hadiah:** XP, koin, kostum (jaket/topi/tas/sepatu), dan kosakata baru di **Notebook**.

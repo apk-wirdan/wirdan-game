@@ -16,7 +16,7 @@ export interface SaveState {
   phrases: string[];
   stats: { deliveries: number; correct: number; wrong: number; hints: number };
   pos: [number, number, number] | null;
-  settings: { music: boolean; voice: boolean; hints: boolean; quality: 'high' | 'low'; style: 'comic' | 'classic'; keys: 'asde' | 'wasd'; /** adegan hantu menerkam layar + jeritan */ scare: boolean };
+  settings: { music: boolean; voice: boolean; hints: boolean; quality: 'high' | 'low'; style: 'comic' | 'classic'; keys: 'asde' | 'wasd' };
   started: boolean;
   /** versi peta tempat `pos` disimpan (2 = stasiun pindah, ada kebun binatang & taman bunga) */
   map?: number;
@@ -35,7 +35,7 @@ export function newSave(): SaveState {
     missions: {}, tracked: 'm1', bag: [], words: [], phrases: [],
     stats: { deliveries: 0, correct: 0, wrong: 0, hints: 0 },
     pos: null,
-    settings: { music: true, voice: true, hints: true, quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high', style: 'comic', keys: 'asde', scare: true },
+    settings: { music: true, voice: true, hints: true, quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high', style: 'comic', keys: 'asde' },
     started: false, map: 2,
   };
 }
