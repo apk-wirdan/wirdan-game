@@ -29,7 +29,8 @@ export async function requireAccount(root: HTMLElement, legacyId: string | null,
       root.innerHTML = card(`<div class="font-head text-[22px] mt-2">City Courier · English Adventure</div>
         <p class="text-[18px] mt-2 leading-snug">Pilih gayamu, lalu masuk dengan akun Gmail untuk bermain bersama teman.</p>
         <div data-styles></div>
-        <div class="mt-3" data-signin></div>`);
+        <div class="mt-3" data-signin></div>
+        <p class="text-[14px] mt-2"><a href="/privasi" style="text-decoration:underline">Kebijakan privasi</a></p>`);
       mountStyles(root.querySelector<HTMLElement>('[data-styles]')!);
       await signIn(root.querySelector<HTMLElement>('[data-signin]')!, me);
       continue;
@@ -56,7 +57,7 @@ export function profileForm(root: HTMLElement, email: string, old: Profile | nul
       <label class="field-label">Umur <span class="opacity-60">(hanya dilihat admin)</span>
         <input class="field" name="age" type="number" required min="5" max="100" inputmode="numeric" value="${old?.age ?? ''}"></label>
       <label class="flex gap-2 mt-3 text-[15px] leading-snug"><input type="checkbox" name="consent" required ${old ? 'checked' : ''} style="width:22px;height:22px;flex:none">
-        <span>Saya setuju nama, email, alamat, umur, lokasi di dalam game, misi, dan isi chat disimpan serta dapat dilihat admin. Bila umur di bawah 18 tahun, orang tua/wali sudah mengizinkan.</span></label>
+        <span>Saya setuju nama, email, alamat, umur, lokasi di dalam game, misi, dan isi chat disimpan serta dapat dilihat admin. Bila umur di bawah 18 tahun, orang tua/wali sudah mengizinkan. <a href="/privasi" target="_blank" style="text-decoration:underline">Kebijakan privasi</a></span></label>
       <div class="form-err" role="alert"></div>
       <div class="flex gap-2 mt-3"><button class="ink-btn primary flex-1 text-center">${old ? 'Simpan' : 'Daftar & main ▸'}</button>
         <button type="button" class="ink-btn" data-cancel>${old ? 'Batal' : 'Ganti akun'}</button></div>
@@ -82,6 +83,27 @@ export function profileForm(root: HTMLElement, email: string, old: Profile | nul
     form.querySelector('[data-cancel]')!.addEventListener('click', async () => {
       if (!old) await logout().catch(() => {});
       done(null);
+    });
+  });
+}
+
+/** Konfirmasi hapus akun. Mengembalikan true bila akun sudah dihapus di server. */
+export function deleteAccount(root: HTMLElement, email: string): Promise<boolean> {
+  return new Promise((done) => {
+    root.innerHTML = card(`<div class="font-head text-[22px] mt-3">Hapus akun?</div>
+      <div class="text-[15px] opacity-70">${esc(email)}</div>
+      <p class="text-[17px] mt-2 leading-snug">Biodata, progres, koin, dan chat akan dihapus permanen. Ini tidak bisa dibatalkan.</p>
+      <div class="form-err" role="alert"></div>
+      <div class="flex flex-col gap-2 mt-3"><button class="ink-btn primary text-center" data-cancel>Batal</button>
+        <button class="ink-btn text-center" data-delete>Ya, hapus permanen</button></div>`, true);
+    const del = root.querySelector<HTMLButtonElement>('[data-delete]')!;
+    root.querySelector('[data-cancel]')!.addEventListener('click', () => done(false));
+    del.addEventListener('click', async () => {
+      del.disabled = true;
+      try { await post('/api/account/delete'); done(true); } catch (x) {
+        root.querySelector('.form-err')!.textContent = (x as Error).message;
+        del.disabled = false;
+      }
     });
   });
 }

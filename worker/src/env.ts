@@ -15,6 +15,11 @@ export interface Env {
   BLOCKED_WORDS?: string;
   MAX_PLAYERS?: string;
   ADMIN_TOKEN?: string;
+  /** aplikasi Play Store: ID aplikasi + sidik jari SHA-256 sertifikatnya (dipisah koma) */
+  ANDROID_PACKAGE?: string;
+  ANDROID_CERT_SHA256?: string;
+  /** email yang tampil di halaman kebijakan privasi */
+  CONTACT_EMAIL?: string;
   /** "1" = login tanpa Google, hanya di localhost (isi di .dev.vars) */
   DEV_LOGIN?: string;
 }

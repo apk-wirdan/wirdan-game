@@ -10,6 +10,9 @@
  *   POST /api/auth/google             -> { credential } masuk dengan ID token Firebase
  *   POST /api/auth/logout
  *   POST /api/register                -> { name, address, age, consent } daftar / ubah biodata
+ *   POST /api/account/delete          -> pemain menghapus akun dan seluruh datanya sendiri
+ *
+ * Play Store: GET /privasi, /hapus-akun, /.well-known/assetlinks.json (lihat pages.ts)
  *
  * Pemain terdaftar:
  *   GET/PUT /api/progress             -> ambil / simpan SaveState pemain yang login
@@ -37,6 +40,7 @@ import { BLOCK, blockAccount, createSession, dropSessions, emailAllowed, endSess
 import type { Env } from './env';
 import { cleanText, makeFilter } from './filter';
 import { verifyFirebaseToken } from './firebase';
+import { assetLinks, deletePage, privacyPage } from './pages';
 
 export { World } from './world';
 
@@ -151,6 +155,23 @@ async function serveAsset(req: Request, key: string, env: Env): Promise<Response
   return new Response(obj.body, { status: req.headers.has('Range') ? 206 : 200, headers });
 }
 
+/** Hapus pemain beserta seluruh datanya, dan/atau blokir akunnya; koneksinya langsung diputus. */
+async function removePlayer(id: string, a: { sub: string; email: string }, del: boolean, block: boolean, env: Env): Promise<void> {
+  const stmts = [dropSessions(a.sub, env)];
+  if (block) stmts.push(blockAccount(a.sub, a.email, env));
+  // biodata, progres, misi, kosakata, lokasi, dan log ikut terhapus (ON DELETE CASCADE)
+  if (del) stmts.push(env.DB.prepare('DELETE FROM players WHERE id = ?').bind(id));
+  await env.DB.batch(stmts);
+  await env.WORLD.getByName('kota').kick(id, del);
+  if (del && env.BUCKET) {
+    for (;;) {
+      const { objects } = await env.BUCKET.list({ prefix: `saves/${id}/`, limit: 1000 });
+      if (!objects.length) break;
+      await env.BUCKET.delete(objects.map((o) => o.key));
+    }
+  }
+}
+
 async function admin(req: Request, url: URL, env: Env): Promise<Response> {
   const path = url.pathname;
   if (path === '/api/admin/live' && req.method === 'GET') return json(await env.WORLD.getByName('kota').live());
@@ -174,19 +195,7 @@ async function admin(req: Request, url: URL, env: Env): Promise<Response> {
     const a = ID_RE.test(id) ? await env.DB.prepare('SELECT google_sub AS sub, email FROM accounts WHERE player_id = ?').bind(id).first<{ sub: string; email: string }>() : null;
     if (!a) return json({ error: 'Pemain tidak ditemukan.' }, 404);
     if (isAdminEmail(a.email, env)) return json({ error: 'Akun admin tidak bisa diblokir atau dihapus.' }, 400);
-    const stmts = [dropSessions(a.sub, env)];
-    if (!del || url.searchParams.get('block') === '1') stmts.push(blockAccount(a.sub, a.email, env));
-    // biodata, progres, misi, kosakata, lokasi, dan log ikut terhapus (ON DELETE CASCADE)
-    if (del) stmts.push(env.DB.prepare('DELETE FROM players WHERE id = ?').bind(id));
-    await env.DB.batch(stmts);
-    await env.WORLD.getByName('kota').kick(id, del);
-    if (del && env.BUCKET) {
-      for (;;) {
-        const { objects } = await env.BUCKET.list({ prefix: `saves/${id}/`, limit: 1000 });
-        if (!objects.length) break;
-        await env.BUCKET.delete(objects.map((o) => o.key));
-      }
-    }
+    await removePlayer(id, a, del, !del || url.searchParams.get('block') === '1', env);
     return json({ ok: true });
   }
   if (path === '/api/admin/blocked' && req.method === 'GET') {
@@ -342,6 +351,9 @@ export default {
       if (path.startsWith('/r2/') && (req.method === 'GET' || req.method === 'HEAD')) {
         return await serveAsset(req, decodeURIComponent(path.slice('/r2/'.length)), env);
       }
+      if (path === '/.well-known/assetlinks.json') return json(assetLinks(env));
+      if (path === '/privasi') return privacyPage(env);
+      if (path === '/hapus-akun') return deletePage(env);
       if (!path.startsWith('/api/')) return new Response('Not found', { status: 404 });
       if (!sameOrigin(req, url)) return json({ error: 'bad origin' }, 403);
 
@@ -387,6 +399,10 @@ export default {
       const me = await profileOf(session.sub, env);
       if (!me) return json({ error: 'registration required' }, 403);
 
+      if (path === '/api/account/delete' && req.method === 'POST') {
+        await removePlayer(me.id, session, true, false, env);
+        return json({ ok: true }, 200, { 'Set-Cookie': await endSession(req, env) });
+      }
       if (path === '/api/ws') {
         if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'websocket only' }, 426);
         const headers = new Headers(req.headers);

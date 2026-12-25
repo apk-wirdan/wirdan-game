@@ -1,4 +1,4 @@
-import { CLOSE_BLOCKED, CLOSE_DELETED, CLOSE_FULL, CLOSE_REPLACED, type ClientMessage, type MissionEvent, type Outfit, type ServerMessage } from './protocol';
+import { CLOSE_BLOCKED, CLOSE_DELETED, CLOSE_FULL, CLOSE_REPLACED, type ClientMessage, type MissionEvent, type Outfit, type ReportReason, type ServerMessage } from './protocol';
 
 export type NetStatus = 'online' | 'offline' | 'full' | 'replaced' | 'blocked' | 'deleted';
 
@@ -87,6 +87,8 @@ export class NetClient {
   outfit(outfit: Outfit): void { this.send({ t: 'outfit', outfit }); }
   mission(id: string, step: number, ev: MissionEvent): void { this.send({ t: 'mission', id, step, ev }); }
   chat(text: string): boolean { return this.status === 'online' && this.send({ t: 'chat', text }); }
+
+  report(id: string, reason: ReportReason): boolean { return this.status === 'online' && this.send({ t: 'report', id, reason }); }
 
   claim(ids: string[]): Promise<string | null> {
     return new Promise((res) => {

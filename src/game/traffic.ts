@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import { curve } from '../engine/materials';
 import { ROUNDABOUT } from '../world/city';
+import { FLY, flyPath, HALL_ROAD_Z } from '../world/flyover';
 
 /**
  * Lalu lintas: mobil, angkot, taksi, dan motor berjalan di LAJUR KIRI (seperti di
  * Indonesia) dan memutari bundaran searah jarum jam. Kendaraan berhenti bila
  * Wira (atau kendaraan lain) menghalangi, lalu membunyikan klakson dengan marah.
+ * Dua putaran jarak jauh memakai jalan layang (world/flyover.ts), Hall Road, dan Park Road.
  */
 
-type V2 = [number, number];
+/** [x, z, tinggi] — tinggi hanya diisi di jalan layang */
+type V2 = [number, number, number?];
 const LANE = 1.9;
 
 function arc(a0: number, a1: number, r: number): V2[] {
@@ -31,7 +34,7 @@ function offsetLeft(p: V2[], d: number): V2[] {
     const ml = Math.hypot(mx, mz) || 1;
     mx /= ml; mz /= ml;
     const k = d / Math.max(0.35, mx * n1[0] + mz * n1[1]);
-    return [v[0] + mx * k, v[1] + mz * k];
+    return [v[0] + mx * k, v[1] + mz * k, v[2]];
   });
 }
 
@@ -47,9 +50,30 @@ function fillet(p: V2[], r: number): V2[] {
     const p0: V2 = [v[0] - da[0] * rr, v[1] - da[1] * rr], p2: V2 = [v[0] + dc[0] * rr, v[1] + dc[1] * rr];
     for (let k = 0; k <= 6; k++) {
       const t = k / 6, u = 1 - t;
-      out.push([u * u * p0[0] + 2 * u * t * v[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * v[1] + t * t * p2[1]]);
+      out.push([u * u * p0[0] + 2 * u * t * v[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * v[1] + t * t * p2[1], v[2]]);
     }
   }
+  return out;
+}
+
+/** permukaan yang sedikit lebih tinggi dari jalan: jembatan Park Road & pelat putaran barat (tepinya dilandaikan) */
+function bump(x: number, z: number): number {
+  const ramp = (d: number) => 0.2 * Math.min(1, Math.max(0, 1 - d / 1.5));
+  if (Math.abs(x) < 5) return ramp(Math.max(z + 40, -52 - z, 0));
+  if (x < FLY.x0 && z < -36) return ramp(Math.max(z + 40, 0));
+  return 0;
+}
+
+/** pecah ruas panjang per ≤1,5 m supaya tinggi jalan (bump) terbaca di sepanjang jalur */
+function subdivide(p: V2[]): V2[] {
+  const out: V2[] = [];
+  p.forEach((a, i) => {
+    const c = p[(i + 1) % p.length], n = Math.max(1, Math.ceil(Math.hypot(c[0] - a[0], c[1] - a[1]) / 1.5));
+    for (let k = 0; k < n; k++) {
+      const t = k / n, x = a[0] + (c[0] - a[0]) * t, z = a[1] + (c[1] - a[1]) * t, y = (a[2] ?? 0) + ((c[2] ?? 0) - (a[2] ?? 0)) * t;
+      out.push([x, z, y > 1 ? y : Math.max(y, bump(x, z))]);
+    }
+  });
   return out;
 }
 
@@ -57,17 +81,19 @@ class Path {
   pts: THREE.Vector3[] = [];
   cum: number[] = [];
   total = 0;
-  constructor(center: V2[]) {
-    const lane = fillet(offsetLeft(center, LANE), 5);
+  constructor(center: V2[], long = false) {
+    let lane = fillet(offsetLeft(center, LANE), 5);
+    if (long) lane = subdivide(lane);
     for (let i = 0; i < lane.length; i++) {
-      const v = new THREE.Vector3(lane[i][0], 0.03, lane[i][1]);
+      const v = new THREE.Vector3(lane[i][0], 0.03 + (lane[i][2] ?? 0), lane[i][1]);
       if (i) this.total += v.distanceTo(this.pts[i - 1]);
       this.cum.push(this.total);
       this.pts.push(v);
     }
     this.total += this.pts[0].distanceTo(this.pts[this.pts.length - 1]);
   }
-  at(s: number, pos: THREE.Vector3, dir: THREE.Vector3): void {
+  /** mengisi posisi & arah mendatar; mengembalikan kemiringan (radian, positif = menanjak) */
+  at(s: number, pos: THREE.Vector3, dir: THREE.Vector3): number {
     s = ((s % this.total) + this.total) % this.total;
     let lo = 0, hi = this.cum.length - 1;
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (this.cum[m] <= s) lo = m; else hi = m - 1; }
@@ -75,7 +101,10 @@ class Path {
     const segEnd = lo + 1 < this.cum.length ? this.cum[lo + 1] : this.total;
     const t = (s - this.cum[lo]) / Math.max(1e-6, segEnd - this.cum[lo]);
     pos.lerpVectors(a, b, t);
-    dir.subVectors(b, a).normalize();
+    dir.subVectors(b, a);
+    const flat = Math.hypot(dir.x, dir.z), slope = Math.atan2(dir.y, flat);
+    dir.setY(0).normalize();
+    return slope;
   }
 }
 
@@ -119,6 +148,7 @@ class Vehicle {
   pos = new THREE.Vector3();
   dir = new THREE.Vector3(0, 0, 1);
   speed = 0;
+  slope = 0;
   honkT = 0.6;
   bubbleT = 0;
   blockedByPlayer = false;
@@ -127,7 +157,8 @@ class Vehicle {
   constructor(public id: number, public kind: Kind, public path: Path, public s: number, public group: THREE.Group, public bubble: THREE.Sprite, private bubbleMats: THREE.SpriteMaterial[]) {
     this.half = kind === 'moto' ? [0.35, 0.85] : [0.9, kind === 'angkot' ? 2.15 : 2.0];
     this.maxSpeed = kind === 'moto' ? 8.5 : kind === 'angkot' ? 6.5 : 7.5;
-    path.at(s, this.pos, this.dir);
+    this.slope = path.at(s, this.pos, this.dir);
+    group.rotation.order = 'YXZ';
   }
   showBubble(): number {
     const i = Math.floor(Math.random() * this.bubbleMats.length);
@@ -157,12 +188,19 @@ export class Traffic {
       // L4: Harbor Rd selatan ke utara → bundaran (selatan→barat) → Main St barat → West St → Sea Rd
       [...arc(0.5 * P, P, R), [-56, 0], [-56, 38], [0, 38]],
     ];
-    const plan: Kind[][] = [['car', 'moto', 'angkot'], ['taxi', 'moto', 'car'], ['car', 'moto'], ['angkot', 'moto', 'car']];
+    // L5 & L6: Canal Rd barat → putaran → jalan layang → Hall Road → Park Road → Canal Rd, dan arah sebaliknya
+    const zc = (FLY.z - 36) / 2, ur = (-36 - FLY.z) / 2;
+    const uTurn: V2[] = Array.from({ length: 13 }, (_, i) => { const a = (i / 13) * P; return [FLY.x0 - Math.sin(a) * ur, zc + Math.cos(a) * ur]; });
+    const tour: V2[] = [[0, -36], ...uTurn, ...flyPath(), [FLY.xTurn + FLY.r, HALL_ROAD_Z], [0, HALL_ROAD_Z]];
+    const short = loops.length;
+    loops.push(tour, [...tour].reverse());
+    const plan: Kind[][] = [['car', 'moto', 'angkot'], ['taxi', 'moto', 'car'], ['car', 'moto'], ['angkot', 'moto', 'car'],
+      ['car', 'moto', 'angkot', 'moto', 'taxi'], ['moto', 'car', 'taxi', 'moto', 'car']];
     const colors = ['#e63946', '#457b9d', '#f6f3ea', '#2a9d8f', '#6d597a', '#3d405b', '#f4a261'];
     const mats = ANGRY.map(([a, b]) => new THREE.SpriteMaterial({ map: bubbleTexture([a, b], '#fffdf5'), depthWrite: false }));
     let id = 0;
     loops.forEach((loop, li) => {
-      const path = new Path(loop);
+      const path = new Path(loop, li >= short);
       const kinds = plan[li];
       kinds.forEach((kind, k) => {
         const color = kind === 'taxi' ? '#ffd166' : kind === 'angkot' ? (li % 2 ? '#2a9d8f' : '#4361ee') : colors[(id * 3 + li) % colors.length];
@@ -180,9 +218,10 @@ export class Traffic {
   /** perbarui kendaraan; dorong pemain keluar bila menabrak badan kendaraan. */
   update(dt: number, player: THREE.Vector3, feetY: number): HonkEvent[] {
     const events: HonkEvent[] = [];
-    const onStreet = feetY < 1.2; // di jembatan penyeberangan → tidak menghalangi
     for (const v of this.vehicles) {
       const f = v.dir;
+      // hanya bila sama tinggi: pemain di jembatan penyeberangan, atau di bawah jalan layang, tidak menghalangi
+      const above = feetY - v.pos.y, onStreet = above > -1.5 && above < 1.2;
       let target = v.maxSpeed;
       // perlambat di tikungan / bundaran
       v.path.at(v.s + 7, this.tmpP, this.tmpD);
@@ -196,7 +235,7 @@ export class Traffic {
       }
       // kendaraan lain di depan (dengan pemecah seri agar tidak saling menunggu)
       for (const o of this.vehicles) {
-        if (o === v) continue;
+        if (o === v || Math.abs(o.pos.y - v.pos.y) > 2.5) continue; // yang satu lewat di atas yang lain
         const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z;
         const along = dx * f.x + dz * f.z;
         if (along <= 0 || along > v.half[1] + o.half[1] + 3.5) continue;
@@ -209,9 +248,10 @@ export class Traffic {
       const acc = target > v.speed ? 3.5 : 14;
       v.speed += Math.max(-acc * dt, Math.min(acc * dt, target - v.speed));
       v.s += v.speed * dt;
-      v.path.at(v.s, v.pos, v.dir);
+      v.slope = v.path.at(v.s, v.pos, v.dir);
       v.group.position.copy(v.pos);
       v.group.rotation.y = Math.atan2(v.dir.x, v.dir.z);
+      v.group.rotation.x = -v.slope;
       v.group.rotation.z = v.kind === 'moto' ? -Math.min(0.25, Math.max(-0.25, (1 - f.dot(this.tmpD)) * 3)) * Math.sign(f.x * this.tmpD.z - f.z * this.tmpD.x) : 0;
 
       // klakson marah saat dihalangi pemain
@@ -228,7 +268,7 @@ export class Traffic {
       if (v.bubble.visible) {
         const cdx = v.pos.x - curve.uCurveCenter.value.x, cdz = v.pos.z - curve.uCurveCenter.value.z;
         const drop = (cdx * cdx + cdz * cdz) * curve.uCurvature.value;
-        v.bubble.position.set(v.pos.x, (v.kind === 'moto' ? 2.6 : v.kind === 'angkot' ? 3.0 : 2.5) - drop, v.pos.z);
+        v.bubble.position.set(v.pos.x, v.pos.y + (v.kind === 'moto' ? 2.6 : v.kind === 'angkot' ? 3.0 : 2.5) - drop, v.pos.z);
       }
 
       // dorong pemain keluar dari badan kendaraan
