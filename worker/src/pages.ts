@@ -3,13 +3,16 @@ import type { Env } from './env';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** kunci APK yang dibagikan langsung (bukan rahasia; kunci Play Store ditambahkan lewat ANDROID_CERT_SHA256) */
+export const APK_CERT = '24:FB:52:41:D9:CE:51:B9:DB:1C:2F:9B:96:CF:BF:64:26:3E:05:E8:A6:F5:D9:C1:EE:D5:C2:C0:62:E6:11:AD';
+
 /** Digital Asset Links: membuktikan bahwa aplikasi Android dan situs ini milik orang yang sama (tanpa ini muncul bilah alamat). */
 export function assetLinks(env: Pick<Env, 'ANDROID_PACKAGE' | 'ANDROID_CERT_SHA256'>): unknown[] {
-  const certs = (env.ANDROID_CERT_SHA256 ?? '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(s));
-  if (!env.ANDROID_PACKAGE || !certs.length) return [];
+  const extra = (env.ANDROID_CERT_SHA256 ?? '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(s));
+  const certs = [...new Set([APK_CERT, ...extra])];
   return [{
     relation: ['delegate_permission/common.handle_all_urls'],
-    target: { namespace: 'android_app', package_name: env.ANDROID_PACKAGE, sha256_cert_fingerprints: certs },
+    target: { namespace: 'android_app', package_name: env.ANDROID_PACKAGE || 'com.wirdan.game', sha256_cert_fingerprints: certs },
   }];
 }
 

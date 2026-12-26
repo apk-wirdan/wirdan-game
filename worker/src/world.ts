@@ -1,12 +1,13 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { ChatMessage, ClientMessage, MissionEvent, MoveRow, Outfit, PublicPlayer, ServerMessage } from '../../src/net/protocol';
-import { ANIMS, CLOSE_BLOCKED, CLOSE_DELETED, CLOSE_FULL, CLOSE_REPLACED, MAX_CHAT, REPORT_REASONS, Y_RANGE } from '../../src/net/protocol';
+import { ANIMS, BOARD_RANGE, CLOSE_BLOCKED, CLOSE_DELETED, CLOSE_FULL, CLOSE_REPLACED, INVITE_MS, INVITE_RANGE, MAX_CHAT, REPORT_REASONS, Y_RANGE } from '../../src/net/protocol';
 import { WORLD_BOUNDS as B, zoneAt } from '../../src/world/zones';
+import { VEHICLE_BY_ID } from '../../src/game/data/vehicles';
 import type { Env } from './env';
 import { cleanText, makeFilter, type Filter } from './filter';
 
 /** Data pemain yang tersambung; disimpan sebagai attachment agar selamat dari hibernasi. */
-interface Conn extends PublicPlayer { ready: boolean; zone: string; zoneAt: number }
+interface Conn extends PublicPlayer { ready: boolean; zone: string; zoneAt: number; /** ajakan menumpang yang belum dijawab */ asked?: { from: string; at: number }[] }
 
 const MISSION_RE = /^m\d{1,3}$/;
 const ITEM_RE = /^[a-z_]{1,40}$/;
@@ -20,6 +21,8 @@ const num = (v: unknown, lo: number, hi: number, d = 0) => {
   return Number.isFinite(n) ? Math.round(Math.min(hi, Math.max(lo, n)) * 100) / 100 : d;
 };
 
+const dist = (a: PublicPlayer, b: PublicPlayer) => Math.hypot(a.x - b.x, (a.y - b.y) * 2, a.z - b.z);
+
 /**
  * Dunia bersama: satu Durable Object = satu server kota.
  * Meneruskan gerakan & chat antar pemain, membagi misi, dan mencatat log ke D1.
@@ -31,7 +34,7 @@ export class World extends DurableObject<Env> {
   private chat: ChatMessage[] = [];
   private filter: Filter;
   /** batas laju per koneksi: [awal jendela, pesan umum, waktu-waktu chat] */
-  private rate = new Map<WebSocket, { from: number; n: number; chats: number[]; reports?: number[]; seen: number }>();
+  private rate = new Map<WebSocket, { from: number; n: number; chats: number[]; reports?: number[]; invited?: number; seen: number }>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -134,10 +137,46 @@ export class World extends DurableObject<Env> {
         this.tick ??= setTimeout(() => this.flushMoves(), TICK_MS);
         break;
       }
-      case 'outfit':
+      case 'outfit': {
+        const before = c.outfit.ride;
         c.outfit = this.outfit(m.outfit);
         this.broadcast({ t: 'outfit', id: c.id, outfit: c.outfit }, ws);
+        if (c.outfit.ride && c.on) this.unseat(ws, c);
+        if (before && c.outfit.ride !== before) this.emptyRide(c.id); // pemilik turun: penumpang ikut turun
         break;
+      }
+      case 'invite': {
+        const seats = VEHICLE_BY_ID[c.outfit.ride ?? '']?.back?.length ?? 0;
+        if (!seats || now - (r.invited ?? 0) < 2000) return;
+        r.invited = now;
+        const full = this.riders(c.id).length >= seats;
+        let n = 0;
+        if (!full) for (const [to, o] of this.conns) {
+          if (o === c || !o.ready || o.on || o.outfit.ride || dist(o, c) > INVITE_RANGE) continue;
+          o.asked = [...(o.asked ?? []).filter((a) => a.from !== c.id && now - a.at < INVITE_MS), { from: c.id, at: now }].slice(-5);
+          to.serializeAttachment(o);
+          this.send(to, { t: 'invite', id: c.id, name: c.name, ride: c.outfit.ride! });
+          n++;
+        }
+        this.send(ws, { t: 'invited', n, full });
+        return;
+      }
+      case 'board': {
+        const owner = [...this.conns.values()].find((o) => o.ready && o.id === m.id), seats = VEHICLE_BY_ID[owner?.outfit.ride ?? '']?.back?.length ?? 0;
+        const taken = owner ? this.riders(owner.id).map((o) => o.seat) : [];
+        const seat = Array.from({ length: seats }, (_, i) => i).find((i) => !taken.includes(i));
+        // hanya yang diajak, masih dekat, dan tidak sedang naik kendaraan lain
+        const ok = owner && seat !== undefined && !c.on && !c.outfit.ride && (c.asked ?? []).some((a) => a.from === owner.id && now - a.at < INVITE_MS + 5000) && dist(owner, c) <= BOARD_RANGE;
+        if (!ok) { this.send(ws, { t: 'notice', kind: 'board_failed' }); return; }
+        c.asked = [];
+        c.on = owner.id;
+        c.seat = seat;
+        this.broadcast({ t: 'seat', id: c.id, on: owner.id, seat });
+        break;
+      }
+      case 'alight':
+        if (c.on) this.unseat(ws, c);
+        return;
       case 'mission': {
         if (!MISSION_RE.test(m.id) || !['start', 'step', 'done'].includes(m.ev)) return;
         c.mission = m.id;
@@ -214,13 +253,23 @@ export class World extends DurableObject<Env> {
     c.r = num(m.r, -1000, 1000, c.r);
   }
 
+  // ---------- menumpang ----------
+  private riders(owner: string): Conn[] { return [...this.conns.values()].filter((o) => o.on === owner); }
+  private unseat(ws: WebSocket, c: Conn): void {
+    c.on = null;
+    c.seat = 0;
+    ws.serializeAttachment(c);
+    this.broadcast({ t: 'seat', id: c.id, on: null, seat: 0 });
+  }
+  private emptyRide(owner: string): void { for (const [ws, o] of this.conns) if (o.on === owner) this.unseat(ws, o); }
+
   private outfit(o: Outfit | undefined): Outfit {
     const ok = (v: unknown) => (typeof v === 'string' && ITEM_RE.test(v) ? v : '');
     return { jacket: ok(o?.jacket), hat: ok(o?.hat), bag: ok(o?.bag), shoes: ok(o?.shoes), ride: ok(o?.ride) };
   }
 
   private pub(c: Conn): PublicPlayer {
-    return { id: c.id, name: c.name, x: c.x, y: c.y, z: c.z, r: c.r, a: c.a, outfit: c.outfit, mission: c.mission, step: c.step };
+    return { id: c.id, name: c.name, x: c.x, y: c.y, z: c.z, r: c.r, a: c.a, outfit: c.outfit, mission: c.mission, step: c.step, on: c.on ?? null, seat: c.seat ?? 0 };
   }
 
   private flushMoves(): void {
@@ -251,6 +300,7 @@ export class World extends DurableObject<Env> {
     this.rate.delete(ws);
     if (!c?.ready) return;
     this.broadcast({ t: 'leave', id: c.id });
+    this.emptyRide(c.id);
     if (!record) return;
     this.log(c, 'keluar');
     this.saveWhere(c);

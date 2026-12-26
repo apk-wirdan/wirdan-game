@@ -1,1 +1,1 @@
-<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/icon_full" android:inset="12%" />
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/icon_mask" android:inset="9%" />

@@ -5,7 +5,7 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 
 **Baru di versi ini**
 - **Jalan layang penyambung:** tiga jalan buntu di **Kampung Warga** (Canal Road, Main Street, Sea Road) dan dua jalan buntu di **Kebun Binatang & Taman Bunga** (Main Street, Sea Road) kini tersambung. Mobil, taksi, angkot, dan motor melewatinya dua arah.
-- **Motor & mobil milik sendiri:** beli di **Lemari** (600–1.500 koin), lalu kemudikan dengan tombol 🚗 / **G**. Pemain lain melihat kendaraanmu, tetapi tidak bisa memakainya.
+- **Motor & mobil milik sendiri:** beli di **Lemari** (600–1.500 koin), lalu kemudikan dengan tombol 🚗 / **G**. Setelah dibeli, kendaraan diparkir di dekatmu dengan tanda 🚗. Pemain lain tidak bisa mengemudikannya, tetapi bisa kamu ajak menumpang (👥 / **H**): 1 orang di motor, 3 orang di mobil.
 - **Gedung bisa dimasuki:** Kopi Corner, Tech Hub (7 lantai), City Bank, Grand Hotel, dan Co-working punya isi, tangga sampai atap, dan lift di dua gedung. Ada 5 misi baru di dalamnya (m40–m44).
 - **Struktur database tidak berubah.** Cukup tambah 5 baris data misi: jalankan `db/tambah_misi_m40_m44.sql` di Console D1.
 - **Trowongan Bawah Tanah:** arena baru yang gelap di bawah kota, masuk di sebelah **Stasiun** dan tembus ke samping **Museum**. Labirin luas dengan 10 ruangan, 6 jenis hantu, dan cahaya sebatang lilin. Ada 4 misi baru (m36–m39).
@@ -74,7 +74,9 @@ Setiap kali Anda mengubah file di GitHub (misalnya menambah misi di `src/game/da
 | Lari | Shift | tombol lari |
 | Lompat | Spasi | tombol panah atas |
 | Zoom | scroll mouse | — |
-| Naik / turun kendaraan | G (turun juga bisa dengan F) | tombol 🚗 |
+| Naik / turun kendaraan | G (atau F di dekat kendaraan) | tombol 🚗 / ✋ |
+| Ajak pemain di dekatmu menumpang (saat mengemudi) | H | tombol 👥 |
+| Jawab ajakan menumpang | Y = naik, X = tidak | tombol di layar |
 | Mengemudi | panah atas = gas, bawah = rem/mundur, kiri/kanan = belok, Shift = ngebut, Spasi = klakson | joystick, tombol lari = ngebut, tombol lompat = klakson |
 | Checklist / Lemari / Notebook / Peta | Q / B / N / M | tombol ikon di kanan |
 | Chat | **T**, lalu Enter untuk mengirim | tombol 💬 Chat |
@@ -116,6 +118,9 @@ Skema lama (**WASD** = jalan, **E** = bicara, kamera bebas 360° dengan mouse) b
 - **Lemari (B):** setiap item tampil sebagai gambar 3D Wira yang memakainya (jaket, topi, tas dari belakang, sepatu dari dekat), plus pratinjau seluruh badan. Ketuk item terkunci untuk mencobanya di pratinjau sebelum membeli.
 - **Gaya lengkap:** pilih di layar login, layar judul, atau Lemari. Gaya gratis langsung dipakai; gaya terkunci (750–1.400 koin) bisa dicoba dulu, lalu dibeli setelah **semua misi tamat**. Menamatkan semua misi menghasilkan sekitar 1.750 koin. Harga gaya = jumlah harga item yang belum dimiliki. Atur daftarnya di `src/game/data/styles.ts` dan harga item di `src/game/data/items.ts`.
 - **Layar biru muda kosong (hanya tombol yang terlihat):** browser memutus kartu grafis. Game kini memulihkannya sendiri dan pindah ke grafis LOW; bila belum pulih dalam 4 detik, muncul tombol **Muat ulang**. Kodenya di `src/ui/gpuLost.ts`.
+- **Penyeberangan:** zebra cross dengan lampu peringatan kuning berkedip (letaknya di `src/world/crossings.ts`). Kendaraan berhenti saat pemain menyeberang di zebra.
+- **Menumpang:** server (`worker/src/world.ts`) membagi jok dan hanya menerima pemain yang diajak; tidak ada yang disimpan ke database.
+- **Penunjuk arah:** panah, jarak, dan keterangan misi selalu tampil di setiap langkah. Petunjuk 5 koin hanya membuka nama penerima atau tempatnya.
 - **Lampu lalu lintas:** semua perempatan dan pertigaan memakai lampu merah (`src/world/junctions.ts`, giliran nyala di `src/world/signalPlan.ts`). Tiap lengan jalan hijau bergantian; di bundaran, kendaraan yang sudah berputar didahulukan. Letak garis henti dan tiang per arah bisa diatur (`at`, `side`) supaya tidak menutup jembatan. Kendaraan pemain ikut dihitung, tetapi tidak ada denda bila menerobos.
 - **Ikon aplikasi:** `public/icon-*.png` dan `public/manifest.webmanifest` (nama "Wirdan_Game"). Setelah mengganti gambar, naikkan angka `?v=` di manifest dan `index.html` supaya HP mengambil ikon baru.
 - **Penjaga layar:** game memeriksa sendiri apakah dunia 3D tergambar. Bila tidak, grafis aman (Klasik + LOW) dinyalakan; bila tetap kosong, muncul panel berisi versi, kartu grafis, browser, dan pesan error untuk disalin. Kodenya di `src/ui/diag.ts`. Nomor versi tampil di layar judul.
