@@ -1,7 +1,7 @@
 import { HX, HZ, JUNCTIONS } from './signalPlan';
 
 /**
- * PENYEBERANGAN PEJALAN KAKI: letak semua zebra cross dan lampu peringatannya (berkas murni data, dipakai kota, lalu lintas, dan alat uji).
+ * PENYEBERANGAN PEJALAN KAKI: letak semua zebra cross dan lampu penyeberangannya (berkas murni data, dipakai kota, lalu lintas, dan alat uji).
  * `alongX` = jalannya membujur timur–barat. Kendaraan berhenti bila ada pemain yang menyeberang di zebra.
  */
 export interface Crossing {
@@ -33,19 +33,25 @@ export const onCrossing = (c: Crossing, x: number, z: number, side = 0.5, len = 
   return a < c.w + len && o < c.road + side;
 };
 
-export interface WarningPost { x: number; z: number; /** arah hadap lampu */ ry: number; /** menempel di tiang lampu lalu lintas */ high?: boolean }
-/** lampu kuning berkedip: satu di kiri jalan untuk tiap arah datang */
-export function warningPosts(c: Crossing): WarningPost[] {
+export interface CrossingPost {
+  x: number; z: number;
+  /** arah hadap lampu kendaraan (melawan arah datang) */ ry: number;
+  /** arah hadap lampu orang (ke seberang jalan) */ face: number;
+  /** arah dari tiang ke zebra, sejajar jalan */ ax: number; az: number;
+  /** menumpang di tiang lampu lalu lintas */ high?: boolean;
+}
+/** tiang lampu penyeberangan: satu di kiri jalan untuk tiap arah datang, jadi tiap ujung zebra punya satu */
+export function crossingPosts(c: Crossing): CrossingPost[] {
   const side = c.road + 0.7;
-  return [1, -1].flatMap((f): WarningPost[] => {
-    // f = arah laju kendaraan yang melihat lampu ini; kiri arah laju = (hz, -hx)
-    const hx = c.alongX ? f : 0, hz = c.alongX ? 0 : f, ry = Math.atan2(-hx, -hz);
+  return [1, -1].map((f): CrossingPost => {
+    // f = arah laju kendaraan; kiri arah laju = (hz, -hx)
+    const hx = c.alongX ? f : 0, hz = c.alongX ? 0 : f, ry = Math.atan2(-hx, -hz), face = Math.atan2(-hz, hx);
     const j = c.j === undefined ? null : JUNCTIONS[c.j];
     if (j && HX[c.arm!] === hx && HZ[c.arm!] === hz) {
       const l = j.side?.[c.arm!] ?? 4.7, r = j.r[c.arm!] + 0.3; // sama dengan letak tiang di junctions.ts
-      return [{ x: j.x - hx * (r + 0.12) + hz * l, z: j.z - hz * (r + 0.12) - hx * l, ry, high: true }];
+      return { x: j.x - hx * r + hz * l, z: j.z - hz * r - hx * l, ry, face, ax: hx, az: hz, high: true };
     }
-    const back = j ? -(c.w + 0.5) : c.w + 0.5; // di simpang, lampunya sesudah zebra supaya sudut jalan tetap lapang
-    return [{ x: c.x - hx * back + hz * side, z: c.z - hz * back - hx * side, ry }];
+    const back = j ? -(c.w + 0.5) : c.w + 0.5, a = j ? -1 : 1; // di simpang, tiangnya sesudah zebra supaya sudut jalan tetap lapang
+    return { x: c.x - hx * back + hz * side, z: c.z - hz * back - hx * side, ry, face, ax: hx * a, az: hz * a };
   });
 }

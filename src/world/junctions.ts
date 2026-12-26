@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { GEO, trs } from '../engine/builder';
 import { patchCurved } from '../engine/materials';
 import type { WestCtx } from './westside';
-import { HX, HZ, JUNCTIONS, type Junction, type Light, type Signal } from './signalPlan';
+import { CAR_LAMP_Y } from './crossingArt';
+import { CROSSINGS, crossingPosts } from './crossings';
+import { HX, HZ, JUNCTIONS, type CrossingSignal, type Junction, type Light, type Signal } from './signalPlan';
 
 // bentuk lampu lalu lintas; letak persimpangan & giliran nyalanya ada di signalPlan.ts
-export { armOf, inJunction, JUNCTIONS, Signal } from './signalPlan';
+export { armOf, CrossingSignal, inJunction, JUNCTIONS, Signal, type Walk } from './signalPlan';
 
 /** letak kepala lampu untuk satu lengan: di tiang kiri jalan dan di atas lajur */
 export function headsOf(j: Junction, arm: number): { pole: [number, number]; lamps: [number, number, number][] } {
@@ -38,20 +40,22 @@ const ROWS: Light[] = ['r', 'y', 'g'];
 /** semua nyala lampu dalam satu mesh; hanya warnanya yang diganti saat lampu berubah */
 export class SignalLamps {
   readonly mesh: THREE.Mesh;
-  private slots: { s: Signal; arm: number; from: number; last: string }[] = [];
+  private slots: { light: () => Light; heads: number; from: number; last: string }[] = [];
   private per: number;
   private col: THREE.BufferAttribute;
-  constructor(signals: Signal[]) {
+  constructor(signals: Signal[], mids: (CrossingSignal | null)[]) {
     const disc = new THREE.CircleGeometry(0.17, 12).toNonIndexed(), src = disc.getAttribute('position'), pos: number[] = [], v = new THREE.Vector3();
     this.per = src.count;
-    for (const s of signals) for (const arm of s.j.arms) {
-      this.slots.push({ s, arm, from: pos.length / 3, last: '' });
-      const ry = Math.atan2(-HX[arm], -HZ[arm]);
-      for (const [x, y, z] of headsOf(s.j, arm).lamps) ROWS.forEach((_, k) => {
-        const m = trs(x - HX[arm] * 0.19, y + 0.43 - k * 0.43, z - HZ[arm] * 0.19, ry);
+    /** tiap kepala lampu: [x, y, z, arah hadap] */
+    const slot = (light: () => Light, heads: [number, number, number, number][]) => {
+      this.slots.push({ light, heads: heads.length, from: pos.length / 3, last: '' });
+      for (const [x, y, z, ry] of heads) ROWS.forEach((_, k) => {
+        const m = trs(x + Math.sin(ry) * 0.19, y + 0.43 - k * 0.43, z + Math.cos(ry) * 0.19, ry);
         for (let i = 0; i < src.count; i++) { v.fromBufferAttribute(src, i).applyMatrix4(m); pos.push(v.x, v.y, v.z); }
       });
-    }
+    };
+    for (const s of signals) for (const arm of s.j.arms) slot(() => s.light(arm), headsOf(s.j, arm).lamps.map(([x, y, z]) => [x, y, z, Math.atan2(-HX[arm], -HZ[arm])]));
+    mids.forEach((s, i) => { if (s) slot(() => s.light, crossingPosts(CROSSINGS[i]).map((p) => [p.x, CAR_LAMP_Y, p.z, p.ry])); });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', this.col = new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3));
@@ -63,10 +67,10 @@ export class SignalLamps {
   update(): void {
     const c = new THREE.Color();
     for (const q of this.slots) {
-      const on = q.s.light(q.arm);
+      const on = q.light();
       if (on === q.last) continue;
       q.last = on;
-      for (let h = 0; h < 2; h++) ROWS.forEach((r, k) => {
+      for (let h = 0; h < q.heads; h++) ROWS.forEach((r, k) => {
         c.set(r === on ? ON[r] : OFF[r]);
         for (let i = 0; i < this.per; i++) this.col.setXYZ(q.from + (h * 3 + k) * this.per + i, c.r, c.g, c.b);
       });

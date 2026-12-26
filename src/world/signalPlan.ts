@@ -33,29 +33,59 @@ export const JUNCTIONS: Junction[] = [
 ];
 
 export type Light = 'g' | 'y' | 'r';
+/** lampu orang: berjalan, hijau berkedip (segera merah), berhenti */
+export type Walk = 'go' | 'soon' | 'stop';
 const GREEN_MIN = 4, GREEN_MAX = 9, YELLOW = 1.6, CLEAR = 0.8;
 
 export class Signal {
   private i = 0;
   private t = 0;
   private phase: Light = 'g';
+  /** lengan berikutnya yang mendapat hijau; dipilih saat lampu kuning */
+  private next = 0;
   readonly j: Junction;
   constructor(j: Junction) { this.j = j; this.i = Math.abs(Math.round(j.x + j.z)) % j.arms.length; }
   light(arm: number): Light { return this.j.arms[this.i] === arm ? this.phase : 'r'; }
+  /** lampu orang di zebra lengan ini: hijau selama kendaraannya merah, berkedip menjelang kendaraannya hijau */
+  walk(arm: number): Walk { return this.light(arm) !== 'r' ? 'stop' : this.phase !== 'g' && this.j.arms[this.next] === arm ? 'soon' : 'go'; }
   /** `want[arm]` = ada kendaraan menunggu; `busy` = masih ada kendaraan di dalam persimpangan */
   update(dt: number, want: boolean[], busy: boolean): void {
     this.t += dt;
     const { arms } = this.j, now = arms[this.i];
     if (this.phase === 'g') {
-      if (this.t > GREEN_MIN && arms.some((a) => a !== now && want[a]) && (!want[now] || this.t > GREEN_MAX)) this.set('y');
-    } else if (this.phase === 'y') { if (this.t > YELLOW) this.set('r'); } else if (this.t > CLEAR && !busy) {
-      for (let k = 1; k <= arms.length; k++) {
-        const n = (this.i + k) % arms.length;
-        if (want[arms[n]] || k === arms.length) { this.i = k === arms.length ? (this.i + 1) % arms.length : n; break; }
+      if (this.t > GREEN_MIN && arms.some((a) => a !== now && want[a]) && (!want[now] || this.t > GREEN_MAX)) {
+        for (let k = arms.length - 1; k > 0; k--) if (want[arms[(this.i + k) % arms.length]]) this.next = (this.i + k) % arms.length;
+        this.set('y');
       }
+    } else if (this.phase === 'y') { if (this.t > YELLOW) this.set('r'); } else if (this.t > CLEAR && !busy) {
+      this.i = this.next;
       this.set('g');
     }
   }
   private set(p: Light): void { this.phase = p; this.t = 0; }
 }
 
+const WAIT = 0.4, REST = 6, WALK = 7, SOON = 2.6, HOLD = 6;
+/**
+ * Lampu zebra di tengah ruas jalan & di mulut bundaran: kendaraan hijau terus, dan baru merah
+ * setelah ada pemain yang berdiri menunggu di ujung zebra.
+ */
+export class CrossingSignal {
+  private phase: 'g' | 'y' | 'clear' | Walk = 'g';
+  private t = REST;
+  private asked = 0;
+  get light(): Light { return this.phase === 'g' || this.phase === 'y' ? this.phase : 'r'; }
+  get walk(): Walk { return this.phase === 'go' || this.phase === 'soon' ? this.phase : 'stop'; }
+  /** `waiting` = pemain di ujung zebra, `on` = pemain masih di atas zebra */
+  update(dt: number, waiting: boolean, on: boolean): void {
+    this.t += dt;
+    this.asked = waiting ? this.asked + dt : 0;
+    const p = this.phase;
+    if (p === 'g') { if (this.asked > WAIT && this.t > REST) this.set('y'); }
+    else if (p === 'y') { if (this.t > YELLOW) this.set('clear'); }
+    else if (p === 'clear') { if (this.t > CLEAR) this.set('go'); }
+    else if (p === 'go') { if (this.t > WALK) this.set('soon'); }
+    else if (this.t > SOON && (!on || this.t > SOON + HOLD)) this.set('g');
+  }
+  private set(p: CrossingSignal['phase']): void { this.phase = p; this.t = 0; }
+}

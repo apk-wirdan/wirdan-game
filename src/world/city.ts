@@ -1021,9 +1021,7 @@ export function buildCity(): City {
   buildFlyover(ctx);
   buildViaducts(ctx);
   buildSignals(ctx);
-  const crossings = buildCrossings(ctx); // zebra cross & lampu peringatan berkedip
-  group.add(crossings.group);
-  animated.push(crossings.update);
+  buildCrossings(ctx); // zebra cross & tiang lampu penyeberangan (nyalanya di game/traffic.ts)
   const interiors = buildInteriors(ctx, { kopi: '#8a5a44', tech: '#5a7fb5', bank: '#d9d3c7', hotel: '#e0c9a6', cowork: '#7fb7be' });
   buildTunnelGates(ctx);
   const tunnel = buildTunnel(ctx);

@@ -3,7 +3,8 @@ import { curve } from '../engine/materials';
 import { ROUNDABOUT } from '../world/city';
 import { CROSSINGS, onCrossing } from '../world/crossings';
 import { FLY, flyPath, HALL_ROAD_Z } from '../world/flyover';
-import { armOf, inJunction, JUNCTIONS, Signal, SignalLamps } from '../world/junctions';
+import { WalkLamps } from '../world/crossingArt';
+import { armOf, CrossingSignal, inJunction, JUNCTIONS, Signal, SignalLamps, type Walk } from '../world/junctions';
 import { VIADUCT_LOOPS } from '../world/viaduct';
 
 /**
@@ -206,10 +207,13 @@ export class Traffic {
   private q = new THREE.Vector3();
   private qd = new THREE.Vector3();
   readonly signals = JUNCTIONS.map((j) => new Signal(j));
-  private lamps = new SignalLamps(this.signals);
+  /** lampu zebra yang bukan di persimpangan (null = ikut lampu persimpangannya) */
+  readonly mids = CROSSINGS.map((c) => (c.j === undefined ? new CrossingSignal() : null));
+  private lamps = new SignalLamps(this.signals, this.mids);
+  private walkLamps = new WalkLamps((i) => this.walk(i));
 
   constructor() {
-    this.group.add(this.lamps.mesh);
+    this.group.add(this.lamps.mesh, this.walkLamps.mesh);
     const R = ROUNDABOUT.lane;
     const P = Math.PI;
     // masuk & keluar bundaran menyerong: tanpa ini jalurnya patah dan kendaraan menyerempet lajur sebelah
@@ -254,6 +258,9 @@ export class Traffic {
       });
     });
   }
+
+  /** lampu orang di zebra ke-`i`: hijau hanya selama lampu kendaraannya merah */
+  walk(i: number): Walk { const c = CROSSINGS[i]; return this.mids[i]?.walk ?? this.signals[c.j!].walk(c.arm!); }
 
   /** persimpangan berikutnya di jalur: `d` = jarak bemper depan ke garis henti (negatif = sudah di dalam) */
   private *near(v: Vehicle): Generator<[Crossing, number]> {
@@ -313,13 +320,15 @@ export class Traffic {
     return false;
   }
 
-  /** jarak ke zebra yang sedang diseberangi pemain (Infinity = tidak ada) */
-  private zebra(v: Vehicle, walked: Set<number>): number {
+  /** jarak ke zebra berikutnya yang sedang diseberangi pemain, atau (tanpa `walked`) yang lampu kendaraannya merah */
+  private zebra(v: Vehicle, walked?: Set<number>): number {
     const L = v.path.total, s = ((v.s % L) + L) % L;
     for (const z of v.path.zebras) {
-      if (!walked.has(z.i)) continue;
-      let d = z.a - s - v.half[1] - 0.5;
+      const light = walked ? 'g' : this.mids[z.i]?.light ?? 'g';
+      if (walked ? !walked.has(z.i) : light === 'g') continue;
+      let d = z.a - s - v.half[1] - (walked ? 0.5 : 1.2);
       if (d < -L / 2) d += L; else if (d > L / 2) d -= L;
+      if (light === 'y' && d < (v.speed * v.speed) / 12) continue; // sudah terlalu dekat: teruskan
       if (d > -0.4 && d < 25) return Math.max(0, d);
     }
     return Infinity;
@@ -340,7 +349,11 @@ export class Traffic {
       else if (Math.min(Math.abs(dx), Math.abs(dz)) < 4) want[i][arm] = true;
     });
     this.signals.forEach((s, i) => s.update(dt, want[i], busy[i]));
+    // pemain yang berjalan kaki dan berdiri di ujung zebra meminta giliran menyeberang
+    const foot = !drv && feetY > -1 && feetY < 1.2;
+    this.mids.forEach((s, i) => s?.update(dt, foot && onCrossing(CROSSINGS[i], player.x, player.z, 3.2, 1), foot && onCrossing(CROSSINGS[i], player.x, player.z)));
     this.lamps.update();
+    this.walkLamps.update();
   }
 
   /** perbarui kendaraan; dorong pemain keluar bila menabrak badan kendaraan. `drv` = pemain sedang mengemudi */
@@ -372,7 +385,7 @@ export class Traffic {
       // kendaraan lain di jalur yang akan dilewati
       target = Math.min(target, this.ahead(v));
       // lampu merah, simpang yang masih penuh, dan giliran masuk bundaran
-      const give = walked.size ? this.zebra(v, walked) : Infinity, stop = Math.min(this.stopLine(v), give);
+      const give = walked.size ? this.zebra(v, walked) : Infinity, stop = Math.min(this.stopLine(v), this.zebra(v), give);
       // mendahulukan penyeberang; klakson hanya bila pemain berlama-lama di zebra
       v.yieldT = give < 1.5 ? v.yieldT + dt : 0;
       if (v.yieldT > 9) v.blockedByPlayer = true;
