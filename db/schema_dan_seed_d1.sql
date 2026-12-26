@@ -113,7 +113,11 @@ INSERT OR REPLACE INTO missions (id, idiom, zone, cefr) VALUES
  ('m41','Climb the corporate ladder','office','B1'),
  ('m42','Safe and sound','office','A2'),
  ('m43','Think outside the box','office','B1'),
- ('m44','On top of the world','office','B1');
+ ('m44','On top of the world','office','B1'),
+ ('m45','Read between the lines','tunnel','B1'),
+ ('m46','Crack the code','tunnel','B1'),
+ ('m47','Shed light on','tunnel','B1'),
+ ('m48','Get to the bottom of','tunnel','B1');
 
 
 -- ================= MULTIPEMAIN: akun, sesi, dan pemantauan admin =================
