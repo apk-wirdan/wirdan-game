@@ -15,6 +15,7 @@ export const ICON = {
   hand: svg('<path d="M10 17V8a2 2 0 014 0v7M14 14V6a2 2 0 014 0v8M18 14V8a2 2 0 014 0v10c0 6-4 10-9 10-4 0-6-3-8-6l-2-4a2 2 0 013-2l3 3"/>'),
   run: svg('<circle cx="20" cy="5" r="2.6" fill="#1d1a2b"/><path d="M8 14l5-4 6 1 3 6 5 1M13 10l-2 9-5 6M19 17l-3 6 4 5"/>'),
   car: svg('<path d="M4 20v-4l4-1 4-6h9l4 6 3 1v4z" fill="#f4b41a"/><path d="M13 15h10"/><circle cx="10" cy="21" r="3" fill="#fffdf6"/><circle cx="23" cy="21" r="3" fill="#fffdf6"/>'),
+  people: svg('<circle cx="11" cy="10" r="4.5" fill="#9fc5e8"/><circle cx="22" cy="12" r="3.8" fill="#f4b41a"/><path d="M3 26c0-6 4-9 8-9s8 3 8 9z" fill="#9fc5e8"/><path d="M21 19c5-1 8 2 8 7h-7"/>'),
   coin: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#f4c430" stroke="#1d1a2b" stroke-width="2.2"/><path d="M12 7v10M9.5 9.5h4a1.8 1.8 0 010 3.5h-3a1.8 1.8 0 000 3.5h4" stroke="#1d1a2b" stroke-width="1.8" fill="none"/></svg>',
   arrow: '<svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><path d="M20 4l10 26-10-6-10 6z" fill="#e9a23b" stroke="#1d1a2b" stroke-width="2.6" stroke-linejoin="round"/></svg>',
 };
@@ -49,6 +50,8 @@ export class Hud {
         <div class="absolute left-1/2 top-3 -translate-x-1/2 flex flex-col items-center" id="compass-wrap" style="display:none">
           <div class="compass" id="compass">${ICON.arrow}</div>
           <div class="paper px-2 text-[15px]" id="compass-label"></div>
+          <div class="paper" id="goal" style="display:none"></div>
+          <div class="paper" id="ride-chip" style="display:none"><span id="ride-arrow">${ICON.arrow}</span><span id="ride-label"></span></div>
         </div>
         <div class="absolute right-3 top-3 flex items-start gap-3 pointer-events-auto">
           <div id="checklist" class="paper paper-tilt"></div>
@@ -65,11 +68,13 @@ export class Hud {
         <div class="pointer-events-auto" id="prompt" style="display:none"></div>
         <div class="absolute right-24 bottom-6 flex gap-3 pointer-events-auto" id="touch-btns" style="display:none">
           <button class="icon-btn" id="btn-ride" style="display:none" aria-label="Vehicle" title="Vehicle (G)">${ICON.car}<span class="kbd">G</span></button>
+          <button class="icon-btn" id="btn-invite" style="display:none" aria-label="Invite a rider" title="Invite players to ride · Ajak menumpang (H)">${ICON.people}<span class="kbd">H</span></button>
           <button class="icon-btn" id="btn-run" aria-label="Run">${ICON.run}<span class="kbd">Shift</span></button>
           <button class="icon-btn" id="btn-act" aria-label="Interact">${ICON.hand}<span class="kbd" id="kbd-act">F</span></button>
           <button class="icon-btn" id="btn-jump" aria-label="Jump">${ICON.jump}<span class="kbd">Spasi</span></button>
         </div>
-        <div class="absolute left-1/2 -translate-x-1/2 top-24 flex flex-col items-center gap-2" id="toasts"></div>
+        <div class="absolute left-1/2 -translate-x-1/2 flex flex-col items-center gap-2" id="toasts"></div>
+        <div class="paper pointer-events-auto" id="invite" style="display:none"></div>
         <div class="absolute left-1/2 -translate-x-1/2 bottom-3 pointer-events-auto" id="dialog-wrap" style="display:none">
           <div id="dialog" class="paper"></div>
         </div>
@@ -78,7 +83,7 @@ export class Hud {
       <div id="joy-base"><div id="joy-knob"></div></div>
       <div id="modal-root"></div>
     `);
-    for (const id of ['hud', 'lvl', 'xpbar', 'xptext', 'coins', 'zone', 'parcels', 'vnote', 'compass-wrap', 'compass', 'compass-label', 'checklist', 'prompt', 'toasts', 'dialog-wrap', 'dialog', 'modal-root', 'touch-btns', 'keys-help', 'side-btns'])
+    for (const id of ['hud', 'lvl', 'xpbar', 'xptext', 'coins', 'zone', 'parcels', 'vnote', 'compass-wrap', 'compass', 'compass-label', 'goal', 'ride-chip', 'ride-arrow', 'ride-label', 'invite', 'btn-invite', 'checklist', 'prompt', 'toasts', 'dialog-wrap', 'dialog', 'modal-root', 'touch-btns', 'keys-help', 'side-btns'])
       this.el[id] = document.getElementById(id)!;
     this.el.dialog.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
@@ -134,17 +139,52 @@ export class Hud {
   setVoiceNote(html: string): void { this.el.vnote.innerHTML = html; }
 
   setCompass(angle: number | null, label = ''): void {
-    const w = this.el['compass-wrap'];
-    if (angle === null) { w.style.display = 'none'; return; }
-    w.style.display = 'flex';
-    this.el.compass.style.transform = `rotate(${angle}rad)`;
+    this.el['compass-wrap'].style.display = 'flex';
+    this.el.compass.style.display = angle === null ? 'none' : '';
+    this.el['compass-label'].style.display = label ? '' : 'none';
+    if (angle !== null) this.el.compass.style.transform = `rotate(${angle}rad)`;
     this.el['compass-label'].textContent = label;
   }
+
+  private goalHtml = '';
+  /** keterangan langkah misi (Inggris + Indonesia) di bawah panah */
+  setGoal(html: string): void {
+    if (html === this.goalHtml) return;
+    this.goalHtml = html;
+    this.el.goal.innerHTML = html;
+    this.el.goal.style.display = html ? '' : 'none';
+  }
+
+  /** arah ke kendaraan milik pemain yang sedang terparkir */
+  setRideChip(angle: number | null, label = ''): void {
+    this.el['ride-chip'].style.display = angle === null ? 'none' : '';
+    if (angle === null) return;
+    this.el['ride-arrow'].style.transform = `rotate(${angle}rad)`;
+    this.el['ride-label'].textContent = label;
+  }
+
+  private inviteTimer = 0;
+  /** ajakan menumpang dari pemain lain; `null` = tutup */
+  setInvite(html: string | null, ms = 0, onAnswer: (yes: boolean) => void = () => {}): void {
+    const p = this.el.invite;
+    clearTimeout(this.inviteTimer);
+    p.style.display = html ? '' : 'none';
+    this.answer = html ? (yes) => { this.setInvite(null); onAnswer(yes); } : null;
+    if (!html) return;
+    p.innerHTML = `<div>${html}</div><div class="flex gap-2 mt-2"><button class="ink-btn primary" data-yes>Naik (Y)</button><button class="ink-btn" data-no>Tidak (X)</button></div>`;
+    p.onclick = (e) => { const t = e.target as HTMLElement; if (t.closest('[data-yes]')) this.answer?.(true); else if (t.closest('[data-no]')) this.answer?.(false); };
+    this.inviteTimer = window.setTimeout(() => this.answer?.(false), ms);
+  }
+  /** menjawab ajakan lewat keyboard */
+  answer: ((yes: boolean) => void) | null = null;
 
   toast(html: string, ms = 2600): void {
     const t = document.createElement('div');
     t.className = 'paper toast';
     t.innerHTML = html;
+    // selalu di bawah panah & keterangan misi
+    const c = this.el['compass-wrap'].getBoundingClientRect();
+    this.el.toasts.style.top = `${c.height && c.top < innerHeight / 3 ? Math.max(96, c.bottom + 8) : 172}px`;
     this.el.toasts.appendChild(t);
     setTimeout(() => t.remove(), ms);
     while (this.el.toasts.children.length > 4) this.el.toasts.firstElementChild!.remove();

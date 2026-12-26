@@ -33,7 +33,7 @@ const ease = (t: number): number => {
 
 /** titik di garis tengah; (tx,tz) = arah ke timur/utara. `y` = permukaan jalan. */
 export function flyAt(s: number): { x: number; z: number; y: number; tx: number; tz: number } {
-  const lo = s < FLY_LEN / 2 ? 0.2 : 0.05; // kaki barat menempel di pelat kanal setinggi 0,2
+  const lo = 0.02; // + aspal 0,02 = rata dengan jalan di kedua kaki
   const y = lo + (FLY.h - lo) * Math.min(ease(s / FLY.up), ease((FLY_LEN - s) / FLY.down));
   if (s <= L1) return { x: FLY.x0 + s, z: FLY.z, y, tx: 1, tz: 0 };
   if (s >= L1 + L2) return { x: X1, z: ZT - (s - L1 - L2), y, tx: 0, tz: -1 };
@@ -163,12 +163,12 @@ export function buildFlyover(ctx: WestCtx): void {
   }
 
   // ================= PUTARAN BARAT (pelat di atas ujung kanal → Canal Road) =================
-  for (let x = -96; x < FLY.x0 - 0.1; x += 2.5) b.slab(x, x + 2.5, -50.8, -40, -0.3, 0.2, C.road, { outline: false });
-  b.addCollider(GEO.box, trs((-96 + FLY.x0) / 2, -0.05, -45.4, 0, FLY.x0 + 96, 0.5, 10.8));
+  for (let x = -96; x < FLY.x0 - 0.1; x += 2.5) b.slab(x, x + 2.5, -50.8, -40, -0.3, 0.04, C.road, { outline: false });
+  b.addCollider(GEO.box, trs((-96 + FLY.x0) / 2, -0.25, -45.4, 0, FLY.x0 + 96, 0.5, 10.8));
   b.slab(-96, FLY.x0, -50.8, -50.6, -0.6, 0.9, C.concrete, { collide: true });
   b.slab(-96, -95.8, -50.8, -42, -0.6, 0.9, C.concrete, { collide: true });
   // trotoar kecil yang menghubungkan jalur pejalan kaki dengan trotoar Canal Road
-  b.slab(FLY.x0, FLY.x0 + 3.6, zOut - 0.02, -40.1, 0, 0.2, C.walk, { collide: true });
+  b.slab(FLY.x0, FLY.x0 + 3.6, zOut - 0.02, -40.1, -0.3, 0.05, C.walk, { collide: true });
   rect(-96, -50.8, FLY.x0, -40, C.road, 'road');
 
   // ================= HALL ROAD =================

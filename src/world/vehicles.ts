@@ -115,8 +115,9 @@ export function makePlayerVehicle(def: VehicleDef): THREE.Group {
     for (const z of [1.22, -1.22]) for (const s of [-1, 1]) wheel(b, s * (W / 2 - 0.04), z, r, 0.26);
     p(0, y0, 0, W - 0.1, 0.12, 3.7, D);                                // lantai
     p(0, y0 + 0.05, 1.28, W, H, 1.2, col);                             // kap mesin
-    p(0, y0 + 0.05, -1.4, W, H + (jeep ? 0.05 : 0), 0.95, col);        // bagasi
-    for (const s of [-1, 1]) { p(s * (W / 2 - 0.05), y0 + 0.05, -0.12, 0.1, H, 1.62, col); p(s * (W / 2 + 0.01), y0 + 0.42, -0.35, 0.03, 0.05, 0.2, M, 0, false); }
+    p(0, y0 + 0.05, -1.76, W, H + (jeep ? 0.05 : 0), 0.24, col);       // pintu belakang
+    for (const s of [-1, 1]) { p(s * 0.4, y0 + 0.16, -1.26, 0.6, 0.18, 0.46, '#8a5a3c'); p(s * 0.4, y0 + 0.29, -1.56, 0.6, 0.56, 0.12, '#8a5a3c', -0.1); } // bangku penumpang belakang
+    for (const s of [-1, 1]) { p(s * (W / 2 - 0.05), y0 + 0.05, -0.48, 0.1, H, 2.34, col); p(s * (W / 2 + 0.01), y0 + 0.42, -0.35, 0.03, 0.05, 0.2, M, 0, false); }
     p(0, y0 + H + 0.05, 0.62, W - 0.12, 0.42, 0.05, G, -0.35);         // kaca depan
     p(0, y0 + 0.35, 0.55, W - 0.2, 0.25, 0.22, D, 0, false);           // dasbor
     for (const s of [-1, 1]) { p(s * 0.4, y0 + 0.12, -0.45, 0.6, 0.18, 0.55, '#8a5a3c'); p(s * 0.4, y0 + 0.25, -0.78, 0.6, 0.6, 0.14, '#8a5a3c', -0.12); }

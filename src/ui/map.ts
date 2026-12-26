@@ -4,7 +4,7 @@ import { WORLD_BOUNDS, ZONES } from '../world/zones';
 import { ROOM_LIST, STANDS, TX, TZ, TILE, TUNNEL_X0, TUNNEL_Z0, cellOf, tileKind, tileX, tileZ } from '../world/tunnelMap';
 
 /** Peta 2D kota (kanvas) dari data tata letak yang sama dengan dunia 3D. */
-export function drawMap(cv: HTMLCanvasElement, rects: MapRect[], player: THREE.Vector3 | null, yaw: number, star: { x: number; z: number } | null, others: { x: number; z: number; name: string }[] = []): void {
+export function drawMap(cv: HTMLCanvasElement, rects: MapRect[], player: THREE.Vector3 | null, yaw: number, star: { x: number; z: number } | null, others: { x: number; z: number; name: string }[] = [], car: { x: number; z: number } | null = null): void {
   const dpr = Math.min(2, devicePixelRatio || 1);
   const W = cv.clientWidth, H = cv.clientHeight;
   cv.width = W * dpr;
@@ -76,6 +76,13 @@ export function drawMap(cv: HTMLCanvasElement, rects: MapRect[], player: THREE.V
     g.lineWidth = 2;
     g.strokeText('★', X(star.x), Z(star.z));
     g.fillText('★', X(star.x), Z(star.z));
+  }
+  // kendaraan milik pemain
+  if (car) {
+    g.fillStyle = '#fffdf6'; g.strokeStyle = '#1d1a2b'; g.lineWidth = 2;
+    g.beginPath(); g.arc(X(car.x), Z(car.z), fs * 0.95, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.font = `${fs * 1.3}px sans-serif`; g.fillStyle = '#1d1a2b';
+    g.fillText('🚗', X(car.x), Z(car.z) + 1);
   }
   // pemain lain
   for (const o of others) {

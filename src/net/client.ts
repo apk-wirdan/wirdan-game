@@ -86,6 +86,9 @@ export class NetClient {
 
   outfit(outfit: Outfit): void { this.send({ t: 'outfit', outfit }); }
   mission(id: string, step: number, ev: MissionEvent): void { this.send({ t: 'mission', id, step, ev }); }
+  invite(): boolean { return this.status === 'online' && this.send({ t: 'invite' }); }
+  board(id: string): boolean { return this.status === 'online' && this.send({ t: 'board', id }); }
+  alight(): void { this.send({ t: 'alight' }); }
   chat(text: string): boolean { return this.status === 'online' && this.send({ t: 'chat', text }); }
 
   report(id: string, reason: ReportReason): boolean { return this.status === 'online' && this.send({ t: 'report', id, reason }); }

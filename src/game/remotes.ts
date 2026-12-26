@@ -13,7 +13,7 @@ const BUBBLE_MS = 6000;
 
 interface Snap { at: number; x: number; y: number; z: number; r: number; a: string }
 
-function label(text: string, bubble: boolean): THREE.Sprite {
+export function label(text: string, bubble: boolean): THREE.Sprite {
   const c = document.createElement('canvas');
   const g = c.getContext('2d')!;
   const font = bubble ? '40px "Patrick Hand", sans-serif' : '700 40px Kalam, sans-serif';
@@ -48,6 +48,18 @@ function label(text: string, bubble: boolean): THREE.Sprite {
 
 function dispose(s: THREE.Sprite | null): void { s?.material.map?.dispose(); s?.material.dispose(); s?.removeFromParent(); }
 
+export interface Mount { def: VehicleDef; group: THREE.Group }
+/** pose penumpang: di motor memegang pengemudi, di mobil duduk biasa */
+export const riderPose = (def: VehicleDef) => (def.kind === 'moto' ? 'Drive' : 'Sit');
+/** dudukkan karakter di jok penumpang nomor `seat` */
+export function sitOn({ def, group }: Mount, seat: number, root: THREE.Object3D): void {
+  const s = def.back[seat] ?? def.back[0];
+  group.updateMatrix();
+  root.rotation.order = 'YXZ';
+  root.rotation.copy(group.rotation);
+  root.position.set(s.x, s.y, s.z).applyMatrix4(group.matrix);
+}
+
 export class RemotePlayer {
   readonly pos = new THREE.Vector3();
   private tmp = new THREE.Vector3();
@@ -62,8 +74,15 @@ export class RemotePlayer {
   /** kendaraan pemain ini: hanya gambar, tidak bisa dinaiki orang lain */
   private ride: { def: VehicleDef; group: THREE.Group } | null = null;
 
+  /** menumpang di kendaraan pemain ini */
+  on: string | null;
+  seat: number;
+  speed = 0;
+
   constructor(private scene: THREE.Scene, private labels: THREE.Scene, public info: PublicPlayer) {
     this.mission = info.mission;
+    this.on = info.on ?? null;
+    this.seat = info.seat ?? 0;
     this.ch = buildCharacter(WIRA_LOOK, true);
     setPart(this.ch, 'parcel_back', false);
     setPart(this.ch, 'parcel_front', false);
@@ -88,6 +107,8 @@ export class RemotePlayer {
     if (this.ride) this.scene.add(this.ride.group);
   }
 
+  get mount(): Mount | null { return this.ride; }
+
   move([, x, y, z, r, a]: MoveRow): void {
     const now = performance.now();
     const last = this.snaps[this.snaps.length - 1];
@@ -104,7 +125,8 @@ export class RemotePlayer {
     this.labels.add(this.bubble);
   }
 
-  update(dt: number, viewer: THREE.Vector3): void {
+  /** `carrier` = kendaraan yang ditumpangi pemain ini */
+  update(dt: number, viewer: THREE.Vector3, carrier: Mount | null = null): void {
     const t = performance.now() - DELAY;
     while (this.snaps.length > 2 && this.snaps[1].at <= t) this.snaps.shift();
     const [p, q = p] = this.snaps;
@@ -114,7 +136,8 @@ export class RemotePlayer {
     const turn = Math.atan2(Math.sin(q.r - p.r), Math.cos(q.r - p.r));
     const d = this.pos.distanceTo(viewer);
     this.ch.root.position.copy(this.pos);
-    this.ch.root.rotation.y = this.yaw = p.r + turn * k;
+    this.ch.root.rotation.set(0, this.yaw = p.r + turn * k, 0);
+    this.speed = q.at > p.at && !far && k < 1 ? (Math.hypot(q.x - p.x, q.z - p.z) / (q.at - p.at)) * 1000 : 0;
     if (this.ride) {
       const { def: { seat: s }, group } = this.ride, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
       group.position.copy(this.pos);
@@ -123,7 +146,12 @@ export class RemotePlayer {
       group.rotation.set(THREE.MathUtils.lerp(group.rotation.x, -THREE.MathUtils.clamp(slope, -0.5, 0.5), Math.min(1, dt * 8)), this.yaw, 0);
       this.ch.root.position.add(this.tmp.set(s.x * cos + s.z * sin, s.y, s.z * cos - s.x * sin));
     }
-    if (d < 45) { this.anim.play(k >= 1 ? q.a : p.a === 'Idle' ? q.a : p.a); this.anim.update(dt); }
+    if (carrier) {
+      sitOn(carrier, this.seat, this.ch.root);
+      this.pos.copy(this.ch.root.position);
+      this.yaw = this.ch.root.rotation.y;
+    }
+    if (d < 45) { this.anim.play(carrier ? riderPose(carrier.def) : k >= 1 ? q.a : p.a === 'Idle' ? q.a : p.a); this.anim.update(dt); }
 
     const c = curve.uCurveCenter.value;
     const dx = this.pos.x - c.x, dz = this.pos.z - c.z;
@@ -161,5 +189,14 @@ export class Remotes {
     return r;
   }
   clear(): void { for (const id of [...this.players.keys()]) this.remove(id); }
-  update(dt: number, viewer: THREE.Vector3): void { for (const p of this.players.values()) p.update(dt, viewer); }
+  /** kendaraan yang sedang dikemudikan pemain sendiri, untuk mendudukkan penumpangnya */
+  own: () => { id: string; mount: Mount | null } = () => ({ id: '', mount: null });
+  update(dt: number, viewer: THREE.Vector3): void {
+    const own = this.own();
+    const carrier = (p: RemotePlayer) => (!p.on ? null : p.on === own.id ? own.mount : this.players.get(p.on)?.mount ?? null);
+    // pengemudi dulu, supaya penumpang duduk tepat di kendaraan pada gambar yang sama
+    for (const p of this.players.values()) if (!p.on) p.update(dt, viewer);
+    for (const p of this.players.values()) if (p.on) p.update(dt, viewer, carrier(p));
+  }
+  riders(id: string): RemotePlayer[] { return [...this.players.values()].filter((p) => p.on === id); }
 }

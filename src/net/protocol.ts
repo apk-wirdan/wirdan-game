@@ -12,6 +12,9 @@ export interface PublicPlayer {
   outfit: Outfit;
   mission: string | null;
   step: number;
+  /** menumpang di kendaraan pemain ini (id pemilik) dan nomor joknya */
+  on?: string | null;
+  seat?: number;
 }
 
 export interface ChatMessage { id: string; name: string; text: string; at: number }
@@ -29,6 +32,10 @@ export type ClientMessage =
   /** minta server memilihkan misi yang paling sedikit dikerjakan pemain lain */
   | { t: 'claim'; ids: string[] }
   | { t: 'chat'; text: string }
+  /** ajak pemain di dekat kendaraan untuk menumpang; terima ajakan; turun dari kendaraan orang lain */
+  | { t: 'invite' }
+  | { t: 'board'; id: string }
+  | { t: 'alight' }
   /** laporkan pemain lain ke admin */
   | { t: 'report'; id: string; reason: ReportReason };
 
@@ -40,10 +47,15 @@ export type ServerMessage =
   | { t: 'outfit'; id: string; outfit: Outfit }
   | { t: 'mission'; id: string; mission: string | null; step: number }
   | { t: 'assign'; mission: string | null }
+  /** ajakan menumpang dari pemilik kendaraan */
+  | { t: 'invite'; id: string; name: string; ride: string }
+  | { t: 'invited'; n: number; full: boolean }
+  /** pemain `id` duduk di kendaraan `on` (null = turun) */
+  | { t: 'seat'; id: string; on: string | null; seat: number }
   | { t: 'chat'; msg: ChatMessage }
   /** ganti isi kotak chat (admin membersihkan chat / menghapus pemain) */
   | { t: 'history'; chat: ChatMessage[] }
-  | { t: 'notice'; kind: 'filtered' | 'slow' | 'reported' | 'report_failed' };
+  | { t: 'notice'; kind: 'filtered' | 'slow' | 'reported' | 'report_failed' | 'board_failed' };
 
 export const ANIMS = ['Idle', 'Walk', 'Run', 'Jump', 'Interact', 'Sit', 'Talk', 'Drive'];
 /** alasan laporan yang bisa dipilih pemain */
@@ -52,6 +64,9 @@ export type ReportReason = keyof typeof REPORT_REASONS;
 export const MAX_CHAT = 160;
 /** batas ketinggian pemain: trowongan bawah tanah … puncak kereta gantung */
 export const Y_RANGE = [-46, 60] as const;
+
+/** jarak pemain yang bisa diajak menumpang, jarak naik setelah menerima, dan umur ajakan */
+export const INVITE_RANGE = 12, BOARD_RANGE = 25, INVITE_MS = 25_000;
 
 /** kode penutupan WebSocket khusus game */
 export const CLOSE_REPLACED = 4001;

@@ -37,7 +37,7 @@ export class Route {
     this.len = pieces.reduce((n, p) => n + p.len, 0);
   }
   at(s: number): RoutePoint {
-    const y = 0.05 + (this.h - 0.05) * Math.min(ease(s / this.up), this.down ? ease((this.len - s) / this.down) : 1);
+    const y = 0.02 + (this.h - 0.02) * Math.min(ease(s / this.up), this.down ? ease((this.len - s) / this.down) : 1);
     let x = this.x0, z = this.z0, h = this.h0, left = s;
     for (const [i, p] of this.pieces.entries()) {
       const d = i === this.pieces.length - 1 ? left : Math.min(left, p.len), h1 = h + p.k * d;

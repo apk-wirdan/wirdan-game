@@ -24,7 +24,10 @@ import { Underground } from './game/underground';
 import type { Ride, RideRun } from './world/funfair';
 import { NetClient } from './net/client';
 import { logout } from './net/account';
-import { Remotes } from './game/remotes';
+import { Remotes, label, riderPose, sitOn, type Mount } from './game/remotes';
+import { VEHICLE_BY_ID, type VehicleDef } from './game/data/vehicles';
+import { CROSSINGS, onCrossing } from './world/crossings';
+import { INVITE_MS } from './net/protocol';
 import { MISSION_BY_ID } from './game/data/missions';
 import { ZONES, isUnder, zoneAt } from './world/zones';
 import { TUNNEL_Y } from './world/tunnelMap';
@@ -113,7 +116,7 @@ async function boot(hotData: unknown) {
   };
   const draw = () => {
     if (comicOn) comic.render(); else renderer.render(scene, camera);
-    if (!remotes.players.size) return;
+    if (!remotes.players.size && !rideTag.visible) return;
     renderer.autoClear = false;
     renderer.render(remotes.labels, camera);
     renderer.autoClear = true;
@@ -178,7 +181,41 @@ async function boot(hotData: unknown) {
   let talkTimer = 0;
   let carrying = 0;
   const setBone = (name: string, on: boolean) => wira.bones[name]?.scale.setScalar(on ? 1 : 0.0001);
-  const driving = new Driving(scene, world, body);
+  const roads = city.map.filter((r) => r.kind === 'road' || r.kind === 'water');
+  const driving = new Driving(scene, world, body, (x, z) => Math.hypot(x, z) < 17
+    || roads.some((r) => x > r.x0 - 1.8 && x < r.x1 + 1.8 && z > r.z0 - 1.8 && z < r.z1 + 1.8)
+    || CROSSINGS.some((c) => onCrossing(c, x, z, 4, 2.5))
+    || Object.values(npcs).some((n) => Math.hypot(n.pos.x - x, n.pos.z - z) < 3));
+  /** papan nama di atas kendaraan sendiri yang terparkir */
+  let rideTag = label('🚗 Kendaraanmu', false);
+  rideTag.visible = false;
+  remotes.labels.add(rideTag);
+  const parkedToast = (def: VehicleDef, first: boolean) => {
+    const p = driving.parkedAt!, m = Math.round(Math.hypot(p.pos.x - body.position.x, p.pos.z - body.position.z));
+    camYaw = Math.atan2(body.position.x - p.pos.x, body.position.z - p.pos.z) + 0.4; // kamera menoleh ke kendaraannya, sedikit menyamping supaya tidak tertutup Wira
+    input.lastCamInput = performance.now();
+    hud.toast(`${first ? '🎉' : '🚗'} <b>${def.name}</b> is parked here! <span class="opacity-70">Diparkir ${m} m darimu. Dekati, lalu tekan ${input.isTouch ? '✋' : talkKey()}.</span>`, 7000);
+  };
+  driving.onParked = (def) => parkedToast(def, false);
+  /** sedang menumpang di kendaraan pemain lain */
+  let onto: { id: string; name: string; seat: number } | null = null;
+  const leaveSeat = (tell: boolean) => {
+    if (!onto) return;
+    const m = remotes.players.get(onto.id)?.mount;
+    if (tell) net.alight();
+    if (m) {
+      body.position.set(m.group.position.x, m.group.position.y + body.radius, m.group.position.z);
+      driving.stepAside(m.def, m.group.rotation.y, onto.seat % 2 ? 1 : -1);
+    }
+    onto = null;
+    body.velocity.set(0, 0, 0);
+    wira.root.rotation.set(0, facing, 0);
+    speedNow = 0;
+  };
+  const invite = () => {
+    if (!driving.active) return;
+    if (!net.invite()) hud.toast('Belum tersambung ke server. <span class="opacity-70">Mengajak pemain lain perlu sambungan internet.</span>', 3500);
+  };
   /** pakaian + kendaraan yang sedang dikemudikan; dilihat pemain lain */
   function outfitNow() { return { ...saves.state.equipped, ride: driving.def?.id ?? '' }; }
   const getOff = (store = false) => {
@@ -189,6 +226,7 @@ async function boot(hotData: unknown) {
   };
   const toggleVehicle = () => {
     if (riding || under.locked || giveTimer > 0) return;
+    if (onto) { hud.toast(`Kamu penumpang ${esc(onto.name)}. <span class="opacity-70">Hanya pemilik yang bisa mengemudi. Turun dulu untuk memakai kendaraanmu.</span>`, 3500); return; }
     if (driving.active) { if (Math.abs(driving.speed) > 4) { hud.toast('Slow down first! <span class="opacity-70">Pelankan dulu sebelum turun.</span>'); return; } getOff(); audio.sfx('click'); return; }
     const why = driving.mount(facing);
     if (why) { audio.sfx('wrong'); hud.toast(why, 3500); return; }
@@ -198,7 +236,7 @@ async function boot(hotData: unknown) {
     input.lastCamInput = 0;
     audio.sfx('ride');
     const how = input.isTouch ? 'joystick atas = gas, bawah = rem/mundur, samping = belok' : 'panah atas = gas, bawah = rem/mundur, kiri/kanan = belok, Shift = ngebut, Spasi = klakson';
-    hud.toast(`${driving.def!.kind === 'moto' ? '🛵' : '🚗'} <b>${driving.def!.name}</b> <span class="opacity-70">${how}. Jalan di lajur kiri, ya!</span>`, 6000);
+    hud.toast(`${driving.def!.kind === 'moto' ? '🛵' : '🚗'} <b>${driving.def!.name}</b> <span class="opacity-70">${how}. Jalan di lajur kiri, ya! Tekan 👥${input.isTouch ? '' : ' (H)'} untuk mengajak pemain di dekatmu.</span>`, 7000);
   };
   let riding: { ride: Ride; run: RideRun } | null = null;
   const player: PlayerApi = {
@@ -210,7 +248,14 @@ async function boot(hotData: unknown) {
     feetY: () => body.feetY,
     restPos() { const p = riding ? riding.run.exit : body.position; return [p.x, riding ? p.y : body.feetY + 0.3, p.z]; },
     applyLook() { dressWira(wira, saves.state.equipped); net.outfit(outfitNow()); },
-    vehicleChanged() { if (driving.active) getOff(); },
+    vehicleChanged(bought) {
+      if (driving.active) getOff(true);
+      const def = VEHICLE_BY_ID[saves.state.vehicle ?? ''];
+      if (!def) return;
+      if (driving.bring(facing)) parkedToast(def, bought);
+      else hud.toast(`${bought ? '🎉' : '🚗'} <b>${def.name}</b> is yours! <span class="opacity-70">Kendaraanmu menunggu di luar. Keluar ke tempat terbuka, nanti muncul di dekatmu.</span>`, 7000);
+    },
+    parkedAt() { const p = driving.parkedAt; return p && { x: p.pos.x, z: p.pos.z }; },
   };
   player.applyLook();
 
@@ -236,7 +281,7 @@ async function boot(hotData: unknown) {
   hud.setTouch(input.isTouch);
   hud.onSpeak = (text, seed) => void voice.speak(text, seed);
   hud.onUiClick = () => audio.sfx('click');
-  if (innerWidth < 700) hud.toggleChecklist(false);
+  if (innerWidth < 700 || innerHeight < 480) hud.toggleChecklist(false);
 
   // ---------- multipemain ----------
   let account: Account | null = null;
@@ -290,10 +335,42 @@ async function boot(hotData: unknown) {
         chat.history(m.chat);
         break;
       case 'join': remotes.add(m.player); chat.system(`${m.player.name} masuk ke kota.`); break;
-      case 'leave': { const p = remotes.remove(m.id); if (p) chat.system(`${p.info.name} keluar.`); break; }
+      case 'leave': { if (onto?.id === m.id) leaveSeat(false); const p = remotes.remove(m.id); if (p) chat.system(`${p.info.name} keluar.`); break; }
       case 'moves': for (const row of m.rows) remotes.players.get(row[0])?.move(row); break;
       case 'outfit': remotes.players.get(m.id)?.dress(m.outfit); break;
       case 'mission': { const p = remotes.players.get(m.id); if (p) p.mission = m.mission; break; }
+      case 'invite': {
+        if (isMuted(m.id) || driving.active || onto || riding || under.under) break;
+        const v = VEHICLE_BY_ID[m.ride];
+        if (!v) break;
+        audio.sfx('voice');
+        hud.setInvite(`${v.kind === 'moto' ? '🛵' : '🚗'} <b>${esc(m.name)}</b> invites you for a ride!<br><span class="opacity-70">Mengajakmu menumpang ${esc(v.nameId)}.</span>`, INVITE_MS, (yes) => {
+          if (!yes) return;
+          if (riding || under.under || driving.active || game.busy) { hud.toast('Selesaikan dulu kegiatanmu, lalu minta diajak lagi.', 3000); return; }
+          net.board(m.id);
+        });
+        break;
+      }
+      case 'invited':
+        hud.toast(m.full ? 'Your vehicle is full. <span class="opacity-70">Kendaraanmu sudah penuh.</span>' : m.n ? `👥 Ajakan dikirim ke ${m.n} pemain. <span class="opacity-70">Tunggu mereka menekan “Naik”.</span>` : 'Nobody is near. <span class="opacity-70">Belum ada pemain dalam jarak 12 m. Berhentilah di dekat mereka.</span>', 3500);
+        break;
+      case 'seat': {
+        const p = remotes.players.get(m.id);
+        if (p) { p.on = m.on; p.seat = m.seat; }
+        if (m.id === net.id) {
+          const owner = m.on ? remotes.players.get(m.on) : null;
+          if (owner && (riding || under.under || driving.active)) { net.alight(); break; }
+          if (owner) {
+            hud.setInvite(null);
+            onto = { id: owner.info.id, name: owner.info.name, seat: m.seat };
+            frontView = false;
+            input.lastCamInput = 0;
+            audio.sfx('ride');
+            hud.toast(`You are riding with <b>${esc(onto.name)}</b>! <span class="opacity-70">Kamu menumpang. Tekan ${input.isTouch ? '✋' : talkKey()} untuk turun.</span>`, 5000);
+          } else leaveSeat(false);
+        } else if (p && driving.active && m.on === net.id) hud.toast(`👋 <b>${esc(p.info.name)}</b> naik ke kendaraanmu.`, 3000);
+        break;
+      }
       case 'chat': chat.add(m.msg); if (!isMuted(m.msg.id)) remotes.players.get(m.msg.id)?.say(m.msg.text); break;
       case 'history': chat.history(m.chat); chat.system('Chat dibersihkan admin.'); break;
       case 'notice':
@@ -302,13 +379,14 @@ async function boot(hotData: unknown) {
           filtered: '⚠️ Kata yang kurang pantas disensor. Yuk, pakai bahasa yang sopan.',
           reported: '🚩 Laporan terkirim ke admin. Terima kasih.',
           report_failed: 'Laporan belum bisa dikirim. Coba lagi nanti.',
+          board_failed: 'Belum bisa naik: kendaraannya penuh, sudah jauh, atau ajakannya kedaluwarsa.',
         }[m.kind], 4000);
         break;
     }
     updateCount();
   };
   net.onStatus = (st) => {
-    if (st !== 'online') { remotes.clear(); updateCount(); }
+    if (st !== 'online') { leaveSeat(false); hud.setInvite(null); remotes.clear(); updateCount(); }
     if (st === 'offline') chat.system('Sambungan terputus. Menyambung ulang…');
     if (st === 'full') chat.system('Server sedang penuh. Kamu bermain sendiri dulu; dicoba lagi otomatis.');
     if (st === 'replaced') {
@@ -370,10 +448,11 @@ async function boot(hotData: unknown) {
       case 'btn-wardrobe': openPanel(() => game.openWardrobe()); break;
       case 'btn-notebook': openPanel(() => game.openNotebook()); break;
       case 'btn-map': openPanel(() => game.openMap()); break;
-      case 'btn-cam': if (!riding && !driving.active) toggleFrontView(); break;
+      case 'btn-cam': if (!riding && !driving.active && !onto) toggleFrontView(); break;
       case 'btn-settings': openPanel(() => game.openSettings(applyQuality)); break;
       case 'prompt-btn': case 'btn-act': input.pressAct(); break;
       case 'btn-ride': toggleVehicle(); break;
+      case 'btn-invite': invite(); break;
       case 'btn-jump': input.pressJump(); break;
       case 'btn-run': document.getElementById('btn-run')!.classList.toggle('on', input.toggleRun()); break;
     }
@@ -391,7 +470,10 @@ async function boot(hotData: unknown) {
     if (k === 'n') openPanel(() => game.openNotebook());
     if (k === 'm') openPanel(() => game.openMap());
     if (k === 'g') toggleVehicle();
-    if (k === 'v' && !riding && !driving.active) toggleFrontView();
+    if (k === 'h') invite();
+    if (k === 'y') hud.answer?.(true);
+    if (k === 'x') hud.answer?.(false);
+    if (k === 'v' && !riding && !driving.active && !onto) toggleFrontView();
     if (k === 't' && account) setTimeout(() => chat.focus()); // setelah huruf 't' selesai diproses
   };
 
@@ -477,6 +559,7 @@ async function boot(hotData: unknown) {
     hud.show();
     canvas.focus();
     wira.root.position.set(body.position.x, body.position.y - body.radius, body.position.z);
+    driving.bring(facing); // kendaraan milik pemain sudah menunggu di dekatnya
     if (account) await net.connect();
     await game.assignMission();
   });
@@ -499,6 +582,44 @@ async function boot(hotData: unknown) {
     if (started) game.save();
     hud.toast('Safe graphics mode is on. <span class="opacity-70">Gambar bermasalah, jadi grafis aman dinyalakan. Bisa diubah lagi di ⚙️.</span>', 7000);
   }, () => `Gaya: ${saves.state.settings.style} · grafis ${saves.state.settings.quality} · posisi ${body.position.toArray().map((v) => v.toFixed(1))} · kamera ${camera.position.toArray().map((v) => v.toFixed(1))}`);
+
+  const hostInfo = () => {
+    const p = onto && remotes.players.get(onto.id), def = p?.mount?.def;
+    return p && def ? { yaw: p.yaw, speed: p.speed, radius: def.radius, half: def.half } : null;
+  };
+  /** penumpang ikut bergerak bersama kendaraan pengemudinya */
+  const rideAlong = () => {
+    const m = remotes.players.get(onto!.id)?.mount;
+    if (!m) { leaveSeat(true); return; }
+    sitOn(m, onto!.seat, wira.root);
+    facing = m.group.rotation.y;
+    anim.play(riderPose(m.def), 0.2);
+    body.position.set(m.group.position.x, m.group.position.y + body.radius, m.group.position.z);
+    body.velocity.set(0, 0, 0);
+    body.lastSafe.copy(body.position);
+  };
+  remotes.own = (): { id: string; mount: Mount | null } => ({ id: net.id, mount: driving.mount3d });
+  let tagFor = '';
+  /** tanda & arah ke kendaraan sendiri yang terparkir */
+  const markParked = () => {
+    const p = under.under || onto ? null : driving.parkedAt;
+    const d = p ? Math.hypot(p.pos.x - body.position.x, p.pos.z - body.position.z) : 0;
+    rideTag.visible = !!p && d < 70;
+    if (!p) { hud.setRideChip(null); return; }
+    if (tagFor !== p.def.id) {
+      tagFor = p.def.id;
+      const v = rideTag.visible;
+      rideTag.removeFromParent(); rideTag.material.map?.dispose(); rideTag.material.dispose();
+      rideTag = label(p.def.kind === 'moto' ? '🛵 Motormu' : '🚗 Mobilmu', false);
+      rideTag.visible = v;
+      remotes.labels.add(rideTag);
+    }
+    const c = curve.uCurveCenter.value, dx = p.pos.x - c.x, dz = p.pos.z - c.z;
+    rideTag.position.set(p.pos.x, p.pos.y + 1.9 + Math.sin(elapsed * 3) * 0.08 - (dx * dx + dz * dz) * curve.uCurvature.value, p.pos.z);
+    if (d < 3) { hud.setRideChip(null); return; }
+    const x = p.pos.x - body.position.x, z = p.pos.z - body.position.z, fx = -Math.sin(camYaw), fz = -Math.cos(camYaw);
+    hud.setRideChip(Math.atan2(x * -fz + z * fx, x * fx + z * fz), `${p.def.kind === 'moto' ? '🛵 Motormu' : '🚗 Mobilmu'} · ${Math.round(d)} m`);
+  };
 
   const frame = () => {
     const dt = Math.min(clock.getDelta(), 0.05);
@@ -540,8 +661,9 @@ async function boot(hotData: unknown) {
     input.zoom = 0;
 
     if (driving.active && (under.locked || under.under)) getOff(true); // trowongan & kejutan: hanya berjalan kaki
-    driving.parked();
+    driving.parked(dt, facing);
     let mag = 0;
+    hud.get('btn-invite').style.display = driving.active ? '' : 'none';
     if (driving.active) {
       if (input.consumeJump()) audio.sfx(driving.def!.kind === 'moto' ? 'beep' : 'honk', 0.7);
       driving.update(dt, -input.moveZ, input.moveX, input.run);
@@ -562,6 +684,18 @@ async function boot(hotData: unknown) {
       if (performance.now() - input.lastCamInput > 1500) {
         const d = Math.atan2(Math.sin(facing + Math.PI - camYaw), Math.cos(facing + Math.PI - camYaw));
         camYaw += d * Math.min(1, dt * (driving.speed < -0.5 ? 1 : 3.2));
+      }
+    } else if (onto) {
+      // penumpang: tidak bisa mengemudi; posisinya dipasang setelah kendaraan pengemudi bergerak (di bawah)
+      input.consumeJump();
+      anim.update(dt);
+      setBone('parcel_back', carrying > 0);
+      setBone('parcel_front', false);
+      if (!lock) hud.setPrompt(input.isTouch ? '✋' : talkKey(), 'Get off · Turun'); else hud.setPrompt(null, '');
+      if (input.consumeAct() && !lock) { leaveSeat(true); audio.sfx('click'); }
+      else if (performance.now() - input.lastCamInput > 1500) {
+        const d = Math.atan2(Math.sin(facing + Math.PI - camYaw), Math.cos(facing + Math.PI - camYaw));
+        camYaw += d * Math.min(1, dt * 2.5);
       }
     } else if (riding) {
       // sedang naik wahana: posisi mengikuti kursi, pose duduk
@@ -661,10 +795,12 @@ async function boot(hotData: unknown) {
       if (!near && !under.under) for (const r of city.rides) if (Math.hypot(r.spot.x - body.position.x, r.spot.z - body.position.z) < 2.6) nearRide = r;
       const lift = !near && !nearRide && !under.under ? city.lifts.find((l) => Math.hypot(l.x - body.position.x, l.z - body.position.z) < 1.5 && body.feetY < l.office.H * l.office.levels + 2) : undefined;
       const rideWait = nearRide?.wait?.() ?? 0;
+      const mine = !near && !nearRide && !under.under ? driving.within : null;
       const actKey = input.isTouch ? '✋' : talkKey();
       if (near && !lock) hud.setPrompt(actKey, `Talk to ${near.def.name}`);
       else if (nearRide && !lock) hud.setPrompt(actKey, rideWait > 0 ? `${nearRide.name}: next in ${rideWait}s · ${rideWait} detik lagi` : `Ride the ${nearRide.name} · Naik ${nearRide.nameId}`);
       else if (lift && !lock) hud.setPrompt(actKey, 'Take the lift · Naik lift');
+      else if (mine && !lock) hud.setPrompt(actKey, `Drive · Naik ${mine.nameId}`);
       else hud.setPrompt(null, '');
       if (input.consumeAct() && !lock) {
         if (near) {
@@ -684,6 +820,8 @@ async function boot(hotData: unknown) {
             audio.sfx('ride');
             close();
           }));
+        } else if (mine) {
+          toggleVehicle();
         } else if (nearRide && rideWait > 0) {
           hud.toast(`⏳ The next ${nearRide.name} arrives in ${rideWait} seconds. <span class="opacity-70">Tunggu sebentar, ya!</span>`, 2500);
         } else if (nearRide) {
@@ -696,6 +834,7 @@ async function boot(hotData: unknown) {
     // pengaman: posisi atau kamera yang rusak (NaN) akan membuat layar kosong selamanya
     if (!Number.isFinite(body.position.x + body.position.y + body.position.z)) {
       if (driving.active) getOff(true);
+      onto = null;
       if (Number.isFinite(body.lastSafe.x + body.lastSafe.y + body.lastSafe.z)) body.position.copy(body.lastSafe); else body.position.set(-15, 0.5, -6);
       body.velocity.set(0, 0, 0);
     }
@@ -706,7 +845,7 @@ async function boot(hotData: unknown) {
     if (!Number.isFinite(curve.uCurvature.value)) curve.uCurvature.value = baseCurve;
     if (!under.under) {
       const px = body.position.x, pz = body.position.z;
-      playHonks(traffic.update(dt, body.position, body.feetY, driving.info));
+      playHonks(traffic.update(dt, body.position, body.feetY, driving.info ?? hostInfo()));
       if (driving.active && Math.hypot(body.position.x - px, body.position.z - pz) > 0.01) driving.bump();
     }
 
@@ -717,6 +856,8 @@ async function boot(hotData: unknown) {
       else n.marker.visible = false;
     }
     remotes.update(dt, body.position);
+    if (onto) rideAlong();
+    markParked();
     net.update();
     game.cameraYaw = camYaw;
     game.update(dt, elapsed);

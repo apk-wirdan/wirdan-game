@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { curve } from '../engine/materials';
 import { ROUNDABOUT } from '../world/city';
+import { CROSSINGS, onCrossing } from '../world/crossings';
 import { FLY, flyPath, HALL_ROAD_Z } from '../world/flyover';
 import { armOf, inJunction, JUNCTIONS, Signal, SignalLamps } from '../world/junctions';
 import { VIADUCT_LOOPS } from '../world/viaduct';
@@ -60,22 +61,14 @@ function fillet(p: V2[], r: number): V2[] {
   return out;
 }
 
-/** permukaan yang sedikit lebih tinggi dari jalan: jembatan Park Road & pelat putaran barat (tepinya dilandaikan) */
-function bump(x: number, z: number): number {
-  const ramp = (d: number) => 0.2 * Math.min(1, Math.max(0, 1 - d / 1.5));
-  if (Math.abs(x) < 5) return ramp(Math.max(z + 40, -52 - z, 0));
-  if (x < FLY.x0 && z < -36) return ramp(Math.max(z + 40, 0));
-  return 0;
-}
-
-/** pecah ruas panjang per ≤1,5 m supaya tinggi jalan (bump) terbaca di sepanjang jalur */
+/** pecah ruas panjang per ≤1,5 m supaya kendaraan mengikuti tanjakan dengan halus */
 function subdivide(p: V2[]): V2[] {
   const out: V2[] = [];
   p.forEach((a, i) => {
     const c = p[(i + 1) % p.length], n = Math.max(1, Math.ceil(Math.hypot(c[0] - a[0], c[1] - a[1]) / 1.5));
     for (let k = 0; k < n; k++) {
       const t = k / n, x = a[0] + (c[0] - a[0]) * t, z = a[1] + (c[1] - a[1]) * t, y = (a[2] ?? 0) + ((c[2] ?? 0) - (a[2] ?? 0)) * t;
-      out.push([x, z, y > 1 ? y : Math.max(y, bump(x, z))]);
+      out.push([x, z, y]);
     }
   });
   return out;
@@ -87,6 +80,8 @@ const RING = ROUNDABOUT.outer + 2.8;
 
 class Path {
   crossings: Crossing[] = [];
+  /** zebra cross di jalur ini: nomor & jarak tepi awalnya */
+  zebras: { i: number; a: number; b: number }[] = [];
   pts: THREE.Vector3[] = [];
   cum: number[] = [];
   total = 0;
@@ -100,6 +95,7 @@ class Path {
       this.pts.push(v);
     }
     this.total += this.pts[0].distanceTo(this.pts[this.pts.length - 1]);
+    this.findZebras();
     const p = new THREE.Vector3(), d = new THREE.Vector3(), step = 0.25, n = Math.floor(this.total / step);
     for (let j = -1; j < JUNCTIONS.length; j++) {
       const J = JUNCTIONS[j];
@@ -114,6 +110,13 @@ class Path {
         this.crossings.push({ j, arm: armOf(d.x, d.z), a: i * step, b: e * step, ang: Math.atan2(p.z, p.x), out });
       }
     }
+  }
+  private findZebras(): void {
+    const p = new THREE.Vector3(), d = new THREE.Vector3(), step = 0.25, n = Math.floor(this.total / step);
+    CROSSINGS.forEach((c, i) => {
+      const inside = (k: number) => { this.at(k * step, p, d); return p.y < 1 && onCrossing(c, p.x, p.z, 0, 0); };
+      for (let k = 0; k < n; k++) if (!inside(k) && inside(k + 1)) { let e = k + 1; while (inside(e) && e < k + n) e++; this.zebras.push({ i, a: k * step, b: e * step }); }
+    });
   }
   /** mengisi posisi & arah mendatar; mengembalikan kemiringan (radian, positif = menanjak) */
   at(s: number, pos: THREE.Vector3, dir: THREE.Vector3): number {
@@ -174,6 +177,8 @@ class Vehicle {
   speed = 0;
   slope = 0;
   honkT = 0.6;
+  /** lama menunggu penyeberang di zebra cross */
+  yieldT = 0;
   bubbleT = 0;
   blockedByPlayer = false;
   readonly half: [number, number];
@@ -308,6 +313,18 @@ export class Traffic {
     return false;
   }
 
+  /** jarak ke zebra yang sedang diseberangi pemain (Infinity = tidak ada) */
+  private zebra(v: Vehicle, walked: Set<number>): number {
+    const L = v.path.total, s = ((v.s % L) + L) % L;
+    for (const z of v.path.zebras) {
+      if (!walked.has(z.i)) continue;
+      let d = z.a - s - v.half[1] - 0.5;
+      if (d < -L / 2) d += L; else if (d > L / 2) d -= L;
+      if (d > -0.4 && d < 25) return Math.max(0, d);
+    }
+    return Infinity;
+  }
+
   private updateSignals(dt: number, player: THREE.Vector3, feetY: number, drv: DriverInfo | null): void {
     const want = JUNCTIONS.map(() => [false, false, false, false]), busy = JUNCTIONS.map(() => false);
     for (const v of this.vehicles) for (const [c, d] of this.near(v)) {
@@ -330,6 +347,8 @@ export class Traffic {
   update(dt: number, player: THREE.Vector3, feetY: number, drv: DriverInfo | null = null): HonkEvent[] {
     const events: HonkEvent[] = [];
     this.updateSignals(dt, player, feetY, drv);
+    const walked = new Set<number>();
+    if (!drv && feetY > -1 && feetY < 1.2) CROSSINGS.forEach((c, i) => { if (onCrossing(c, player.x, player.z)) walked.add(i); });
     for (const v of this.vehicles) {
       const f = v.dir;
       // hanya bila sama tinggi: pemain di jembatan penyeberangan, atau di bawah jalan layang, tidak menghalangi
@@ -353,7 +372,10 @@ export class Traffic {
       // kendaraan lain di jalur yang akan dilewati
       target = Math.min(target, this.ahead(v));
       // lampu merah, simpang yang masih penuh, dan giliran masuk bundaran
-      const stop = this.stopLine(v);
+      const give = walked.size ? this.zebra(v, walked) : Infinity, stop = Math.min(this.stopLine(v), give);
+      // mendahulukan penyeberang; klakson hanya bila pemain berlama-lama di zebra
+      v.yieldT = give < 1.5 ? v.yieldT + dt : 0;
+      if (v.yieldT > 9) v.blockedByPlayer = true;
       if (stop < 40) target = Math.min(target, stop < 0.35 ? 0 : Math.sqrt(9 * (stop - 0.3)));
       const acc = target > v.speed ? 3.5 : 14;
       v.speed += Math.max(-acc * dt, Math.min(acc * dt, target - v.speed));

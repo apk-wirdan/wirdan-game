@@ -11,6 +11,7 @@ import { buildGarden } from './garden';
 import { buildCableCar } from './cablecar';
 import { buildFlyover, FLY } from './flyover';
 import { buildSignals } from './junctions';
+import { buildCrossings } from './crossingArt';
 import { EAST, WEST, buildViaducts, underEast } from './viaduct';
 import { buildInteriors, type Lift } from './interiors';
 import { buildTunnel, buildTunnelGates, type Tunnel } from './tunnel';
@@ -141,9 +142,12 @@ export function buildCity(): City {
   b.slab(-96, -88, -52, -50, -6, -2.6, C.stoneDark, { collide: true, outline: false });
   b.slab(-100, -96.4, -52, -42, -6, 0, C.pave, { collide: true, outline: false });       // daratan ujung barat
   b.slab(-96.4, -96, -52, -42, -2.6, 0.12, C.stone, { collide: true });                 // dinding barat kanal + muara
-  b.slab(-96, 100, -42.4, -42, -2.6, 0.12, C.stone, { collide: true });
-  b.slab(-88, 100, -50, -49.6, -2.6, 0.12, C.stone, { collide: true });
-  b.slab(-88, -87.6, -52, -49.6, -2.6, 0.12, C.stone, { collide: true });               // dinding timur muara
+  // bibir kanal terpotong di bawah jembatan & putaran jalan layang, supaya permukaannya tidak berundak
+  for (const [z0, z1, from] of [[-42.4, -42, -96], [-50, -49.6, -88]]) {
+    b.slab(from, 100, z0, z1, -2.6, -0.02, C.stone, { collide: true });
+    for (const [x0, x1] of [[-86, -64], [-60, -30], [-26, -5], [5, 50], [54, 100]]) b.slab(x0, x1, z0, z1, -0.02, 0.12, C.stone, { collide: true });
+  }
+  b.slab(-88, -87.6, -52, -50.8, -2.6, 0.12, C.stone, { collide: true });               // dinding timur muara
   // sedikit menyusup di bawah heightfield (z -52.6) agar sambungan tidak retak saat dunia melengkung
   b.slab(-87.6, 0, -52, -49.6, -6, 0, C.grass, { collide: true, outline: false });
   b.slab(-87.6, 0, -52.6, -52, -6, -0.03, C.grass, { outline: false });
@@ -240,14 +244,6 @@ export function buildCity(): City {
   road(44, -32, 52, -4);
   road(44, 4, 52, 34);
   road(-4, -100, 4, -52, 'Park Road');
-  // zebra cross di sekitar plaza
-  for (const [cx, cz, horiz] of [[0, -16, true], [0, 16, true], [-16, 0, false], [16, 0, false]] as [number, number, boolean][]) {
-    for (let k = -3; k <= 3; k++) {
-      if (horiz) b.slab(cx + k * 1.1 - 0.4, cx + k * 1.1 + 0.4, cz - 1.5, cz + 1.5, 0.03, 0.05, C.line, { outline: false });
-      else b.slab(cx - 1.5, cx + 1.5, cz + k * 1.1 - 0.4, cz + k * 1.1 + 0.4, 0.03, 0.05, C.line, { outline: false });
-    }
-  }
-
   // ================= BUNDARAN & AIR MANCUR =================
   // jalan melingkar menyambung Main Street & Harbor Road; air mancur di pulau tengah
   {
@@ -600,12 +596,14 @@ export function buildCity(): City {
       [-62, 4, '#d64545', 'Red Bridge'], [-28, 4, '#3fa34d', 'Green Bridge'], [0, 10, '#9aa0a6', 'Road Bridge'], [52, 4, '#e9b824', 'Yellow Bridge'],
     ];
     for (const [x, w, col, label] of bridges) {
-      b.slab(x - w / 2, x + w / 2, -52, -40, 0, 0.2, w > 6 ? C.road : C.wood, { collide: true });
+      // permukaannya rata dengan jalan & trotoar di kedua ujung (tanpa undakan)
+      if (w > 6) b.slab(x - w / 2, x + w / 2, -52, -42, -0.35, 0.04, C.road, { outline: false }); else b.slab(x - w / 2, x + w / 2, -52, -40, -0.35, 0.05, C.wood);
+      b.addCollider(GEO.box, trs(x, -0.2, -46, 0, w, 0.4, 12));
       b.slab(x - w / 2 + 0.4, x + w / 2 - 0.4, -49, -43, -1.6, 0, C.stone, { outline: false });
       for (const side of [-1, 1]) {
         const rx = x + (side * w) / 2;
         b.slab(rx - 0.12, rx + 0.12, -52, -40, 1.0, 1.15, col, { collide: true });
-        for (let z = -51.5; z <= -40.5; z += 1.5) b.box(rx, 0.2, z, 0.14, 0.85, 0.14, col);
+        for (let z = -51.5; z <= -40.5; z += 1.5) b.box(rx, 0, z, 0.14, 1.05, 0.14, col);
         b.addCollider(GEO.box, trs(rx, 0.6, -46, 0, 0.25, 1.2, 12));
         b.box(rx, 0, -52, 0.45, 1.5, 0.45, col);
         b.box(rx, 0, -40, 0.45, 1.5, 0.45, col);
@@ -628,7 +626,7 @@ export function buildCity(): City {
   // ---------- SUNGAI HUTAN (lanjutan kanal ke utara) ----------
   {
     // pagar di ujung barat kanal & dinding muara
-    for (const [x, z0, z1] of [[-96.2, -51.8, -42.2], [-87.8, -51.8, -49.8]] as number[][]) {
+    for (const [x, z0, z1] of [[-96.2, -51.8, -42.2], [-87.8, -51.8, -50.9]] as number[][]) {
       for (let z = z0; z < z1 - 0.1; z += 2) {
         const z2 = Math.min(z + 2, z1);
         b.box(x, 0.12, (z + z2) / 2, 0.08, 0.08, z2 - z, C.black, { outline: false });
@@ -1023,6 +1021,9 @@ export function buildCity(): City {
   buildFlyover(ctx);
   buildViaducts(ctx);
   buildSignals(ctx);
+  const crossings = buildCrossings(ctx); // zebra cross & lampu peringatan berkedip
+  group.add(crossings.group);
+  animated.push(crossings.update);
   const interiors = buildInteriors(ctx, { kopi: '#8a5a44', tech: '#5a7fb5', bank: '#d9d3c7', hotel: '#e0c9a6', cowork: '#7fb7be' });
   buildTunnelGates(ctx);
   const tunnel = buildTunnel(ctx);

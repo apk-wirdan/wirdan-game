@@ -1052,6 +1052,20 @@ export const MISSION_BY_ID: Record<string, Mission> = Object.fromEntries(MISSION
 /** Misi pembuka untuk pemain baru: yang tidak bergantung pada misi lain selain m1, dari yang termudah. */
 export const STARTERS: Mission[] = MISSIONS.filter((m) => m.requires.every((r) => r === 'm1')).sort((a, b) => a.level.localeCompare(b.level));
 
+/** keterangan langkah dalam bahasa Indonesia; `who` = nama & tempat warga yang dituju */
+export function stepHintId(s: Step, who: string, left = 0): string {
+  switch (s.type) {
+    case 'talk': return `Temui ${who}. Ikuti panah.`;
+    case 'pickup': return `Ambil paket dari ${who}. Ikuti panah.`;
+    case 'choice': return `Temui ${who}, lalu pilih jawaban yang benar.`;
+    case 'deliver': return 'Antar paketmu ke penerimanya. Baca labelnya, lalu ikuti panah.';
+    case 'listen': return `Dengarkan pesan suara ${s.from}, lalu ikuti panah.`;
+    case 'collect': return `Cari dan ambil barangnya (${left} lagi). Ikuti panah.`;
+    case 'ride': return s.ride === 'tunnel' ? 'Masuk trowongan, lalu keluar di gerbang seberang.' : 'Naik sampai selesai. Ikuti panah.';
+    case 'quiz': return 'Jawab pertanyaan arti idiomnya.';
+  }
+}
+
 export function stepObjective(s: Step): string {
   switch (s.type) {
     case 'deliver': return s.obj ?? 'Read the parcel label and find the right person';
