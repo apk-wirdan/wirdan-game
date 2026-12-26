@@ -280,6 +280,7 @@ export class Underground {
     if (!paused && !this.locked) this.ghosts.update(dt, p, this.onGhost);
     const near = this.ghosts.nearest(p), fear = THREE.MathUtils.clamp(1 - (near - 3) / 10, 0, 1);
     this.vignette.style.setProperty('--fear', fear.toFixed(2));
+    audio.setDread(fear);
     this.heartT -= dt;
     if (fear > 0.05 && this.heartT <= 0 && !paused) { this.heartT = 1.25 - fear * 0.65; audio.sfx('heart', 0.25 + fear * 0.75); }
 

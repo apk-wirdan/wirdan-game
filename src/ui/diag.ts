@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 
 /** naikkan setiap kali membagikan pembaruan; tampil di layar judul agar mudah dicek apakah versi baru sudah terpasang */
-export const BUILD = 'm44-12';
+export const BUILD = 'm44-14';
 
 /** warna latar halaman & langit cadangan: inilah yang terlihat bila dunia 3D tidak tergambar */
 const EMPTY = [[191, 234, 242], [200, 239, 230]];

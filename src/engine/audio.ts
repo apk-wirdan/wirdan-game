@@ -2,6 +2,9 @@
  * Musik latar lo-fi/cozy dan efek suara, semuanya disintesis dengan Web Audio
  * (tanpa file audio → ukuran unduhan kecil).
  */
+const CAVE_MUSIC = new URL('../assets/trowongan.mp3', import.meta.url).href;
+const CAVE_NEAR = new URL('../assets/trowongan-dekat.mp3', import.meta.url).href;
+
 export class AudioSystem {
   ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -13,10 +16,17 @@ export class AudioSystem {
   private beat = 0;
   musicOn = true;
   private musicVol = 0.5;
-  /** suasana trowongan: musik diganti dengung rendah, angin, dan tetesan air */
+  /** suasana trowongan: dengung rendah, angin, dan tetesan air, ditambah musik seram (`eerieBus`) */
   private caveBus: GainNode | null = null;
   private caveOn = false;
   private caveTimer = 0;
+  private eerieBus: GainNode | null = null;
+  /** lapisan orkestra yang mengejar: menguat saat hantu mendekat */
+  private dreadBus!: GainNode;
+  private eerieLoad: Promise<void> | null = null;
+  private dreadOn = 0;
+  private ducked = false;
+  private get eerieVol(): number { return this.musicOn && this.caveOn ? (this.ducked ? 0.1 : 0.3) : 0; }
   private get bgm(): number { return this.musicOn && !this.caveOn ? this.musicVol : 0; }
 
   start(): void {
@@ -54,15 +64,19 @@ export class AudioSystem {
     crackle.start();
     this.nextBeat = ctx.currentTime + 0.1;
     this.timer = window.setInterval(() => this.schedule(), 90);
+    if (this.caveOn) this.applyCave(); // permainan dilanjutkan dari dalam trowongan
   }
 
   setMusic(on: boolean): void {
     this.musicOn = on;
     if (this.ctx) this.musicBus.gain.setTargetAtTime(this.bgm, this.ctx.currentTime, 0.3);
+    this.fadeEerie(0.3);
   }
 
   /** kecilkan musik saat suara (TTS) diputar */
   duck(on: boolean): void {
+    this.ducked = on;
+    this.fadeEerie(0.15);
     if (this.ctx && this.musicOn) this.musicBus.gain.setTargetAtTime(on ? this.bgm * 0.25 : this.bgm, this.ctx.currentTime, 0.15);
   }
 
@@ -70,12 +84,18 @@ export class AudioSystem {
   setCave(on: boolean): void {
     if (this.caveOn === on) return;
     this.caveOn = on;
-    const ctx = this.ctx;
+    this.applyCave();
+  }
+
+  private applyCave(): void {
+    const ctx = this.ctx, on = this.caveOn;
     if (!ctx) return;
     this.musicBus.gain.setTargetAtTime(this.bgm, ctx.currentTime, 0.4);
     if (on && !this.caveBus) this.buildCave(ctx);
+    if (on) this.loadEerie(ctx);
     this.caveBus!.gain.setTargetAtTime(on ? 0.8 : 0, ctx.currentTime, 0.6);
     clearInterval(this.caveTimer);
+    this.fadeEerie(on ? 1.6 : 0.5);
     if (on) this.caveTimer = window.setInterval(() => {
       const r = Math.random();
       if (r < 0.34) this.sfx('drip', 0.3 + Math.random() * 0.7);
@@ -88,6 +108,7 @@ export class AudioSystem {
     const bus = (this.caveBus = ctx.createGain());
     bus.gain.value = 0;
     bus.connect(this.master);
+    this.buildEerie(ctx, this.master);
     // dengung sumbang yang naik-turun pelan
     for (const [f, v, lfo] of [[41, 0.2, 0.07], [43.6, 0.17, 0.05], [82.8, 0.05, 0.11], [116.5, 0.022, 0.09]]) {
       const o = ctx.createOscillator(), g = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain();
@@ -112,6 +133,53 @@ export class AudioSystem {
     wl.connect(wlg).connect(bp.frequency);
     wind.connect(bp).connect(wg).connect(bus);
     wind.start(); wl.start();
+  }
+
+  // ---------- musik seram ----------
+  /**
+   * Orkestra horor (dibuat oleh `dev/musik_trowongan.py`): dua rekaman yang berputar serempak.
+   * Lapisan kedua (selo mengejar, genderang jantung, biola tinggi) hanya menguat saat hantu mendekat.
+   */
+  private buildEerie(ctx: AudioContext, out: AudioNode): void {
+    const bus = (this.eerieBus = ctx.createGain());
+    bus.gain.value = 0;
+    bus.connect(out);
+    this.dreadBus = ctx.createGain();
+    this.dreadBus.gain.value = 0;
+    this.dreadBus.connect(bus);
+    this.loadEerie(ctx);
+  }
+
+  private loadEerie(ctx: AudioContext): void {
+    const get = async (url: string) => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`musik ${r.status}`);
+      return ctx.decodeAudioData(await r.arrayBuffer());
+    };
+    this.eerieLoad ??= Promise.all([get(CAVE_MUSIC), get(CAVE_NEAR)]).then((bufs) => {
+      const t = ctx.currentTime + 0.05;
+      bufs.forEach((buffer, i) => {
+        const s = ctx.createBufferSource(), g = ctx.createGain();
+        s.buffer = buffer;
+        s.loop = true;
+        // 1 detik di kedua ujung adalah bantalan agar jeda bawaan mp3 tidak terdengar
+        s.loopStart = 1; s.loopEnd = i ? 17 : 65;
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(1, t + 2.5);
+        s.connect(g).connect(i ? this.dreadBus : this.eerieBus!);
+        s.start(t, 1);
+      });
+    }).catch((e) => { console.warn('musik trowongan gagal dimuat', e); this.eerieLoad = null; }); // dicoba lagi saat masuk berikutnya
+  }
+
+  private fadeEerie(time: number): void { if (this.ctx && this.eerieBus) this.eerieBus.gain.setTargetAtTime(this.eerieVol, this.ctx.currentTime, time); }
+
+  /** 0…1: seberapa dekat hantu */
+  setDread(k: number): void {
+    k = Math.min(1, Math.max(0, k));
+    if (!this.ctx || !this.eerieBus || Math.abs(k - this.dreadOn) < 0.02 && k > 0 || k === this.dreadOn) return;
+    this.dreadOn = k;
+    this.dreadBus.gain.setTargetAtTime(k * 1.1, this.ctx.currentTime, 0.9);
   }
 
   /** nada yang meluncur dari f0 ke f1 (Hz), untuk jeritan, tawa, dan geraman */
@@ -258,7 +326,7 @@ export class AudioSystem {
     }
   }
 
-  dispose(): void { clearInterval(this.timer); }
+  dispose(): void { clearInterval(this.timer); clearInterval(this.caveTimer); }
 }
 
 export const audio = new AudioSystem();
