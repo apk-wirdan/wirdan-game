@@ -17,7 +17,7 @@ export interface SaveState {
   phrases: string[];
   stats: { deliveries: number; correct: number; wrong: number; hints: number };
   pos: [number, number, number] | null;
-  settings: { music: boolean; voice: boolean; hints: boolean; quality: 'high' | 'low'; style: 'comic' | 'classic'; keys: 'asde' | 'wasd'; /** adegan hantu menerkam layar + jeritan */ scare: boolean };
+  settings: { music: boolean; voice: boolean; hints: boolean; quality: 'high' | 'low'; style: 'comic' | 'classic'; keys: 'asde' | 'wasd' };
   started: boolean;
   /** motor & mobil yang sudah dibeli, dan yang sedang dipilih */
   vehicles: string[];
@@ -28,6 +28,8 @@ export interface SaveState {
   start?: string;
   /** bagian trowongan yang sudah dijelajahi (hex, satu bit per sel) */
   cave?: string;
+  /** denah trowongan tempat `cave` dicatat (3 = terowongan berliku) */
+  caveMap?: number;
   /** gerbang tempat pemain terakhir memasuki trowongan */
   caveFrom?: 'west' | 'east';
 }
@@ -39,8 +41,8 @@ export function newSave(): SaveState {
     missions: {}, tracked: 'm1', bag: [], words: [], phrases: [],
     stats: { deliveries: 0, correct: 0, wrong: 0, hints: 0 },
     pos: null,
-    settings: { music: true, voice: true, hints: true, quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high', style: 'comic', keys: 'asde', scare: true },
-    started: false, map: 2, vehicles: [], vehicle: null,
+    settings: { music: true, voice: true, hints: true, quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high', style: 'comic', keys: 'asde' },
+    started: false, map: 2, caveMap: 3, vehicles: [], vehicle: null,
   };
 }
 
@@ -61,6 +63,9 @@ function migrate(raw: unknown): SaveState | null {
     if ((x < -100 && z > -43) || (x < -61 && z > -32 && z < -5) || (x > 138 && z > -69 && z < -56)) out.pos = null;
   }
   out.map = 2;
+  // denah trowongan berubah: catatan jelajah yang lama tidak cocok lagi
+  if (s.caveMap !== 3) delete out.cave;
+  out.caveMap = 3;
   out.vehicles = Array.isArray(out.vehicles) ? out.vehicles.filter((id) => VEHICLE_BY_ID[id]) : [];
   if (!out.vehicle || !out.vehicles.includes(out.vehicle)) out.vehicle = out.vehicles[0] ?? null;
   out.owned = [...new Set([...(out.owned ?? []), ...FREE_ITEMS])];

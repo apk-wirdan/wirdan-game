@@ -1,5 +1,5 @@
 import type { ZoneId } from '../../world/city';
-import { ROOMS } from '../../world/tunnelMap';
+import { ROOMS, type SecretId } from '../../world/tunnelMap';
 import { spotIn } from '../../world/officeMap';
 
 /** [English, Indonesia, pembicara opsional ('wira' atau id NPC)] */
@@ -19,6 +19,12 @@ export type Step =
   | { type: 'collect'; items: /** [x, z, tinggi lantai?] — tinggi diisi di dalam gedung */ [number, number, number?][]; what: string; obj: string;
       /** nama tunggal untuk notifikasi, mis. 'a shirt' */ one?: string; color?: string; size?: [number, number, number]; lift?: number; /** barangnya di trowongan */ under?: boolean }
   /** naik wahana, perosotan, trampolin, perahu, atau kereta gantung sampai selesai; 'tunnel' = menyeberangi trowongan dari gerbang ke gerbang */
+  /**
+   * teka-teki di depan pintu ruangan rahasia `opens`:
+   *  plates = injak lempeng bergambar berurutan (`answer` = urutannya), code = kunci angka (`answer` = angkanya),
+   *  candles = nyalakan semua lilin (`answer` = keadaan awal, 1 = menyala)
+   */
+  | { type: 'puzzle'; kind: 'plates' | 'code' | 'candles'; opens: SecretId; clue: DLine[]; answer: number[]; solved: DLine; obj: string }
   | { type: 'ride'; ride: 'ferris' | 'carousel' | 'swing' | 'slide' | 'trampoline' | 'boat' | 'cablecar' | 'tunnel'; npc: string; obj: string; after?: DLine[] };
 
 export interface Mission {
@@ -929,6 +935,126 @@ export const MISSIONS: Mission[] = [
       quiz('light at the end of the tunnel', 'A sign that a difficult time will soon end', 'A train is coming', 'A lamp for underground workers', 'It means things will get better soon.'),
     ],
   },
+  // ======================= RAHASIA TROWONGAN: ruangan tersembunyi & teka-teki =======================
+  {
+    id: 'm45', title: 'Read between the lines', meaning: 'to find the hidden meaning in something', meaningId: 'menangkap makna yang tersirat',
+    example: 'He said "fine", but I read between the lines. He was sad.', zone: 'tunnel', level: 'B1', requires: ['m38'], xp: 130, coins: 0, item: 'hat_detective', words: ['poem', 'symbol', 'hidden', 'puzzle'],
+    steps: [
+      { type: 'talk', npc: 'bagas', obj: 'Talk to Dr. Bagas in the Candle Room, underground', lines: [
+        ['Wira! I found something strange. The mayor stole a lot of gold, but nobody has ever found it.', 'Wira! Aku menemukan hal aneh. Wali kota mencuri banyak emas, tapi tidak ada yang pernah menemukannya.'],
+        ['He wrote a poem about this tunnel. Somebody tore it into three pieces.', 'Dia menulis puisi tentang trowongan ini. Seseorang merobeknya menjadi tiga.'],
+        ['Look in the PRISON, the CLASSROOM, and the STATUE HALL. I think the poem hides a secret.', 'Cari di PENJARA, ruang KELAS, dan AULA PATUNG. Kurasa puisi itu menyembunyikan rahasia.'],
+      ] },
+      { type: 'collect', under: true, what: 'pieces of the poem', one: 'a piece of the poem', color: '#e8d9a8', size: [0.5, 0.04, 0.65], lift: 0.9, obj: 'Find 3 pieces of the old poem: prison, classroom, statue hall',
+        items: [[ROOMS.prison.x, ROOMS.prison.z], [ROOMS.classroom.x - 0.4, ROOMS.classroom.z - 4.6], [ROOMS.statues.x, ROOMS.statues.z + 1.5]] },
+      { type: 'puzzle', kind: 'plates', opens: 'study', answer: [0, 1, 2, 3], obj: 'Go to the Old Library. Walk on the four picture stones in the order of the poem', clue: [
+        ['The poem says: "I come when the day is over, round and silver."', 'Puisinya berbunyi: "Aku datang saat hari berakhir, bulat dan perak."'],
+        ['"Then make a wish on my tiny light. After the night, I wake the world with gold."', '"Lalu ucapkan harapan pada cahayaku yang mungil. Setelah malam, kubangunkan dunia dengan emas."'],
+        ['"At last, look at me, and I will look at you."', '"Terakhir, tataplah aku, dan aku akan menatapmu."'],
+        ['Four pictures, one order... I must read between the lines and walk on the stones.', 'Empat gambar, satu urutan... Aku harus menangkap maknanya dan menginjak batu-batunya.', 'wira'],
+      ], solved: ['The wall is moving! There is a hidden room behind the library!', 'Dindingnya bergerak! Ada ruangan tersembunyi di balik perpustakaan!'] },
+      { type: 'collect', under: true, what: 'old letter', one: "the mayor's old letter", color: '#f3e3b3', size: [0.55, 0.05, 0.4], lift: 1.0, obj: 'Go into the Secret Study and take the old letter',
+        items: [[ROOMS.study.x, ROOMS.study.z + 0.6]] },
+      { type: 'choice', npc: 'bagas', obj: 'Show the letter to Dr. Bagas', intro: [
+        ['Let me read it... "My dear friend, the weather is lovely, and our FOUR friends in the prison are well."', 'Coba kubaca... "Sahabatku, cuacanya indah, dan EMPAT teman kita di penjara baik-baik saja."'],
+      ],
+        q: ['That is a strange letter. What do you think it means?', 'Surat yang aneh. Menurutmu apa artinya?'], options: [
+          { t: 'I think it might be a secret code.', ok: true, r: ['Yes! The letter is not about friends. It is about NUMBERS!', 'Ya! Surat itu bukan tentang teman. Surat itu tentang ANGKA!'] },
+          { t: 'I think it might to be a secret code.', r: ['After "might", use the base verb: "it might BE".', 'Setelah "might", pakai kata kerja dasar: "it might BE".'] },
+          { t: 'I am thinking the weather was lovely.', r: ['Do not believe every word. Read between the lines!', 'Jangan percaya setiap kata. Tangkap makna tersiratnya!'] },
+        ] },
+      quiz('read between the lines', 'Find a hidden meaning', 'Write very small letters', 'Read a book quickly', 'The real message is not in the words. It is "between" them.'),
+    ],
+  },
+  {
+    id: 'm46', title: 'Crack the code', meaning: 'to solve a difficult secret or problem', meaningId: 'memecahkan kode atau masalah yang sulit',
+    example: 'After three hours, she finally cracked the code.', zone: 'tunnel', level: 'B1', requires: ['m45'], xp: 140, coins: 0, item: 'bag_detective', words: ['code', 'count', 'unlock', 'empty'],
+    steps: [
+      { type: 'talk', npc: 'galih', obj: 'Talk to Galih in the Old Library, underground', lines: [
+        ['A secret room, right behind me! And I found another stone door, in the CRYPT.', 'Ruangan rahasia, tepat di belakangku! Dan aku menemukan pintu batu lain, di RUANG MAKAM.'],
+        ['It has a lock with four numbers. The letter says: "Count the cells, count the beds, count the carts, count the tears of stone."', 'Pintunya punya kunci empat angka. Suratnya berbunyi: "Hitung selnya, hitung ranjangnya, hitung keretanya, hitung tangisan batu."'],
+        ['Cells in the PRISON, beds in the CLINIC, carts in the TRAIN DEPOT, and crying statues in the STATUE HALL!', 'Sel di PENJARA, ranjang di KLINIK, kereta di DEPO KERETA, dan patung menangis di AULA PATUNG!'],
+      ] },
+      { type: 'puzzle', kind: 'code', opens: 'vault', answer: [4, 5, 3, 6], obj: 'Count the cells, beds, carts, and crying statues. Then open the stone door in the Crypt', clue: [
+        ['How many CELLS are there in the prison?', 'Ada berapa SEL di penjara?'],
+        ['How many BEDS are there in the clinic?', 'Ada berapa RANJANG di klinik?'],
+        ['How many CARTS are there in the train depot?', 'Ada berapa KERETA di depo?'],
+        ['How many STATUES are crying in the statue hall?', 'Ada berapa PATUNG yang menangis di aula patung?'],
+      ], solved: ['Click! I cracked the code. The stone door is opening!', 'Klik! Aku memecahkan kodenya. Pintu batunya terbuka!'] },
+      { type: 'collect', under: true, what: 'golden button', one: 'a golden button', color: '#ffd23f', size: [0.3, 0.3, 0.1], lift: 0.8, obj: 'Look inside the Hidden Vault',
+        items: [[ROOMS.vault.x - 0.6, ROOMS.vault.z + 1]] },
+      { type: 'choice', npc: 'galih', obj: 'Tell Galih what you found in the vault', intro: [['You opened it! Is the gold there? Are we rich?', 'Kamu membukanya! Apa emasnya ada? Apa kita kaya?']],
+        q: ['How much gold is there in the vault?', 'Ada berapa banyak emas di brankas itu?'], options: [
+          { t: "There isn't any gold. The boxes are empty.", ok: true, r: ['Empty?! Then somebody moved the gold. But who?', 'Kosong?! Berarti ada yang memindahkan emasnya. Tapi siapa?'] },
+          { t: "There isn't some gold.", r: ['In negative sentences, use "any": "There isn\'t ANY gold".', 'Di kalimat negatif pakai "any": "There isn\'t ANY gold".'] },
+          { t: "There aren't any gold.", r: ['"Gold" is uncountable, so use "isn\'t": "There ISN\'T any gold".', '"Gold" tidak bisa dihitung, jadi pakai "isn\'t": "There ISN\'T any gold".'] },
+        ], after: [['Look, this button is gold. It is from a very expensive coat. Keep it, detective!', 'Lihat, kancing ini dari emas. Ini dari mantel yang sangat mahal. Simpanlah, detektif!']] },
+      quiz('crack the code', 'Solve a difficult secret or problem', 'Break a window', 'Write a computer game', 'When you "crack" a code, you find out what it means.'),
+    ],
+  },
+  {
+    id: 'm47', title: 'Shed light on', meaning: 'to make something easier to understand', meaningId: 'memperjelas suatu perkara',
+    example: 'This diary sheds light on the old story.', zone: 'tunnel', level: 'B1', requires: ['m46'], xp: 140, coins: 0, item: 'shoes_detective', words: ['flame', 'watchman', 'blame', 'innocent'],
+    steps: [
+      { type: 'talk', npc: 'bagas', obj: 'Talk to Dr. Bagas in the Candle Room, underground', lines: [
+        ['Wira, listen! I can hear somebody behind this wall. He is walking up and down.', 'Wira, dengar! Aku mendengar seseorang di balik dinding ini. Dia berjalan mondar-mandir.'],
+        ['There are six old candles next to the wall. When I touch one, the candles beside it change too!', 'Ada enam lilin tua di samping dinding. Saat kusentuh satu, lilin di sebelahnya ikut berubah!'],
+        ['Maybe the door opens when all six candles are burning.', 'Mungkin pintunya terbuka kalau keenam lilin menyala.'],
+      ] },
+      { type: 'puzzle', kind: 'candles', opens: 'watchroom', answer: [0, 1, 0, 0, 0, 0], obj: 'Light all six candles at the wall of the Candle Room', clue: [
+        ['Each candle changes itself and the candles next to it. Light them all!', 'Setiap lilin mengubah dirinya dan lilin di sebelahnya. Nyalakan semuanya!'],
+      ], solved: ['Six flames! The wall is going down... and somebody is there!', 'Enam nyala api! Dindingnya turun... dan ada seseorang di sana!'] },
+      { type: 'choice', npc: 'jaga', obj: "Go into the Watchman's Room and speak to the old watchman", intro: [
+        ['Light! At last... I have waited in the dark for one hundred years.', 'Cahaya! Akhirnya... Aku menunggu dalam gelap selama seratus tahun.'],
+        ['I was the night watchman. When the gold disappeared, everybody blamed me.', 'Dulu aku penjaga malam. Saat emas itu hilang, semua orang menyalahkanku.'],
+      ],
+        q: ['Do YOU think I stole the gold?', 'Apa MENURUTMU aku yang mencuri emas itu?'], options: [
+          { t: "I don't know yet, but I will listen to your story.", ok: true, r: ['A fair answer. Nobody has ever listened to me.', 'Jawaban yang adil. Belum pernah ada yang mendengarkanku.'] },
+          { t: "I don't know yet, but I will listening your story.", r: ['Use "will" + base verb, and "listen TO": "I will LISTEN TO your story".', 'Pakai "will" + kata kerja dasar, dan "listen TO": "I will LISTEN TO your story".'] },
+          { t: 'Yes, you are the thief!', r: ['Do not blame people without proof. Try again.', 'Jangan menyalahkan orang tanpa bukti. Coba lagi.'] },
+        ], after: [
+          ['That night I saw a tall man. He was carrying heavy bags, and his coat had GOLD BUTTONS.', 'Malam itu aku melihat pria tinggi. Dia membawa tas-tas berat, dan mantelnya berkancing EMAS.'],
+          ['Your golden button sheds light on everything, young detective!', 'Kancing emasmu memperjelas semuanya, detektif muda!'],
+        ] },
+      quiz('shed light on', 'Make something easier to understand', 'Turn off the lamp', 'Buy new candles', 'New information is like a light. It helps people see the truth.'),
+    ],
+  },
+  {
+    id: 'm48', title: 'Get to the bottom of', meaning: 'to find the real cause or truth of something', meaningId: 'mengungkap duduk perkara yang sebenarnya',
+    example: 'The detective got to the bottom of the mystery.', zone: 'tunnel', level: 'B1', requires: ['m47', 'm39'], xp: 180, coins: 0, item: 'jacket_detective', words: ['mystery', 'treasure', 'proof', 'truth'],
+    steps: [
+      { type: 'talk', npc: 'jaga', obj: "Talk to Ki Jaga in the Watchman's Room, underground", lines: [
+        ['Three people had a key to the vault: the MAYOR, the PIANO TEACHER, and me.', 'Tiga orang punya kunci brankas: WALI KOTA, GURU PIANO, dan aku.'],
+        ['The thief left three things in the tunnel that night. Find them, and we will get to the bottom of this.', 'Malam itu si pencuri meninggalkan tiga benda di trowongan. Temukan, dan kita akan mengungkap semuanya.'],
+        ['Look in the CLINIC, in the WELL room, and in the CRYPT.', 'Cari di KLINIK, di ruang SUMUR, dan di RUANG MAKAM.'],
+      ] },
+      { type: 'collect', under: true, what: 'pieces of proof', one: 'a piece of proof', color: '#5fc9c1', size: [0.5, 0.35, 0.5], lift: 0.8, obj: 'Find 3 pieces of proof: clinic, well room, crypt',
+        items: [[ROOMS.clinic.x, ROOMS.clinic.z], [ROOMS.well.x - 4, ROOMS.well.z - 4], [ROOMS.crypt.x, ROOMS.crypt.z]] },
+      { type: 'choice', npc: 'jaga', obj: 'Show the proof to Ki Jaga and name the thief', intro: [
+        ['Let me see. A very LARGE boot. The piano teacher has small feet.', 'Coba kulihat. Sepatu bot yang sangat BESAR. Kaki guru piano itu kecil.'],
+        ['A TRAIN TICKET with the date of that night. I never left the tunnel, so it is not mine.', 'TIKET KERETA bertanggal malam itu. Aku tidak pernah meninggalkan trowongan, jadi itu bukan milikku.'],
+        ['And a COAT with one golden button missing. I was poor. I never had a coat like this.', 'Dan sebuah MANTEL yang kehilangan satu kancing emas. Aku miskin. Aku tidak pernah punya mantel seperti ini.'],
+      ],
+        q: ['So, detective... who moved the gold?', 'Jadi, detektif... siapa yang memindahkan emasnya?'], options: [
+          { t: 'It must be the mayor. The coat and the boot are his.', ok: true, r: ['Yes! The truth, after one hundred years!', 'Ya! Kebenaran, setelah seratus tahun!'] },
+          { t: 'It must be the piano teacher. She has large boots.', r: ['Listen again: the piano teacher has SMALL feet.', 'Dengarkan lagi: kaki guru piano itu KECIL.'] },
+          { t: 'It must be you. You bought a train ticket.', r: ['Listen again: I never left the tunnel, and I was poor.', 'Dengarkan lagi: aku tidak pernah meninggalkan trowongan, dan aku miskin.'] },
+        ] },
+      { type: 'listen', from: 'Ki Jaga', spot: 'under_depot', obj: 'Listen to Ki Jaga and find the place where the mayor hid the gold',
+        note: 'I remember now. That night I heard wheels on iron. The mayor could not carry the gold up the stairs, because it was too heavy. So he hid it in a room with rails on the floor. Do not look in the vault. Look near the rusty carts.',
+        noteId: 'Aku ingat sekarang. Malam itu aku mendengar roda di atas besi. Wali kota tidak kuat membawa emas itu naik tangga karena terlalu berat. Jadi dia menyembunyikannya di ruangan yang lantainya berel. Jangan cari di brankas. Cari di dekat kereta-kereta berkarat.',
+        arrive: ['Rails on the floor and rusty carts... it is the train depot! The gold must be here.', 'Rel di lantai dan kereta berkarat... ini depo kereta! Emasnya pasti di sini.'] },
+      { type: 'collect', under: true, what: 'lost treasure', one: 'the lost treasure', color: '#ffc21a', size: [0.9, 0.6, 0.6], lift: 0.7, obj: 'Take the lost treasure from the train depot',
+        items: [[ROOMS.depot.x1 - 5, ROOMS.depot.z + 1.4]] },
+      { type: 'choice', npc: 'laras', obj: 'Take the treasure to Bu Laras beside the Museum', intro: [['Is this... the lost gold of the city? Wira, you are amazing!', 'Apakah ini... emas kota yang hilang? Wira, kamu luar biasa!']],
+        q: ['What should we do with it?', 'Apa yang sebaiknya kita lakukan dengan emas ini?'], options: [
+          { t: 'We should tell everyone that the watchman was innocent.', ok: true, r: ['Yes. His name will be on the first page of our museum book.', 'Ya. Namanya akan ada di halaman pertama buku museum kami.'] },
+          { t: 'We should told everyone the truth.', r: ['After "should", use the base verb: "We should TELL".', 'Setelah "should", pakai kata kerja dasar: "We should TELL".'] },
+          { t: "Let's keep it and say nothing.", r: ['Then we are like the mayor! Think again.', 'Kalau begitu kita sama seperti wali kota! Pikirkan lagi.'] },
+        ], after: [['You got to the bottom of a one-hundred-year-old mystery. Thank you, detective Wira!', 'Kamu mengungkap misteri berusia seratus tahun. Terima kasih, detektif Wira!']] },
+      quiz('get to the bottom of', 'Find the truth about something', 'Swim down to the sea floor', 'Finish last in a race', 'The truth is deep "at the bottom", so you must look for it.'),
+    ],
+  },
   // ======================= DI DALAM GEDUNG KAFE & KANTOR =======================
   {
     id: 'm40', title: 'Get the ball rolling', meaning: 'to start something', meaningId: 'memulai sesuatu',
@@ -1047,6 +1173,8 @@ export const MISSIONS: Mission[] = [
   },
 ];
 
+/** misi & langkah yang membuka tiap ruangan rahasia */
+export const SECRET_STEP = Object.fromEntries(MISSIONS.flatMap((m) => m.steps.flatMap((s, step) => (s.type === 'puzzle' ? [[s.opens, { mission: m.id, step }]] : [])))) as Record<SecretId, { mission: string; step: number }>;
 export const MISSION_BY_ID: Record<string, Mission> = Object.fromEntries(MISSIONS.map((m) => [m.id, m]));
 
 /** Misi pembuka untuk pemain baru: yang tidak bergantung pada misi lain selain m1, dari yang termudah. */
@@ -1061,6 +1189,7 @@ export function stepHintId(s: Step, who: string, left = 0): string {
     case 'deliver': return 'Antar paketmu ke penerimanya. Baca labelnya, lalu ikuti panah.';
     case 'listen': return `Dengarkan pesan suara ${s.from}, lalu ikuti panah.`;
     case 'collect': return `Cari dan ambil barangnya (${left} lagi). Ikuti panah.`;
+    case 'puzzle': return { plates: 'Injak batu bergambar sesuai urutan puisinya. Ikuti panah.', code: 'Hitung bendanya di tiap ruangan, lalu buka kunci angkanya. Ikuti panah.', candles: 'Nyalakan keenam lilin di dekat dinding. Ikuti panah.' }[s.kind];
     case 'ride': return s.ride === 'tunnel' ? 'Masuk trowongan, lalu keluar di gerbang seberang.' : 'Naik sampai selesai. Ikuti panah.';
     case 'quiz': return 'Jawab pertanyaan arti idiomnya.';
   }

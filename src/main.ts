@@ -30,7 +30,7 @@ import { CROSSINGS, onCrossing } from './world/crossings';
 import { INVITE_MS } from './net/protocol';
 import { MISSION_BY_ID } from './game/data/missions';
 import { ZONES, isUnder, zoneAt } from './world/zones';
-import { TUNNEL_Y } from './world/tunnelMap';
+import { GATES, TUNNEL_Y, openAt } from './world/tunnelMap';
 import { ChatBox } from './ui/chat';
 import { autoFullscreen, needsHomeScreen } from './ui/fullscreen';
 import { mountStylePicker } from './ui/stylePicker';
@@ -173,6 +173,8 @@ async function boot(hotData: unknown) {
   const placePlayer = () => {
     const [x, y, z] = saves.state.pos ?? [-15 + Math.random() * 3, 0.5, -6 + Math.random() * 2];
     body.position.set(x, y + 0.3, z);
+    // simpanan dari denah trowongan yang lama bisa berada di dalam batu: mulai dari ruang gerbang
+    if (isUnder(y) && !openAt(x, z)) body.position.set(GATES.west.room.x, TUNNEL_Y + 0.35, GATES.west.room.z);
     body.lastSafe.copy(body.position);
   };
   placePlayer();
@@ -432,6 +434,7 @@ async function boot(hotData: unknown) {
     restore: () => applyStyle(),
     turn: (yaw) => { facing = yaw; camYaw = yaw + Math.PI; camPitch = 0.3; camTarget.set(body.position.x, body.position.y + 1.25, body.position.z); },
     onCrossed: () => void game.onActivity('tunnel'),
+    secretOpen: (id) => game.secretOpen(id),
   });
   const under = cave;
 
@@ -660,7 +663,7 @@ async function boot(hotData: unknown) {
     camDist = THREE.MathUtils.clamp(camDist + input.zoom * 0.6, 3.2, 11);
     input.zoom = 0;
 
-    if (driving.active && (under.locked || under.under)) getOff(true); // trowongan & kejutan: hanya berjalan kaki
+    if (driving.active && (under.locked || under.under)) getOff(true); // di trowongan hanya berjalan kaki
     driving.parked(dt, facing);
     let mag = 0;
     hud.get('btn-invite').style.display = driving.active ? '' : 'none';
@@ -892,10 +895,9 @@ async function boot(hotData: unknown) {
     camTarget.z = THREE.MathUtils.damp(camTarget.z, body.position.z, 12, dt);
     camTarget.y = THREE.MathUtils.damp(camTarget.y, body.feetY + 1.55, 8, dt);
     camDir.set(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), Math.cos(camYaw) * Math.cos(camPitch));
-    const free = world.castDistance(camTarget, camDir, under.under ? Math.min(camDist, 4.6) : driving.def?.kind === 'car' ? camDist + 1.6 : camDist);
+    const free = under.cameraRoom(camTarget, camDir, world.castDistance(camTarget, camDir, under.under ? Math.min(camDist, 4.6) : driving.def?.kind === 'car' ? camDist + 1.6 : camDist));
     camera.position.copy(camTarget).addScaledVector(camDir, Math.max(1.2, free - 0.25));
     camera.lookAt(camTarget.x, camTarget.y + 0.15, camTarget.z);
-    under.afterCamera(dt, elapsed);
 
     // dunia melengkung berpusat di pemain, matahari mengikuti
     curve.uCurveCenter.value.copy(body.position);

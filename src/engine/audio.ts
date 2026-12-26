@@ -216,7 +216,7 @@ export class AudioSystem {
 
   // ---------- efek suara ----------
   sfx(name: 'click' | 'pickup' | 'deliver' | 'correct' | 'wrong' | 'coin' | 'jump' | 'splash' | 'complete' | 'voice' | 'levelup' | 'honk' | 'beep' | 'boing' | 'ride'
-    | 'scream' | 'shriek' | 'whisper' | 'giggle' | 'growl' | 'hop' | 'step' | 'scrape' | 'drip' | 'creak' | 'heart' | 'match' | 'blow' | 'gate', vol = 1): void {
+    | 'whisper' | 'giggle' | 'growl' | 'hop' | 'step' | 'scrape' | 'drip' | 'creak' | 'heart' | 'match' | 'blow' | 'gate', vol = 1): void {
     const ctx = this.ctx;
     if (!ctx) return;
     const t = ctx.currentTime + 0.01;
@@ -242,13 +242,6 @@ export class AudioSystem {
         break;
       case 'boing': seq([60, 67, 74, 79], 0.04, 0.2, 0.16, 'sine'); break;
       case 'ride': seq([72, 76, 79, 84, 88], 0.06, 0.3, 0.14); break;
-      case 'scream': // kejutan: tumbukan rendah + paduan jeritan sumbang
-        this.noiseHit(t, 0.9, 0.42 * vol, 'bandpass', 2300, b);
-        this.noiseHit(t, 0.5, 0.5 * vol, 'lowpass', 180, b);
-        for (const [f0, f1] of [[720, 1650], [765, 1540], [1130, 2250], [510, 1190]]) this.slide(f0, f1, t, 0.95, 0.1 * vol, 'sawtooth', 70);
-        this.slide(95, 38, t, 1.1, 0.42 * vol, 'sine');
-        break;
-      case 'shriek': for (const f of [880, 932]) this.slide(f, f * 2.1, t, 0.8, 0.085 * vol, 'sawtooth', 50); this.noiseHit(t, 0.7, 0.13 * vol, 'highpass', 2600, b); break;
       case 'whisper': for (let k = 0; k < 5; k++) this.noiseHit(t + k * (0.12 + Math.random() * 0.1), 0.13, 0.07 * vol, 'bandpass', 2200 + Math.random() * 2600, b); break;
       case 'giggle': for (let k = 0; k < 6; k++) this.slide(900 + (k % 2) * 210 - k * 28, 660 - k * 20, t + k * 0.12, 0.1, 0.1 * vol, 'triangle', 20); break;
       case 'growl': for (const f of [74, 79, 111]) this.slide(f, f * 0.62, t, 1.3, 0.2 * vol, 'sawtooth', 16); this.noiseHit(t, 1.1, 0.24 * vol, 'lowpass', 320, b); break;

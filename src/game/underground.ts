@@ -6,10 +6,10 @@ import type { BuiltCharacter } from '../engine/character';
 import type { CapsuleController } from '../engine/physics';
 import type { City } from '../world/city';
 import { isUnder } from '../world/zones';
-import { GATES, STANDS, TUNNEL_Y, canSee, cellOf, roomAt, type Gate } from '../world/tunnelMap';
+import { GATES, SECRETS, STANDS, TUNNEL_Y, canSee, cellOf, roomAt, type Gate, type SecretId } from '../world/tunnelMap';
 import type { Hud } from '../ui/hud';
 import type { Remotes } from './remotes';
-import { GHOST_NAME, Ghosts, type Ghost, type GhostEvent } from './ghosts';
+import { GHOST_NAME, Ghosts, type GhostEvent } from './ghosts';
 import { saves } from './state';
 
 /** lama sebatang lilin penuh (detik) */
@@ -36,10 +36,12 @@ export interface UndergroundDeps {
   turn: (yaw: number) => void;
   /** keluar lewat gerbang lain dari yang dimasuki */
   onCrossed: () => void;
+  /** teka-teki ruangan rahasia sudah terpecahkan */
+  secretOpen: (id: SecretId) => boolean;
 }
 
 /**
- * Pengalaman di trowongan: pintu masuk/keluar, cahaya lilin, hantu, dan adegan kejutan.
+ * Pengalaman di trowongan: pintu masuk/keluar, cahaya lilin, hantu, dan pintu rahasia.
  * Kota dan trowongan tidak pernah digambar bersamaan.
  */
 export class Underground {
@@ -50,8 +52,6 @@ export class Underground {
   private light = new THREE.PointLight('#ffb35c', 0, 14, 1.5);
   /** cahaya tempat lilin terdekat */
   private lamp = new THREE.PointLight('#ff9d45', 0, 12, 1.6);
-  /** cahaya dari bawah dagu saat hantu menerkam kamera */
-  private spook = new THREE.PointLight('#ffd9a8', 0, 6, 1.2);
   private candle = new THREE.Group();
   private flame: THREE.Mesh;
   private others: THREE.Mesh[] = [];
@@ -59,21 +59,18 @@ export class Underground {
   private vignette: HTMLElement;
   private meter: HTMLElement;
   private move: { t: number; go: () => void; done: boolean } | null = null;
-  private scare: { t: number; ghost: Ghost; caught: boolean } | null = null;
-  /** detik sampai lilin yang tertiup menyala lagi */
-  private blown = 0;
   /** pintu baru aktif lagi setelah pemain menjauh darinya */
   private armed = false;
-  private check = { x: GATES.west.room.x, z: GATES.west.room.z };
   private standAt = -1;
   private heartT = 0;
   private roomId = '';
   private cell = -1;
   private lampOn = 0;
-  private shake = 0;
-  private met = new Set<string>();
-  private look = new THREE.Vector3();
-  private tmp = new THREE.Vector3();
+  /** terang lilin yang sedang tampil; mengejar sisa lilin perlahan supaya meredup dengan halus */
+  private glow = 1;
+  /** 1 = baru tersentuh hantu, turun ke 0 */
+  private dim = 0;
+  private slide: Record<SecretId, number> = { study: 0, vault: 0, watchroom: 0 };
 
   constructor(private d: UndergroundDeps) {
     this.ghosts = new Ghosts(d.city.tunnel.group);
@@ -85,7 +82,7 @@ export class Underground {
     this.candle.add(wax, this.flame);
     this.candle.visible = false;
     d.scene.add(this.candle);
-    for (const l of [this.light, this.lamp, this.spook]) { l.visible = false; d.scene.add(l); }
+    for (const l of [this.light, this.lamp]) { l.visible = false; d.scene.add(l); }
     d.root.insertAdjacentHTML('beforeend', '<div id="cave-vignette"></div><div id="cave-fade"></div>');
     this.vignette = d.root.querySelector('#cave-vignette')!;
     this.fade = d.root.querySelector('#cave-fade')!;
@@ -101,8 +98,8 @@ export class Underground {
     return m;
   }
 
-  /** pemain tidak bisa bergerak: sedang berpindah tempat atau diterkam hantu */
-  get locked(): boolean { return !!this.move || !!this.scare; }
+  /** pemain tidak bisa bergerak: sedang berpindah tempat */
+  get locked(): boolean { return !!this.move; }
 
   /** cocokkan suasana dengan posisi pemain; `force` setelah pengaturan grafis berubah */
   sync(force = false): void {
@@ -112,7 +109,7 @@ export class Underground {
     this.under = under;
     d.city.group.visible = !under;
     d.city.tunnel.group.visible = under;
-    for (const l of [this.light, this.lamp, this.spook]) l.visible = under;
+    for (const l of [this.light, this.lamp]) l.visible = under;
     this.candle.visible = under;
     this.meter.style.display = under ? '' : 'none';
     this.vignette.classList.toggle('on', under);
@@ -133,22 +130,15 @@ export class Underground {
       if (changed) {
         this.armed = false;
         this.wax = Math.max(this.wax, 0.6);
-        this.setCheckpoint(d.body.position.x, d.body.position.z);
         this.ghosts.scatter(d.body.position);
       }
     } else {
       for (const o of d.surface) o.visible = true;
       d.camera.far = 900;
-      this.shake = 0;
       for (const f of this.others) f.visible = false;
       if (changed) { this.armed = false; d.restore(); }
     }
     d.camera.updateProjectionMatrix();
-  }
-
-  private setCheckpoint(x: number, z: number): void {
-    const R = roomAt(x, z);
-    this.check = R ? { x: R.id === 'chapel' ? R.x0 + 1.6 : x, z } : { x, z };
   }
 
   /** tutup layar, pindahkan pemain, lalu buka lagi */
@@ -191,41 +181,38 @@ export class Underground {
   }
 
   private onGhost = (e: GhostEvent): void => {
-    const { hud } = this.d, full = saves.state.settings.scare;
-    if (e.t === 'sound') { audio.sfx(e.s, e.s === 'shriek' && !full ? 0.25 : e.vol); return; }
-    if (this.locked) return;
-    if (e.t === 'steal') {
-      this.wax = Math.max(0, this.wax - 0.3);
-      this.ghosts.calm = 5;
-      audio.sfx('giggle');
-      hud.toast('👣 Tuyul stole some of your candle! <span class="opacity-70">Tuyul mencuri sebagian lilinmu!</span>', 3500);
-      return;
-    }
+    if (e.t === 'sound') { audio.sfx(e.s, e.vol); return; }
+    // tersentuh: lilin meredup dan hantunya menghilang; pemain tetap di tempat dan bisa terus berjalan
+    e.ghost.fade();
     this.ghosts.calm = 14;
-    this.scare = { t: 0, ghost: e.ghost, caught: e.t === 'catch' };
-    if (full) audio.sfx('scream');
-    else audio.sfx('blow');
+    this.wax = Math.max(0.05, this.wax * 0.35);
+    this.dim = 1;
+    audio.sfx('blow', 0.5);
+    const [en, id] = GHOST_NAME[e.ghost.kind];
+    this.d.hud.toast(`👻 <b>${en}</b> caught you. Your candle is getting dim! <span class="opacity-70">${id} menangkapmu dan menghilang. Lilinmu meredup, cari tempat lilin.</span>`, 4500);
   };
 
-  private endScare(): void {
-    const { ghost, caught } = this.scare!;
-    this.scare = null;
-    this.spook.intensity = 0;
-    ghost.vanish(35 + Math.random() * 25);
-    ghost.model.root.scale.setScalar(1);
-    ghost.model.root.rotation.set(0, 0, 0);
-    this.blown = 1.6;
-    audio.sfx('blow');
-    const [en, id] = GHOST_NAME[ghost.kind];
-    const name = this.met.has(ghost.kind) ? '' : `<b>${en}</b> · ${id}<br>`;
-    this.met.add(ghost.kind);
-    if (!caught) { this.d.hud.toast(`👻 ${name}Your candle went out! <span class="opacity-70">Lilinmu padam!</span>`, 3500); return; }
-    this.travel(() => {
-      this.wax = Math.max(this.wax, 0.6);
-      this.place(this.check.x, TUNNEL_Y, this.check.z, this.d.wira.root.rotation.y);
-      this.ghosts.calm = 12;
-      this.d.hud.toast(`👻 ${name}It caught you! You are back at the last candle stand or room. <span class="opacity-70">Kamu tertangkap! Kembali ke tempat lilin atau ruangan terakhir.</span>`, 5000);
-    });
+  /** pintu batu ruangan rahasia: turun setelah teka-tekinya terpecahkan, menahan pemain bila belum */
+  private secrets(dt: number): void {
+    const p = this.d.body.position;
+    for (const s of Object.values(SECRETS)) {
+      const open = this.d.secretOpen(s.id), k = (this.slide[s.id] = open ? Math.min(1, this.slide[s.id] + dt / 2.2) : 0);
+      const door = this.d.city.tunnel.doors[s.id];
+      door.position.y = -k * 4.2;
+      door.visible = k < 1;
+      if (k > 0.8) continue;
+      if (roomAt(p.x, p.z)?.id === s.id) p.set(s.host.x1 - 2, p.y, s.z); // progres direset saat berada di dalam
+      else if (Math.abs(p.z - s.z) < 2.3 && p.x > s.x - 1.35 && p.x < s.x + 1.5) p.x = s.x - 1.35;
+    }
+  }
+
+  /** kamera tidak boleh menembus pintu rahasia yang masih tertutup */
+  cameraRoom(from: THREE.Vector3, dir: THREE.Vector3, free: number): number {
+    if (this.under && dir.x > 1e-3) for (const s of Object.values(SECRETS)) {
+      const k = (s.x - 1.1 - from.x) / dir.x;
+      if (this.slide[s.id] < 1 && k > 0 && k < free && Math.abs(from.z + dir.z * k - s.z) < 2.3) free = k;
+    }
+    return free;
   }
 
   /** dipanggil sebelum gerak pemain. `paused` = dialog atau panel terbuka, hantu ikut diam */
@@ -255,12 +242,12 @@ export class Underground {
       if (!near) this.armed = true;
     }
     if (!this.under) return;
+    this.secrets(dt);
 
     // ---------- ruangan & peta jelajah ----------
     const R = roomAt(p.x, p.z);
     if ((R?.id ?? '') !== this.roomId) {
       this.roomId = R?.id ?? '';
-      if (R && !this.locked) this.setCheckpoint(p.x, p.z);
       if (R) hud.toast(`🚪 <b>${R.name}</b> · ${R.nameId}${R.safe ? ' <span class="opacity-70">— ghosts cannot enter · hantu tidak bisa masuk</span>' : ''}`, 3200);
     }
     const cell = cellOf(p.x, p.z);
@@ -268,16 +255,15 @@ export class Underground {
 
     // ---------- lilin ----------
     if (!paused && !this.locked && !R?.safe) this.wax = Math.max(0, this.wax - dt / CANDLE_SECONDS);
-    if (this.blown > 0) { this.blown -= dt; if (this.blown <= 0) audio.sfx('match'); }
+    this.dim = Math.max(0, this.dim - dt / 3);
     let best = -1, bd = Infinity;
     STANDS.forEach((s, i) => { const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < bd) { bd = d; best = i; } });
     if (bd < 2.6 && !this.locked) {
       if (this.standAt !== best || this.wax < 0.9) {
         if (this.wax < 0.97) { audio.sfx('match'); hud.toast('🕯️ Your candle is bright again. <span class="opacity-70">Lilinmu terang lagi.</span>', 2400); }
         this.wax = 1;
-        this.blown = 0;
+        this.dim = 0;
         this.standAt = best;
-        this.setCheckpoint(p.x, p.z);
       }
     } else if (bd > 4) this.standAt = -1;
     // cahaya ruangan berpindah ke tempat lilin terdekat
@@ -291,8 +277,7 @@ export class Underground {
     this.d.city.tunnel.flames.color.setHSL(0.105, 1, 0.68 + 0.07 * Math.sin(t * 11));
 
     // ---------- hantu ----------
-    this.d.camera.getWorldDirection(this.look).setY(0).normalize();
-    if (!paused && !this.locked) this.ghosts.update(dt, p, this.look, this.onGhost);
+    if (!paused && !this.locked) this.ghosts.update(dt, p, this.onGhost);
     const near = this.ghosts.nearest(p), fear = THREE.MathUtils.clamp(1 - (near - 3) / 10, 0, 1);
     this.vignette.style.setProperty('--fear', fear.toFixed(2));
     this.heartT -= dt;
@@ -301,11 +286,10 @@ export class Underground {
     // nyala lilin bergoyang makin liar saat ada hantu di dekat pemain
     const wild = 0.05 + fear * 0.3;
     const flick = 1 - wild * (0.5 + 0.5 * Math.sin(t * 13 + Math.sin(t * 7.1) * 2)) * (0.6 + 0.4 * Math.sin(t * 3.7));
-    const lit = this.blown > 0 ? 0 : 1;
-    const strength = 0.3 + 0.7 * Math.pow(this.wax, 0.7);
-    this.light.intensity = THREE.MathUtils.damp(this.light.intensity, lit * 17 * strength * flick, 14, dt);
+    this.glow = THREE.MathUtils.damp(this.glow, (0.3 + 0.7 * Math.pow(this.wax, 0.7)) * (1 - 0.45 * this.dim), 3.5, dt);
+    const strength = this.glow;
+    this.light.intensity = THREE.MathUtils.damp(this.light.intensity, 17 * strength * flick, 14, dt);
     this.light.distance = 7 + 9 * strength;
-    this.flame.visible = !!lit;
     this.flame.scale.set(0.8 + strength * 0.3, (0.6 + strength * 0.6) * flick, 0.8 + strength * 0.3);
     const pct = Math.round(this.wax * 100);
     this.meter.querySelector<HTMLElement>('i')!.style.width = `${pct}%`;
@@ -337,43 +321,6 @@ export class Underground {
       n++;
     }
     for (; n < this.others.length; n++) this.others[n].visible = false;
-  }
-
-  /** dipanggil setelah kamera ditempatkan: adegan kejutan & guncangan */
-  afterCamera(dt: number, t: number): void {
-    if (!this.under) return;
-    const { camera } = this.d;
-    if (this.scare) {
-      const s = this.scare, g = s.ghost, full = saves.state.settings.scare;
-      s.t += dt;
-      if (!full) {
-        // versi ringan: hantu hanya memudar tanpa menerkam layar
-        g.model.root.scale.setScalar(Math.max(0.01, 1 - s.t * 2));
-        if (s.t > 0.5) this.endScare();
-        return;
-      }
-      camera.getWorldDirection(this.look);
-      const k = Math.min(1, s.t / 0.16), lunge = 1 - Math.pow(1 - k, 3);
-      const dist = (2.5 - 1.62 * lunge - Math.min(0.14, s.t * 0.13)) * (g.kind === 'genderuwo' ? 1.45 : 1);
-      this.tmp.copy(camera.position).addScaledVector(this.look, dist);
-      const root = g.model.root;
-      root.visible = true;
-      root.scale.setScalar(1);
-      root.rotation.set(0, Math.atan2(-this.look.x, -this.look.z) + Math.sin(t * 47) * 0.05, Math.sin(t * 61) * 0.07, 'YXZ');
-      root.position.set(this.tmp.x + Math.sin(t * 73) * 0.018, this.tmp.y - g.model.faceY + Math.sin(t * 59) * 0.018, this.tmp.z);
-      for (const a of ['armL', 'armR']) if (g.model.parts[a] && g.kind !== 'suster') g.model.parts[a].rotation.set(g.kind === 'kunti' ? -0.1 : -1.5, (a === 'armL' ? 1 : -1) * 0.25, 0);
-      g.model.parts.head.rotation.set(0, 0, Math.sin(s.t * 5) * 0.2);
-      this.spook.position.copy(camera.position).addScaledVector(this.look, dist * 0.35);
-      this.spook.position.y -= 0.35;
-      this.spook.intensity = 2.3 * Math.min(1, s.t / 0.05);
-      this.shake = 0.05;
-      if (s.t > 1.05) this.endScare();
-    }
-    if (this.shake > 0.001) {
-      camera.position.x += Math.sin(t * 83) * this.shake * 0.5;
-      camera.position.y += Math.sin(t * 97) * this.shake * 0.5;
-      this.shake *= Math.exp(-dt * 6);
-    }
   }
 }
 

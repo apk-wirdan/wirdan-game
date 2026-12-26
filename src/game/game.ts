@@ -4,7 +4,7 @@ import { audio } from '../engine/audio';
 import { voice } from '../engine/voice';
 import { curve, patchCurved } from '../engine/materials';
 import { Hud, esc, ICON, type Speaker } from '../ui/hud';
-import { MISSIONS, MISSION_BY_ID, STARTERS, stepHintId, stepObjective, type DLine, type Mission, type Parcel, type Step } from './data/missions';
+import { MISSIONS, MISSION_BY_ID, SECRET_STEP, STARTERS, stepHintId, stepObjective, type DLine, type Mission, type Parcel, type Step } from './data/missions';
 import { NPC_BY_ID } from './data/npcs';
 import { ITEMS, ITEM_BY_ID, type ItemSlot } from './data/items';
 import { VOCAB } from './data/vocab';
@@ -13,7 +13,8 @@ import { ZONES, zoneAt, type City } from '../world/city';
 import type { NpcActor } from './npcs';
 import { drawMap, drawTunnelMap } from '../ui/map';
 import { isUnder } from '../world/zones';
-import { GATES, TUNNEL_Y } from '../world/tunnelMap';
+import { GATES, PLATES, PLATE_R, SECRETS, TILE, TUNNEL_Y, TX, distanceField, roomAt, tileOf, tileX, tileZ, type SecretId } from '../world/tunnelMap';
+import { allLit, pressCandle, rightDigits, solveCandles, stepPlate } from './puzzles';
 import { wasVisited } from './underground';
 import { outfitPreview } from '../ui/outfitPreview';
 import { mountStylePicker } from '../ui/stylePicker';
@@ -61,6 +62,10 @@ export class Game {
   private collectables: THREE.Object3D[] = [];
   private collectKey = '';
   private quizTimer = 0;
+  /** teka-teki: petunjuk sudah dibacakan, panel boleh terbuka lagi, urutan lempeng, dan lempeng yang sedang diinjak */
+  private puzzle = { key: '', armed: true, done: [] as number[], on: -1, flash: 0 };
+  /** jarak jalan kaki ke tujuan di trowongan, untuk panah yang mengikuti lorong */
+  private way: { key: string; field: Int16Array } | null = null;
   private lastStats = '';
   /** tiang cahaya di tujuan misi */
   private beacon: THREE.Mesh | null = null;
@@ -446,6 +451,94 @@ export class Game {
     });
   }
 
+  // ================= teka-teki ruangan rahasia =================
+  secretOpen(id: SecretId): boolean {
+    const q = SECRET_STEP[id], p = this.s.missions[q.mission];
+    return !!p && (p.done || p.step > q.step);
+  }
+
+  private updatePuzzle(dt: number, pos: THREE.Vector3): void {
+    const m = this.ordered().find((mm) => this.step(mm)?.type === 'puzzle'), st = m && (this.step(m) as Extract<Step, { type: 'puzzle' }>), q = this.puzzle;
+    // lempeng bergambar: redup, terang saat benar, merah sebentar saat salah
+    q.flash = Math.max(0, q.flash - dt);
+    const lit = this.secretOpen('study');
+    this.city.tunnel.plates.forEach((p, k) => p.color.set(lit || q.done.includes(k) ? '#fff0b8' : q.flash > 0 ? '#c0392b' : st?.kind === 'plates' ? '#a39a86' : '#6b6355'));
+    if (!m || !st || this.busy || this.hud.modalOpen || !isUnder(pos.y)) return;
+    const s = SECRETS[st.opens], key = `${m.id}:${this.prog(m.id).step}`, d = Math.hypot(pos.x - (s.x - 1.8), pos.z - s.z);
+    const read = () => { this.busy = true; void this.hud.say((l) => (l[2] === 'wira' ? WIRA : { name: 'Old writing', role: 'on the wall', seed: 7 }), st.clue, this.s.settings.voice).finally(() => { voice.stop(); this.busy = false; }); };
+    if (st.kind === 'plates') {
+      if (roomAt(pos.x, pos.z) !== s.host) return;
+      if (q.key !== key && d < 8) { q.key = key; q.done = []; read(); return; }
+      const on = PLATES.findIndex((p) => Math.hypot(p.x - pos.x, p.z - pos.z) < PLATE_R + 0.1);
+      if (on === q.on) return;
+      q.on = on;
+      if (on < 0 || q.done.includes(on)) return;
+      const r = stepPlate(q.done, on, st.answer), n = q.done.length;
+      q.done = r.done;
+      if (r.ok) { audio.sfx('correct'); if (r.done.length === st.answer.length) void this.solve(m, st); }
+      else { q.flash = 0.8; if (n) this.miss(m); audio.sfx('wrong'); q.key = ''; this.hud.toast('🗿 The stones go dark. Read the poem again. <span class="opacity-70">Batunya meredup. Baca lagi puisinya.</span>', 3000); }
+      return;
+    }
+    if (d > 4.5) q.armed = true;
+    if (d > 2.2 || !q.armed) return;
+    q.armed = false;
+    audio.sfx('click');
+    if (st.kind === 'code') this.codePanel(m, st); else this.candlePanel(m, st);
+  }
+
+  private miss(m: Mission): void { this.prog(m.id).mistakes++; this.s.stats.wrong++; }
+
+  private async solve(m: Mission, st: Extract<Step, { type: 'puzzle' }>): Promise<void> {
+    this.busy = true;
+    try {
+      audio.sfx('complete');
+      this.s.stats.correct++;
+      this.reward(20, 0, 'puzzle solved!');
+      await this.advance(m); // pintunya mulai turun
+      audio.sfx('gate');
+      await this.hud.say(() => WIRA, [st.solved], this.s.settings.voice);
+    } finally { voice.stop(); this.busy = false; }
+  }
+
+  private codePanel(m: Mission, st: Extract<Step, { type: 'puzzle' }>): void {
+    const code = st.answer.map(() => 0);
+    let note = '';
+    const html = () => `<div class="flex justify-between items-start gap-2"><div><h2>Stone lock</h2><div class="opacity-70 text-[16px]">Kunci batu dengan empat angka</div></div><button class="ink-btn" data-close>Close ✕</button></div>
+      <div class="grid gap-2 mt-3" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">${st.clue.map((c, k) => `<div class="card text-center p-2"><div class="text-[17px] leading-tight">${esc(c[0])}</div>${this.s.settings.hints ? `<div class="text-[14px] opacity-70 leading-tight mt-1">${esc(c[1])}</div>` : ''}
+        <div class="flex items-center justify-center gap-2 mt-2"><button class="ink-btn" data-dial="${k}" data-by="-1" aria-label="kurangi">−</button><b class="text-[34px]" style="min-width:1.1em">${code[k]}</b><button class="ink-btn" data-dial="${k}" data-by="1" aria-label="tambah">+</button></div></div>`).join('')}</div>
+      <div class="flex justify-between items-center gap-2 mt-3"><span class="text-[17px]">${note}</span><button class="ink-btn primary" data-try>Open · Buka</button></div>`;
+    const draw = () => { const el = document.querySelector('.modal'); if (el) el.innerHTML = html(); };
+    const close = this.hud.modal(html(), (t) => {
+      const dial = t.closest('[data-dial]') as HTMLElement | null;
+      if (dial) { const k = Number(dial.dataset.dial); code[k] = (code[k] + Number(dial.dataset.by) + 10) % 10; audio.sfx('click'); draw(); return; }
+      if (!t.closest('[data-try]')) return;
+      const n = rightDigits(code, st.answer);
+      if (n === st.answer.length) { close(); void this.solve(m, st); return; }
+      this.miss(m); audio.sfx('wrong');
+      note = `🔒 ${n} of ${st.answer.length} numbers are right. <span class="opacity-70">${n} angka sudah benar. Hitung lagi bendanya!</span>`;
+      draw();
+    });
+  }
+
+  private candlePanel(m: Mission, st: Extract<Step, { type: 'puzzle' }>): void {
+    let lit = [...st.answer], tip = -1;
+    const html = () => `<div class="flex justify-between items-start gap-2"><div><h2>Six old candles</h2><div class="text-[17px]">${esc(st.clue[0][0])}</div><div class="opacity-70 text-[15px]">${esc(st.clue[0][1])}</div></div><button class="ink-btn" data-close>Close ✕</button></div>
+      <div class="flex justify-center gap-2 mt-3 p-3" style="background:#1d1a2b;border-radius:6px">${lit.map((v, k) => `<button data-candle="${k}" aria-label="lilin ${k + 1} ${v ? 'menyala' : 'padam'}" style="flex:1;max-width:84px;display:flex;flex-direction:column;align-items:center;padding:8px 0;border-radius:6px;cursor:pointer;background:${v ? 'radial-gradient(circle at 50% 25%,#7a5518,#2a2238 75%)' : '#2a2536'};border:3px solid ${tip === k ? '#7dd87d' : v ? '#ffcf5a' : '#4a4360'}">
+        <span style="width:16px;height:30px;border-radius:50% 50% 50% 50%/65% 65% 35% 35%;background:${v ? 'linear-gradient(#fff3b0,#ff9a1f)' : 'transparent'}"></span><span style="width:3px;height:8px;background:#8a7f6a"></span><span style="width:24px;height:64px;border-radius:4px;background:${v ? '#f1e4bf' : '#8d8674'}"></span><b style="color:#fff;margin-top:4px">${k + 1}</b></button>`).join('')}</div>
+      <div class="flex justify-between gap-2 mt-3"><button class="ink-btn" data-again>Start again · Ulangi</button><button class="ink-btn" data-tip>Hint · Petunjuk</button></div>`;
+    const draw = () => { const el = document.querySelector('.modal'); if (el) el.innerHTML = html(); };
+    const close = this.hud.modal(html(), (t) => {
+      const c = t.closest('[data-candle]') as HTMLElement | null;
+      if (c) {
+        if (allLit(lit)) return;
+        lit = pressCandle(lit, Number(c.dataset.candle)); tip = -1;
+        audio.sfx('match'); draw();
+        if (allLit(lit)) setTimeout(() => { close(); void this.solve(m, st); }, 500);
+      } else if (t.closest('[data-again]') && !allLit(lit)) { lit = [...st.answer]; tip = -1; audio.sfx('blow', 0.5); draw(); }
+      else if (t.closest('[data-tip]')) { tip = solveCandles(lit)?.[0] ?? -1; audio.sfx('click'); draw(); }
+    });
+  }
+
   // ================= per-frame =================
   update(dt: number, t: number): void {
     const pos = this.player.position;
@@ -511,6 +604,7 @@ export class Game {
         if (this.quizTimer > 0.9) { this.quizTimer = 0; void this.runQuiz(q, this.step(q) as Extract<Step, { type: 'quiz' }>); }
       } else this.quizTimer = 0;
     }
+    this.updatePuzzle(dt, pos);
     // kompas
     this.updateCompass(pos);
     // simpan posisi berkala
@@ -577,6 +671,7 @@ export class Game {
       // panah selalu ada; namanya baru tampil bila pemain meminta petunjuk (supaya label tetap dibaca)
       case 'deliver': return { ...npc(st.target), ...(hinted ? {} : { label: 'Package receiver · Penerima paket' }) };
       case 'listen': { const sp = this.city.spots[st.spot]; return { x: sp.x, z: sp.z, label: hinted ? sp.label : 'Voice note place · Tempat di pesan suara', y: sp.floor ? sp.y : undefined, under: isUnder(sp.y) }; }
+      case 'puzzle': { const q = SECRETS[st.opens]; return { x: q.x - 1.8, z: q.z, label: 'Strange wall · Dinding aneh', under: true }; }
       case 'ride': {
         if (st.ride === 'tunnel') {
           // masuk dari satu gerbang, keluar dari gerbang yang lain
@@ -606,8 +701,12 @@ export class Game {
     this.updateGoal(m);
     this.updateBeacon(tgt, pos);
     if (!tgt) { this.hud.setCompass(null); return; }
-    const dx = tgt.x - pos.x, dz = tgt.z - pos.z;
-    const dist = Math.hypot(dx, dz);
+    let dx = tgt.x - pos.x, dz = tgt.z - pos.z;
+    let dist = Math.hypot(dx, dz);
+    if (tgt.under && isUnder(pos.y)) {
+      const w = this.wayTo(tgt, pos);
+      if (w) { dx = w.x - pos.x; dz = w.z - pos.z; dist = Math.max(dist, w.dist); }
+    }
     // tujuan di lantai lain gedung yang sama: beri tahu naik atau turun
     const up = tgt.y === undefined || dist > 16 ? 0 : tgt.y - this.player.feetY();
     const floor = up > 2.5 ? ' · ⬆ naik' : up < -2.5 && this.room ? ' · ⬇ turun' : '';
@@ -616,6 +715,20 @@ export class Game {
     const rx = -fz, rz = fx;
     const ang = Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz);
     this.hud.setCompass(ang, `${tgt.label} · ${Math.round(dist)} m${floor}`);
+  }
+
+  /** titik beberapa langkah di depan pada jalan ke tujuan di trowongan; null bila tujuannya sudah dekat */
+  private wayTo(tgt: Target, pos: THREE.Vector3): { x: number; z: number; dist: number } | null {
+    const [ti, tj] = tileOf(tgt.x, tgt.z), key = `${ti},${tj}`;
+    if (this.way?.key !== key) this.way = { key, field: distanceField(tgt.x, tgt.z) };
+    const f = this.way.field, at = (i: number, j: number) => f[j * TX + i] ?? -1;
+    let [i, j] = tileOf(pos.x, pos.z), here = at(i, j);
+    const near = () => { let b = here < 0 ? Infinity : here, bi = i, bj = j; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const v = at(i + di, j + dj); if (v >= 0 && v < b) { b = v; bi = i + di; bj = j + dj; } } i = bi; j = bj; here = b === Infinity ? -1 : b; };
+    if (here < 0) near();
+    if (here < 4) return null;
+    const dist = here * TILE;
+    for (let n = 0; n < 4; n++) near();
+    return { x: tileX(i), z: tileZ(j), dist };
   }
 
   /** keterangan langkah misi di bawah panah: selalu tampil, tidak bergantung pada checklist */
@@ -767,7 +880,7 @@ export class Game {
   openMap(): void {
     const under = isUnder(this.player.position.y);
     const others = this.others().filter((o) => isUnder(o.y) === under);
-    this.hud.modal(`<div class="flex justify-between items-start gap-2"><div><h2>${under ? 'Tunnel Map' : 'City Map'}</h2><div class="opacity-70 text-[16px]">${under ? 'Peta trowongan · hanya lorong yang sudah kamu lewati yang tergambar' : 'Peta kota'} · ▲ = kamu · ★ = tracked job · ● = pemain lain${under || !this.player.parkedAt() ? '' : ' · 🚗 = kendaraanmu'}</div></div><button class="ink-btn" data-close>Close ✕</button></div>
+    this.hud.modal(`<div class="flex justify-between items-start gap-2"><div><h2>${under ? 'Tunnel Map' : 'City Map'}</h2><div class="opacity-70 text-[16px]">${under ? 'Peta trowongan · hanya bagian yang sudah kamu lewati yang tergambar' : 'Peta kota'} · ▲ = kamu · ★ = tracked job · ● = pemain lain${under || !this.player.parkedAt() ? '' : ' · 🚗 = kendaraanmu'}</div></div><button class="ink-btn" data-close>Close ✕</button></div>
       <canvas id="map-canvas" class="w-full mt-2" style="border:2.5px solid #1d1a2b;border-radius:4px;aspect-ratio:${under ? '94/54' : '1/1'};max-height:70vh;background:${under ? '#1b1613' : '#5fb0cc'}"></canvas>`);
     const cv = document.getElementById('map-canvas') as HTMLCanvasElement;
     const m = this.s.tracked ? MISSION_BY_ID[this.s.tracked] : null;
@@ -794,7 +907,6 @@ export class Game {
       ${row('keys', 'Keyboard · Kontrol', s.keys === 'wasd' ? 'WASD = walk · Jalan' : 'A·S·D·E = camera · Kamera')}
       ${canFullscreen() ? `<button class="ink-btn w-full mt-2 flex justify-between" data-fullscreen><span>Full screen · Layar penuh</span><b>${isFullscreen() ? 'ON' : 'OFF'}</b></button>` : ''}
       ${row('style', 'Visual style · Gaya visual', s.style === 'comic' ? 'CARTOON · Kartun' : 'CLASSIC · Klasik')}
-      ${row('scare', 'Jumpscares in the tunnel · Kejutan hantu', s.scare ? 'ON' : 'OFF (mild · ringan)')}
       ${row('quality', 'Graphics · Grafis (shadows)', s.quality === 'high' ? 'HIGH' : 'LOW (mobile)')}
       <div class="mt-4 text-[16px] opacity-80">Voice: ${voice.available ? 'available' : 'not available in this browser'} · Progress is saved automatically.</div>
       <button class="ink-btn mt-3" data-reset style="background:#ffd0cc">Reset progress…</button>`;

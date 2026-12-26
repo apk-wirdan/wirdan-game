@@ -542,6 +542,12 @@ export const NPCS: NpcDef[] = [
     self: ['Nobody has sent me a parcel for one hundred years...', 'Sudah seratus tahun tidak ada yang mengirimiku paket...'],
     chatter: [['Please do not be afraid of me.', 'Tolong jangan takut padaku.'], ['I still love music, even now.', 'Aku masih suka musik, bahkan sekarang.']],
   },
+  {
+    id: 'jaga', name: 'Ki Jaga', role: 'Night watchman (friendly ghost)', x: ROOMS.watchroom.x + 0.4, z: ROOMS.watchroom.z + 0.6, ry: W, under: true,
+    look: { skin: '#c4d0cc', hair: '#e6e2d6', hairStyle: 'short', beard: '#e6e2d6', hat: { type: 'bucket', color: '#4a5a6e' }, top: '#5b6b84', topStyle: 'coat', trim: '#c9a23b', bottom: '#46505f', shoes: '#3b3f48' },
+    self: ['A parcel for me? No, nobody knows I am here.', 'Paket untukku? Tidak, tidak ada yang tahu aku di sini.'],
+    chatter: [['I still walk around at night. It is my job.', 'Aku masih berkeliling di malam hari. Itu tugasku.'], ['Keep your candle bright, young courier.', 'Jaga lilinmu tetap terang, kurir muda.']],
+  },
 ];
 
 export const NPC_BY_ID: Record<string, NpcDef> = Object.fromEntries(NPCS.map((n) => [n.id, n]));
