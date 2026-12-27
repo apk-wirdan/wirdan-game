@@ -93,6 +93,10 @@ button:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2
 .bar { height: 10px; border: 2px solid var(--color-ink); border-radius: 6px; background: #fff; overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--color-accent); }
 .scroll-y { overflow-y: auto; }
+#dance-menu { position: absolute; right: 88px; bottom: 96px; width: min(330px, calc(100vw - 104px)); padding: 12px 14px; }
+#dance-menu[hidden] { display: none; }
+.dance-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.dance-list .ink-btn { min-height: 44px; }
 #touch-btns .icon-btn { position: relative; }
 #touch-btns .kbd { display: none; }
 #touch-btns.desk .kbd { display: block; position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); background: var(--color-accent); border: 2px solid var(--color-ink); border-radius: 4px; font: 13px/1 var(--font-head, inherit); padding: 2px 5px; white-space: nowrap; }

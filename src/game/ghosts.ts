@@ -34,16 +34,16 @@ interface Spec {
   count: number;
 }
 export const SPEC: Record<GhostKind, Spec> = {
-  pocong: { speed: 3.4, notice: 18, stamina: 16, reach: 1.1, gait: 'hop', call: 'whisper', count: 3 },
+  pocong: { speed: 3.4, notice: 18, stamina: 16, reach: 1.1, gait: 'hop', call: 'whisper', count: 2 },
   kunti: { speed: 4.3, notice: 18, stamina: 12, reach: 1.1, gait: 'float', call: 'whisper', count: 2 },
-  tuyul: { speed: 5.4, notice: 14, stamina: 7, reach: 0.95, gait: 'walk', call: 'giggle', count: 2 },
-  genderuwo: { speed: 3.9, notice: 16, stamina: 14, reach: 1.4, gait: 'walk', call: 'growl', count: 2 },
-  suster: { speed: 2.5, notice: 16, stamina: 24, reach: 1.1, gait: 'crawl', call: 'whisper', count: 2 },
-  rata: { speed: 3.2, notice: 12, stamina: 16, reach: 1.05, gait: 'walk', call: 'whisper', count: 2 },
-  banaspati: { speed: 4.8, notice: 20, stamina: 9, reach: 1.0, gait: 'float', call: 'whisper', count: 2 },
-  jelangkung: { speed: 3.7, notice: 15, stamina: 13, reach: 1.0, gait: 'hop', call: 'giggle', count: 2 },
-  butoijo: { speed: 3.3, notice: 18, stamina: 18, reach: 1.6, gait: 'walk', call: 'growl', count: 2 },
-  tengkorak: { speed: 4.1, notice: 16, stamina: 12, reach: 1.05, gait: 'walk', call: 'whisper', count: 3 },
+  tuyul: { speed: 5.4, notice: 14, stamina: 7, reach: 0.95, gait: 'walk', call: 'giggle', count: 1 },
+  genderuwo: { speed: 3.9, notice: 16, stamina: 14, reach: 1.4, gait: 'walk', call: 'growl', count: 1 },
+  suster: { speed: 2.5, notice: 16, stamina: 24, reach: 1.1, gait: 'crawl', call: 'whisper', count: 1 },
+  rata: { speed: 3.2, notice: 12, stamina: 16, reach: 1.05, gait: 'walk', call: 'whisper', count: 1 },
+  banaspati: { speed: 4.8, notice: 20, stamina: 9, reach: 1.0, gait: 'float', call: 'whisper', count: 1 },
+  jelangkung: { speed: 3.7, notice: 15, stamina: 13, reach: 1.0, gait: 'hop', call: 'giggle', count: 1 },
+  butoijo: { speed: 3.3, notice: 18, stamina: 18, reach: 1.6, gait: 'walk', call: 'growl', count: 1 },
+  tengkorak: { speed: 4.1, notice: 16, stamina: 12, reach: 1.05, gait: 'walk', call: 'whisper', count: 2 },
 };
 /** paling banyak sekian hantu mengejar bersamaan */
 const MAX_HUNTERS = 2;

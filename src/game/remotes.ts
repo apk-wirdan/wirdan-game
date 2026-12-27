@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import { buildCharacter, Animator, type BuiltCharacter } from '../engine/character';
+import { isDance } from '../engine/dance';
+import { buildCharacter, disposeCharacter, Animator, type BuiltCharacter } from '../engine/character';
+import { upgradeCharacter } from '../engine/models';
+import { BodyMotion } from '../engine/motion';
 import { curve } from '../engine/materials';
 import type { MoveRow, Outfit, PublicPlayer } from '../net/protocol';
 import { DEFAULT_EQUIP, ITEM_BY_ID, type ItemSlot } from './data/items';
@@ -67,6 +70,7 @@ export class RemotePlayer {
   mission: string | null;
   private ch: BuiltCharacter;
   private anim: Animator;
+  private motion: BodyMotion;
   private snaps: Snap[];
   private tag: THREE.Sprite;
   private bubble: THREE.Sprite | null = null;
@@ -89,6 +93,8 @@ export class RemotePlayer {
     this.dress(info.outfit);
     this.anim = new Animator(this.ch.root);
     this.anim.play('Idle', 0);
+    this.motion = new BodyMotion(this.ch);
+    void upgradeCharacter(this.ch, 'wira', true);
     this.snaps = [{ at: 0, x: info.x, y: info.y, z: info.z, r: info.r, a: 'Idle' }];
     this.pos.set(info.x, info.y, info.z);
     this.tag = label(info.name, false);
@@ -151,7 +157,10 @@ export class RemotePlayer {
       this.pos.copy(this.ch.root.position);
       this.yaw = this.ch.root.rotation.y;
     }
-    if (d < 45) { this.anim.play(carrier ? riderPose(carrier.def) : k >= 1 ? q.a : p.a === 'Idle' ? q.a : p.a); this.anim.update(dt); }
+    if (d < 45) { this.anim.play(carrier ? riderPose(carrier.def) : k >= 1 ? q.a : p.a === 'Idle' ? q.a : p.a); this.anim.update(dt); this.motion.update(dt, this.anim.current !== 'Jump'); }
+    if (isDance(this.anim.current)) this.ch.face.smile(0.3);
+    this.ch.face.near(d < 12);
+    this.ch.face.update(dt, !!this.bubble && performance.now() < this.bubbleUntil - BUBBLE_MS + 2500);
 
     const c = curve.uCurveCenter.value;
     const dx = this.pos.x - c.x, dz = this.pos.z - c.z;
@@ -167,8 +176,7 @@ export class RemotePlayer {
   remove(): void {
     if (this.ride) disposeVehicle(this.ride.group);
     this.scene.remove(this.ch.root);
-    this.ch.mesh.geometry.dispose();
-    this.ch.mesh.skeleton.dispose();
+    disposeCharacter(this.ch);
     dispose(this.tag);
     dispose(this.bubble);
   }

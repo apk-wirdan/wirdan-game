@@ -1,21 +1,22 @@
 /**
  * DENAH TROWONGAN BAWAH TANAH (tanpa Three.js: dipakai juga oleh misi, NPC, Worker, dan uji otomatis).
  *
- * Trowongan berada di bawah kota: satu terowongan utama yang BERLIKU dari gerbang stasiun ke gerbang museum.
- * Lorong pendek berkelok darinya ke setiap ruangan. Bukan labirin: tidak ada jalan buntu, dan semua lorong
- * kembali ke terowongan utama. Tiga ruangan rahasia terkunci sampai teka-tekinya terpecahkan.
- * Denahnya sama untuk semua pemain. Ruangan memakai sel 6 m = 2 ubin (4 m) + 1 ubin batas (2 m); lorong memakai ubin.
+ * TIGA AULA BESAR berderet dari gerbang stasiun ke gerbang museum: Aula Ritual, Balai Manekin, dan Aula Cermin.
+ * Ruangan misi menempel di sisi utara dan selatan aula; pintunya langsung terbuka ke aula. Tiga ruangan rahasia
+ * terkunci sampai teka-tekinya terpecahkan. Denahnya sama untuk semua pemain.
+ * Ruangan memakai sel 6 m = 2 ubin (4 m) + 1 ubin batas (2 m).
  */
 export const TUNNEL_Y = -40;
 
 export const TILE = 2;
-export const COLS = 31, ROWS = 17;
+export const COLS = 31, ROWS = 14;
 export const TX = COLS * 3 + 1, TZ = ROWS * 3 + 1;
 export const TUNNEL_X0 = -88, TUNNEL_Z0 = -99;
-/** tinggi lorong & ambang pintu, dan langit-langit ruangan */
-export const CORRIDOR_H = 3.8, ROOM_H = 5;
+/** tinggi ambang pintu, langit-langit ruangan, dan langit-langit aula */
+export const CORRIDOR_H = 3.8, ROOM_H = 5, HALL_H = 7.6;
 
-export type RoomId = 'gate_west' | 'library' | 'prison' | 'clinic' | 'crypt' | 'well' | 'classroom' | 'depot' | 'statues' | 'music' | 'chapel' | 'gate_east' | SecretId;
+export type RoomId = 'gate_west' | 'library' | 'prison' | 'clinic' | 'crypt' | 'well' | 'classroom' | 'depot' | 'statues' | 'music' | 'chapel' | 'gate_east' | HallId | SecretId;
+export type HallId = 'ritual' | 'mannequins' | 'mirrors';
 export type SecretId = 'study' | 'vault' | 'watchroom';
 
 export interface Room {
@@ -31,7 +32,11 @@ const mk = (id: RoomId, c: number, r: number, w: number, h: number, name: string
 };
 
 export const ROOMS: Record<RoomId, Room> = {
-  gate_west: mk('gate_west', 1, 7, 3, 2, 'WEST GATE', 'Gerbang Stasiun', true),
+  gate_west: mk('gate_west', 1, 6, 3, 2, 'WEST GATE', 'Gerbang Stasiun', true),
+  // tiga aula besar
+  ritual: mk('ritual', 4, 4, 8, 6, 'RITUAL HALL', 'Aula Ritual'),
+  mannequins: mk('mannequins', 12, 4, 8, 6, 'HALL OF MANNEQUINS', 'Balai Manekin'),
+  mirrors: mk('mirrors', 20, 4, 9, 6, 'HALL OF MIRRORS', 'Aula Cermin'),
   // sisi utara
   prison: mk('prison', 4, 1, 4, 3, 'PRISON', 'Penjara'),
   crypt: mk('crypt', 9, 1, 4, 3, 'CRYPT', 'Ruang Makam'),
@@ -39,18 +44,21 @@ export const ROOMS: Record<RoomId, Room> = {
   well: mk('well', 20, 1, 3, 3, 'THE WELL', 'Ruang Sumur'),
   music: mk('music', 24, 1, 3, 3, 'MUSIC ROOM', 'Ruang Musik', true),
   // sisi selatan
-  library: mk('library', 2, 13, 4, 3, 'OLD LIBRARY', 'Perpustakaan Tua', true),
-  clinic: mk('clinic', 9, 13, 3, 3, 'CLINIC', 'Klinik'),
-  chapel: mk('chapel', 13, 13, 2, 2, 'CANDLE ROOM', 'Ruang Lilin', true),
-  depot: mk('depot', 18, 13, 5, 2, 'TRAIN DEPOT', 'Depo Kereta'),
-  statues: mk('statues', 24, 13, 3, 3, 'STATUE HALL', 'Aula Patung'),
-  gate_east: mk('gate_east', 29, 7, 2, 3, 'EAST GATE', 'Gerbang Museum', true),
+  library: mk('library', 2, 10, 4, 3, 'OLD LIBRARY', 'Perpustakaan Tua', true),
+  clinic: mk('clinic', 9, 10, 3, 3, 'CLINIC', 'Klinik'),
+  chapel: mk('chapel', 13, 10, 2, 2, 'CANDLE ROOM', 'Ruang Lilin', true),
+  depot: mk('depot', 18, 10, 5, 2, 'TRAIN DEPOT', 'Depo Kereta'),
+  statues: mk('statues', 24, 10, 3, 3, 'STATUE HALL', 'Aula Patung'),
+  gate_east: mk('gate_east', 29, 6, 2, 2, 'EAST GATE', 'Gerbang Museum', true),
   // ruangan rahasia
-  study: mk('study', 6, 13, 2, 2, 'SECRET STUDY', 'Ruang Kerja Rahasia', true),
+  study: mk('study', 6, 10, 2, 2, 'SECRET STUDY', 'Ruang Kerja Rahasia', true),
   vault: mk('vault', 13, 1, 2, 2, 'HIDDEN VAULT', 'Brankas Tersembunyi', true),
-  watchroom: mk('watchroom', 15, 13, 2, 2, "WATCHMAN'S ROOM", 'Kamar Penjaga Malam', true),
+  watchroom: mk('watchroom', 15, 10, 2, 2, "WATCHMAN'S ROOM", 'Kamar Penjaga Malam', true),
 };
 export const ROOM_LIST: Room[] = Object.values(ROOMS);
+export const HALLS: Room[] = [ROOMS.ritual, ROOMS.mannequins, ROOMS.mirrors];
+export const isHall = (R: Room): boolean => HALLS.includes(R);
+export const heightOf = (R: Room): number => (isHall(R) ? HALL_H : ROOM_H);
 
 /** dua gerbang di permukaan; (x,z) = pusat bangunan, `ry` = arah hadap pintu (0 = selatan) */
 export interface Gate { id: 'west' | 'east'; x: number; z: number; ry: number; label: string; room: Room; /** kaki tangga di bawah tanah */ foot: { x: number; z: number; ry: number } }
@@ -62,18 +70,18 @@ export const GATES: Record<'west' | 'east', Gate> = {
 // ================= PINTU =================
 /** 0 = dinding, 1 = lorong & ambang pintu, 2 = ruangan */
 const tiles = new Uint8Array(TX * TZ);
-/** ubin batu di sekeliling ruangan, tidak boleh digali lorong */
+/** ubin batu di sekeliling ruangan */
 const ring = new Uint8Array(TX * TZ);
 for (const R of ROOM_LIST) for (let j = 3 * R.r; j <= 3 * (R.r + R.h); j++) for (let i = 3 * R.c; i <= 3 * (R.c + R.w); i++) {
   const edge = i === 3 * R.c || i === 3 * (R.c + R.w) || j === 3 * R.r || j === 3 * (R.r + R.h);
   if (edge ? tiles[j * TX + i] : tiles[j * TX + i] || ring[j * TX + i]) throw new Error(`ruangan ${R.id} bertumpuk`);
   if (edge) ring[j * TX + i] = 1; else tiles[j * TX + i] = 2;
 }
-/** pintu ruangan: titik di ambangnya dan arah ke dalam ruangan */
-export interface Door { room: Room; x: number; z: number; dx: number; dz: number }
+/** pintu ruangan: titik di ambangnya dan arah ke dalam ruangan; `from` = aula di seberangnya */
+export interface Door { room: Room; from: Room; x: number; z: number; dx: number; dz: number }
 type Side = 'n' | 's' | 'e' | 'w';
 /** pintu selebar 2 ubin di sisi `side`, di kolom/baris sel `k` */
-const openDoor = (room: Room, side: Side, k: number): Door => {
+const openDoor = (room: Room, side: Side, k: number): Omit<Door, 'from'> => {
   const across = side === 'n' || side === 's', line = side === 'n' ? 3 * room.r : side === 's' ? 3 * (room.r + room.h) : side === 'w' ? 3 * room.c : 3 * (room.c + room.w);
   for (const o of [1, 2]) tiles[across ? line * TX + 3 * k + o : (3 * k + o) * TX + line] = 1;
   const a = 6 * k + 4, b = (line + 0.5) * TILE;
@@ -84,101 +92,56 @@ const openDoor = (room: Room, side: Side, k: number): Door => {
 export interface Secret { id: SecretId; host: Room; room: Room; x: number; z: number }
 const secret = (id: SecretId, host: Room, row: number): Secret => { const d = openDoor(host, 'e', row); return { id, host, room: ROOMS[id], x: d.x, z: d.z }; };
 export const SECRETS: Record<SecretId, Secret> = {
-  study: secret('study', ROOMS.library, 14),
+  study: secret('study', ROOMS.library, 11),
   vault: secret('vault', ROOMS.crypt, 2),
-  watchroom: secret('watchroom', ROOMS.chapel, 13),
+  watchroom: secret('watchroom', ROOMS.chapel, 10),
 };
 
-// ================= TEROWONGAN BERLIKU =================
-type P = [number, number];
-/** kurva halus lewat titik-titik (satuan sel denah), dicontoh tiap ±0,5 m */
-function curve(pts: P[]): P[] {
-  const w = pts.map(([c, r]): P => [TUNNEL_X0 + 1 + c * 6, TUNNEL_Z0 + 1 + r * 6]), out: P[] = [];
-  for (let k = 0; k < w.length - 1; k++) {
-    const a = w[Math.max(0, k - 1)], b = w[k], c = w[k + 1], d = w[Math.min(w.length - 1, k + 2)];
-    const n = Math.max(2, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 0.5));
-    for (let i = 0; i < n; i++) {
-      const t = i / n, q = (m: 0 | 1) => 0.5 * (2 * b[m] + (c[m] - a[m]) * t + (2 * a[m] - 5 * b[m] + 4 * c[m] - d[m]) * t * t + (3 * b[m] - a[m] - 3 * c[m] + d[m]) * t * t * t);
-      out.push([q(0), q(1)]);
-    }
-  }
-  out.push(w[w.length - 1]);
-  return out;
-}
-const dig = (line: P[], radius: number) => {
-  for (const [x, z] of line) {
-    const [ci, cj] = [Math.floor((x - TUNNEL_X0) / TILE), Math.floor((z - TUNNEL_Z0) / TILE)];
-    for (let j = Math.max(1, cj - 2); j <= Math.min(TZ - 2, cj + 2); j++) for (let i = Math.max(1, ci - 2); i <= Math.min(TX - 2, ci + 2); i++) {
-      const k = j * TX + i;
-      if (!tiles[k] && !ring[k] && Math.hypot(TUNNEL_X0 + (i + 0.5) * TILE - x, TUNNEL_Z0 + (j + 0.5) * TILE - z) < radius) tiles[k] = 1;
-    }
-  }
-};
-export const DOORS: Door[] = [];
-openDoor(ROOMS.gate_west, 'e', 7);
-openDoor(ROOMS.gate_east, 'w', 8);
-/** sumbu terowongan utama dari barat ke timur */
-export const MAIN: P[] = curve([
-  [4.1, 7.5], [5.2, 7.4], [6.2, 6.4], [7.6, 6.2], [8.4, 7.6], [7.5, 9.2], [7.7, 10.8], [9.4, 11.1], [10.7, 10.2], [10.9, 8.5], [10.6, 6.9], [11.8, 5.9], [13.6, 6.1],
-  [14.4, 7.5], [13.6, 9.1], [14.2, 10.7], [16, 11.1], [17.5, 10.2], [17.7, 8.5], [17.2, 6.9], [18.4, 5.9], [20.2, 6.1], [21.1, 7.5], [20.4, 9.1], [21, 10.7], [22.8, 11.1],
-  [24.4, 10.2], [24.5, 8.6], [24, 7], [25.2, 5.9], [26.8, 6.4], [27.3, 7.7], [28.1, 8.5], [29.1, 8.5],
-]);
-dig(MAIN, 2.75);
-/** lorong berkelok dari pintu tiap ruangan ke terowongan utama; titik terakhir disambung ke sumbu terdekat */
-const SPURS: [RoomId, Side, number, P[]][] = [
-  ['prison', 's', 4, [[4.6, 5.2], [5.3, 6.1]]], ['prison', 's', 7, [[7.4, 5.1]]],
-  ['crypt', 's', 9, [[9.4, 5.2], [8.9, 6.3]]], ['crypt', 's', 12, [[12.4, 5]]],
-  ['classroom', 's', 16, [[16.4, 5.3], [15.5, 6.4]]], ['classroom', 's', 18, [[18.6, 5]]],
-  ['well', 's', 20, [[20.4, 5.1]]], ['well', 's', 22, [[22.6, 5.3], [22, 6.6]]],
-  ['music', 's', 24, [[24.3, 5.2]]], ['music', 's', 26, [[26.6, 5.2]]],
-  ['library', 'n', 2, [[2.4, 11.6], [3.3, 10.5], [4.6, 10.6], [5.7, 9.6], [6.5, 9.7]]], ['library', 'n', 5, [[5.6, 11.9], [6.8, 11.5]]],
-  ['clinic', 'n', 9, [[9.4, 12]]], ['clinic', 'n', 11, [[11.6, 12], [12.2, 10.9], [11.6, 9.7]]],
-  ['chapel', 'n', 13, [[13.5, 12]]],
-  ['depot', 'n', 18, [[18.5, 12], [18.9, 10.9], [18.3, 10]]], ['depot', 'n', 21, [[21.6, 12]]],
-  ['statues', 'n', 24, [[24.4, 12]]], ['statues', 'n', 26, [[26.6, 12], [27.1, 10.9], [26.3, 9.8], [27, 8.8]]],
-];
-export const SPUR_LINES: { room: Room; line: P[] }[] = [];
-for (const [id, side, k, via] of SPURS) {
-  const d = openDoor(ROOMS[id], side, k);
-  DOORS.push(d);
-  const start: P = [(d.x - TUNNEL_X0 - 1) / 6, (d.z - TUNNEL_Z0 - 1) / 6], [ec, er] = via[via.length - 1];
-  const ex = TUNNEL_X0 + 1 + ec * 6, ez = TUNNEL_Z0 + 1 + er * 6;
-  const [mx, mz] = MAIN.reduce((a, b) => (Math.hypot(b[0] - ex, b[1] - ez) < Math.hypot(a[0] - ex, a[1] - ez) ? b : a));
-  const line = curve([start, ...via, [(mx - TUNNEL_X0 - 1) / 6, (mz - TUNNEL_Z0 - 1) / 6]]);
-  dig(line, 2.5);
-  SPUR_LINES.push({ room: ROOMS[id], line });
-}
+// ================= PINTU AULA & BENDA BESAR =================
+/** tiap ruangan punya minimal dua pintu (kecuali Ruang Lilin dan gerbang), jadi tidak ada jalan buntu */
+export const DOORS: Door[] = ([
+  ['gate_west', 'e', 6, 'ritual'], ['gate_west', 'e', 7, 'ritual'], ['gate_east', 'w', 6, 'mirrors'], ['gate_east', 'w', 7, 'mirrors'],
+  ['mannequins', 'w', 5, 'ritual'], ['mannequins', 'w', 8, 'ritual'], ['mirrors', 'w', 5, 'mannequins'], ['mirrors', 'w', 8, 'mannequins'],
+  ['prison', 's', 4, 'ritual'], ['prison', 's', 7, 'ritual'], ['crypt', 's', 9, 'ritual'], ['crypt', 's', 12, 'mannequins'],
+  ['classroom', 's', 16, 'mannequins'], ['classroom', 's', 18, 'mannequins'], ['well', 's', 20, 'mirrors'], ['well', 's', 22, 'mirrors'],
+  ['music', 's', 24, 'mirrors'], ['music', 's', 26, 'mirrors'],
+  ['library', 'n', 4, 'ritual'], ['library', 'n', 5, 'ritual'], ['clinic', 'n', 9, 'ritual'], ['clinic', 'n', 11, 'ritual'], ['chapel', 'n', 13, 'mannequins'],
+  ['depot', 'n', 18, 'mannequins'], ['depot', 'n', 21, 'mirrors'], ['statues', 'n', 24, 'mirrors'], ['statues', 'n', 26, 'mirrors'],
+] as [RoomId, Side, number, HallId][]).map(([id, side, k, from]) => ({ ...openDoor(ROOMS[id], side, k), from: ROOMS[from] }));
 
-/**
- * Sudut lorong dipotong miring supaya dindingnya berkelok, bukan bertangga.
- * 0 = utuh; 1..4 = pojok yang diisi batu: barat-laut, timur-laut, timur-selatan, barat-selatan
- */
-const cuts = new Uint8Array(TX * TZ);
-for (let j = 1; j < TZ - 1; j++) for (let i = 1; i < TX - 1; i++) {
-  const k = j * TX + i;
-  if (tiles[k] !== 1 || ring[k]) continue;
-  const w = !tiles[k - 1], e = !tiles[k + 1], n = !tiles[k - TX], s = !tiles[k + TX];
-  if (+w + +e + +n + +s === 2 && w !== e) cuts[k] = n ? (w ? 1 : 2) : e ? 3 : 4;
+/** benda berdiri di aula: (x,z) = tengah ubin, `yaw` = arah hadap */
+export interface Prop { x: number; z: number; yaw: number }
+const ring8 = (R: Room, n: number, r: number, turn = 0): Prop[] => Array.from({ length: n }, (_, k) => {
+  const a = (k / n) * Math.PI * 2 + turn;
+  return { x: R.x + Math.sin(a) * r, z: R.z + Math.cos(a) * r, yaw: a + Math.PI };
+});
+/** AULA RITUAL: altar di pusat, sosok berjubah mengelilinginya, tungku api, dan batu berdiri bersimbol */
+export const ALTAR = { x: ROOMS.ritual.x, z: ROOMS.ritual.z };
+export const CULTISTS = ring8(ROOMS.ritual, 10, 7.2, Math.PI / 10);
+export const BRAZIERS: Prop[] = [[-11, -8], [11, -8], [-11, 8], [11, 8]].map(([x, z]) => ({ x: ALTAR.x + x, z: ALTAR.z + z, yaw: 0 }));
+export const MONOLITHS: Prop[] = [[-16, -4], [-16, 4], [16, -4], [16, 4], [-5, -13], [5, -13], [-5, 13], [5, 13]].map(([x, z]) => ({ x: ALTAR.x + x, z: ALTAR.z + z, yaw: Math.atan2(-x, -z) }));
+/** BALAI MANEKIN: podium berderet di empat baris, menghadap lorong tengah; satu patung raksasa di pusatnya */
+export const GIANT = { x: ROOMS.mannequins.x, z: ROOMS.mannequins.z };
+export const PODIUMS: Prop[] = [-10, -4, 4, 10].flatMap((z) => [-18, -12, -6, 0, 6, 12, 18].filter((x) => x || Math.abs(z) > 4).map((x) => ({ x: GIANT.x + x, z: GIANT.z + z, yaw: z < 0 ? 0 : Math.PI })));
+/** AULA CERMIN: dua baris cermin tinggi dua sisi, dan cermin di dinding utara & selatan di antara pintu */
+export const MIRROR_ROWS = [-6, 6].map((z) => ROOMS.mirrors.z + z);
+export const MIRROR_X = [-19, -15, -11, -7, -3, 3, 7, 11, 15, 19].map((x) => ROOMS.mirrors.x + x);
+const cellX = (k: number) => TUNNEL_X0 + (3 * k + 2) * TILE;
+export const WALL_MIRRORS = { north: [21, 23, 25, 27, 28].map(cellX), south: [20, 22, 23, 25, 27, 28].map(cellX) };
+
+/** ubin yang tertutup benda besar: panah misi dan hantu mengitarinya */
+const blocked = new Uint8Array(TX * TZ);
+for (const p of [ALTAR, { x: ALTAR.x - 2, z: ALTAR.z }, { x: ALTAR.x + 2, z: ALTAR.z }, ...CULTISTS, ...BRAZIERS, ...MONOLITHS, ...PODIUMS,
+  ...[-2, 0, 2].flatMap((x) => [-2, 0, 2].map((z) => ({ x: GIANT.x + x, z: GIANT.z + z }))), ...MIRROR_ROWS.flatMap((z) => MIRROR_X.map((x) => ({ x, z })))]) {
+  blocked[Math.floor((p.z - TUNNEL_Z0) / TILE) * TX + Math.floor((p.x - TUNNEL_X0) / TILE)] = 1;
 }
-// jangan sampai ada ubin utuh yang hanya bertetangga dengan ubin terpotong: petunjuk arah & hantu memakai ubin utuh
-for (let k = TX; k < tiles.length - TX; k++) {
-  const near = [k - 1, k + 1, k - TX, k + TX].filter((n) => tiles[n]);
-  if (tiles[k] && !cuts[k] && near.length && near.every((n) => cuts[n])) for (const n of near) cuts[n] = 0;
-}
-export const cutOf = (i: number, j: number): number => cuts[j * TX + i];
+export const isBlocked = (i: number, j: number): boolean => blocked[j * TX + i] === 1;
 
 export const tileKind = (i: number, j: number): number => (i < 0 || j < 0 || i >= TX || j >= TZ ? 0 : tiles[j * TX + i]);
 export const tileOf = (x: number, z: number): [number, number] => [Math.floor((x - TUNNEL_X0) / TILE), Math.floor((z - TUNNEL_Z0) / TILE)];
 export const tileX = (i: number): number => TUNNEL_X0 + (i + 0.5) * TILE;
 export const tileZ = (j: number): number => TUNNEL_Z0 + (j + 0.5) * TILE;
-export function openAt(x: number, z: number): boolean {
-  const [i, j] = tileOf(x, z);
-  if (!tileKind(i, j)) return false;
-  const c = cuts[j * TX + i];
-  if (!c) return true;
-  const u = (x - TUNNEL_X0) / TILE - i, v = (z - TUNNEL_Z0) / TILE - j;
-  return (c === 1 || c === 4 ? u : 1 - u) + (c < 3 ? v : 1 - v) > 1;
-}
+export const openAt = (x: number, z: number): boolean => tileKind(...tileOf(x, z)) > 0;
 
 export function roomAt(x: number, z: number): Room | null {
   return ROOM_LIST.find((R) => x > R.x0 - 0.5 && x < R.x1 + 0.5 && z > R.z0 - 0.5 && z < R.z1 + 0.5) ?? null;
@@ -189,27 +152,14 @@ export function cellOf(x: number, z: number): number {
   return r * COLS + c;
 }
 
-/** jarak bebas dari (x,z) ke dinding searah (dx,dz) */
-export function clearance(x: number, z: number, dx: number, dz: number, max = 12): number {
-  for (let d = 0; d < max; d += 0.1) if (!openAt(x + dx * d, z + dz * d)) return d;
-  return max;
+/** tempat hantu boleh muncul & berpatroli: aula dan ruangan yang tidak aman. `yaw` = arah hadap awal */
+export const HAUNTED: { x: number; z: number; yaw: number }[] = [];
+for (const R of ROOM_LIST) if (!R.safe) for (let r = 0; r < R.h; r++) for (let c = 0; c < R.w; c++) {
+  const x = R.x0 + 1 + c * 6, z = R.z0 + 1 + r * 6;
+  if (!isBlocked(...tileOf(x, z))) HAUNTED.push({ x, z, yaw: 0 });
 }
-/** satu titik di sumbu terowongan utama: `dx,dz` = arah ke timur; `l`,`r` = jarak ke dinding kiri & kanan */
-export interface Sample { x: number; z: number; dx: number; dz: number; l: number; r: number }
-/** titik tiap ±3 m di sepanjang terowongan utama */
-export const PATH: Sample[] = [];
-for (let k = 3, run = 3; k < MAIN.length - 3; k++) {
-  run += Math.hypot(MAIN[k][0] - MAIN[k - 1][0], MAIN[k][1] - MAIN[k - 1][1]);
-  if (run < 3) continue;
-  run = 0;
-  const [x, z] = MAIN[k], ax = MAIN[k + 2][0] - MAIN[k - 2][0], az = MAIN[k + 2][1] - MAIN[k - 2][1], L = Math.hypot(ax, az), dx = ax / L, dz = az / L;
-  PATH.push({ x, z, dx, dz, l: clearance(x, z, dz, -dx), r: clearance(x, z, -dz, dx) });
-}
-/** tempat hantu boleh muncul & berpatroli: terowongan utama + ruangan yang tidak aman. `yaw` = arah hadap awal */
-export const HAUNTED: { x: number; z: number; yaw: number }[] = PATH.filter((_, k) => k % 2 === 0).map((p) => ({ x: p.x, z: p.z, yaw: Math.atan2(p.dx, p.dz) }));
-for (const R of ROOM_LIST) if (!R.safe) for (let r = 0; r < R.h; r++) for (let c = 0; c < R.w; c++) HAUNTED.push({ x: R.x0 + 2 + c * 6, z: R.z0 + 2 + r * 6, yaw: 0 });
 
-/** jarak jalan kaki (dalam ubin) dari (x,z) ke semua ubin; -1 = tidak terjangkau, di luar batas, atau pojok miring */
+/** jarak jalan kaki (dalam ubin) dari (x,z) ke semua ubin; -1 = tidak terjangkau, di luar batas, atau tertutup benda besar */
 export function distanceField(x: number, z: number, max = Infinity, out = new Int16Array(TX * TZ)): Int16Array {
   out.fill(-1);
   const [si, sj] = tileOf(x, z);
@@ -219,7 +169,7 @@ export function distanceField(x: number, z: number, max = Infinity, out = new In
   for (let h = 0; h < q.length; h++) {
     const a = q[h], d = out[a];
     if (d >= max) break;
-    for (const n of [a + 1, a - 1, a + TX, a - TX]) if (tiles[n] && !cuts[n] && out[n] < 0) { out[n] = d + 1; q.push(n); }
+    for (const n of [a + 1, a - 1, a + TX, a - TX]) if (tiles[n] && !blocked[n] && out[n] < 0) { out[n] = d + 1; q.push(n); }
   }
   return out;
 }
@@ -231,19 +181,26 @@ export function canSee(ax: number, az: number, bx: number, bz: number): boolean 
   return true;
 }
 
-/** tempat lilin untuk menyalakan ulang lilin: sudut ruangan yang jauh dari pintu + sepanjang dinding terowongan */
+/** bisa dilewati lurus dari a ke b tanpa menyenggol dinding atau benda besar (selebar badan pemain) */
+export function walkable(ax: number, az: number, bx: number, bz: number): boolean {
+  const L = Math.hypot(bx - ax, bz - az) || 1, sx = ((bz - az) / L) * 0.5, sz = (-(bx - ax) / L) * 0.5, n = Math.ceil(L / 0.4);
+  for (let k = 1; k <= n; k++) for (const e of [-1, 1]) {
+    const x = ax + ((bx - ax) * k) / n + e * sx, z = az + ((bz - az) * k) / n + e * sz;
+    if (!openAt(x, z) || isBlocked(...tileOf(x, z))) return false;
+  }
+  return true;
+}
+
+/** tempat lilin untuk menyalakan ulang lilin: sudut ruangan yang jauh dari pintu, dan dinding utara & selatan aula di antara pintu */
 export const STANDS: { x: number; z: number }[] = [];
 for (const R of ROOM_LIST) {
+  if (isHall(R)) {
+    for (const k of [R.c + 2, R.c + R.w / 2 | 0, R.c + R.w - 2]) for (const z of [R.z0 + 1, R.z1 - 1]) STANDS.push({ x: tileX(3 * k), z });
+    continue;
+  }
   const z = R.r > 8 ? R.z1 - 1 : R.z0 + 1;
   STANDS.push({ x: R.x0 + 1, z });
   if (R.w * R.h >= 9) STANDS.push({ x: R.x1 - 1, z });
-}
-for (let k = 3, last = -9; k < PATH.length - 2; k++) {
-  // tiap ±24 m, bergantian di dinding kiri dan kanan, tidak di mulut lorong
-  const p = PATH[k], side = STANDS.length % 2 ? 1 : -1, w = side < 0 ? p.l : p.r;
-  if (k - last < 8 || w > 3.4) continue;
-  last = k;
-  STANDS.push({ x: p.x - side * p.dz * (w - 0.75), z: p.z + side * p.dx * (w - 0.75) });
 }
 
 /** lempeng bergambar di depan pintu rahasia Perpustakaan, urut: bulan, bintang, matahari, mata */

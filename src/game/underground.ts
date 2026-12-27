@@ -7,6 +7,7 @@ import type { CapsuleController } from '../engine/physics';
 import type { City } from '../world/city';
 import { isUnder } from '../world/zones';
 import { GATES, SECRETS, STANDS, TUNNEL_Y, canSee, cellOf, roomAt, type Gate, type SecretId } from '../world/tunnelMap';
+import { MOOD } from '../world/halls';
 import type { Hud } from '../ui/hud';
 import type { Remotes } from './remotes';
 import { GHOST_NAME, Ghosts, type GhostEvent } from './ghosts';
@@ -52,6 +53,9 @@ export class Underground {
   private light = new THREE.PointLight('#ffb35c', 0, 14, 1.5);
   /** cahaya tempat lilin terdekat */
   private lamp = new THREE.PointLight('#ff9d45', 0, 12, 1.6);
+  /** cahaya khas aula tempat pemain berada */
+  private mood = new THREE.PointLight('#ff3b1a', 0, 25, 1.4);
+  private fogTo = new THREE.Color();
   private candle = new THREE.Group();
   private flame: THREE.Mesh;
   private others: THREE.Mesh[] = [];
@@ -82,7 +86,7 @@ export class Underground {
     this.candle.add(wax, this.flame);
     this.candle.visible = false;
     d.scene.add(this.candle);
-    for (const l of [this.light, this.lamp]) { l.visible = false; d.scene.add(l); }
+    for (const l of [this.light, this.lamp, this.mood]) { l.visible = false; d.scene.add(l); }
     d.root.insertAdjacentHTML('beforeend', '<div id="cave-vignette"></div><div id="cave-fade"></div>');
     this.vignette = d.root.querySelector('#cave-vignette')!;
     this.fade = d.root.querySelector('#cave-fade')!;
@@ -109,7 +113,7 @@ export class Underground {
     this.under = under;
     d.city.group.visible = !under;
     d.city.tunnel.group.visible = under;
-    for (const l of [this.light, this.lamp]) l.visible = under;
+    for (const l of [this.light, this.lamp, this.mood]) l.visible = under;
     this.candle.visible = under;
     this.meter.style.display = under ? '' : 'none';
     this.vignette.classList.toggle('on', under);
@@ -217,7 +221,7 @@ export class Underground {
 
   /** dipanggil sebelum gerak pemain. `paused` = dialog atau panel terbuka, hantu ikut diam */
   update(dt: number, t: number, paused: boolean): void {
-    const { body, hud } = this.d, p = body.position;
+    const { d } = this, { body, hud } = d, p = body.position;
     if (this.move) {
       this.move.t += dt;
       if (!this.move.done && this.move.t > 0.45) { this.move.done = true; this.move.go(); }
@@ -257,7 +261,7 @@ export class Underground {
     if (!paused && !this.locked && !R?.safe) this.wax = Math.max(0, this.wax - dt / CANDLE_SECONDS);
     this.dim = Math.max(0, this.dim - dt / 3);
     let best = -1, bd = Infinity;
-    STANDS.forEach((s, i) => { const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < bd) { bd = d; best = i; } });
+    STANDS.forEach((s, i) => { const q = Math.hypot(s.x - p.x, s.z - p.z); if (q < bd) { bd = q; best = i; } });
     if (bd < 2.6 && !this.locked) {
       if (this.standAt !== best || this.wax < 0.9) {
         if (this.wax < 0.97) { audio.sfx('match'); hud.toast('🕯️ Your candle is bright again. <span class="opacity-70">Lilinmu terang lagi.</span>', 2400); }
@@ -274,7 +278,18 @@ export class Underground {
       this.lampOn = THREE.MathUtils.damp(this.lampOn, bd < 24 && canSee(p.x, p.z, s.x, s.z) ? 1 : 0, 7, dt);
       this.lamp.intensity = 9 * this.lampOn * (0.9 + 0.1 * Math.sin(t * 9 + best) * Math.sin(t * 5.3));
     }
-    this.d.city.tunnel.flames.color.setHSL(0.105, 1, 0.68 + 0.07 * Math.sin(t * 11));
+    d.city.tunnel.flames.color.setHSL(0.105, 1, 0.68 + 0.07 * Math.sin(t * 11));
+
+    // ---------- suasana aula: warna kabut dan cahayanya berganti perlahan ----------
+    const halls = d.city.tunnel.halls, fog = d.scene.fog as THREE.Fog;
+    halls.update(dt, t, p, d.camera, fog, (s, v) => { if (!paused) audio.sfx(s, v); });
+    const M = halls.hall && MOOD[halls.hall], k = 1 - Math.exp(-dt * 1.8);
+    fog.color.lerp(this.fogTo.set(M ? M.fog : '#000000'), k);
+    fog.near += ((M ? M.near : 5) - fog.near) * k;
+    fog.far += ((M ? M.far : 27) - fog.far) * k;
+    if (M) { this.mood.position.set(M.x, M.y, M.z); this.mood.color.set(M.light); this.mood.distance = M.reach; }
+    const flicker = M ? 1 - M.flicker * (0.5 + 0.5 * Math.sin(t * 8.3) * Math.sin(t * 3.1 + 1)) : 1;
+    this.mood.intensity = THREE.MathUtils.damp(this.mood.intensity, M ? M.power * flicker : 0, 5, dt);
 
     // ---------- hantu ----------
     if (!paused && !this.locked) this.ghosts.update(dt, p, this.onGhost);
@@ -296,6 +311,11 @@ export class Underground {
     this.meter.querySelector<HTMLElement>('i')!.style.width = `${pct}%`;
     this.meter.querySelector('.pct')!.textContent = `${pct}%`;
     this.meter.classList.toggle('low', this.wax < 0.25);
+  }
+
+  /** pantulan di Aula Cermin, digambar tepat sebelum bingkai utama */
+  reflect(renderer: THREE.WebGLRenderer, high: boolean, dt: number): void {
+    if (this.under) this.d.city.tunnel.halls.reflect(renderer, this.d.scene, this.d.camera, high, dt);
   }
 
   /** dipanggil setelah animasi Wira: tangan kanan mengangkat lilin */

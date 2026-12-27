@@ -31,6 +31,8 @@ export class Hud {
   private advance: (() => void) | null = null;
   private choiceHandler: ((i: number) => void) | null = null;
   onSpeak: (text: string, seed: number) => void = () => {};
+  /** sebuah kalimat mulai diucapkan `who` */
+  onLine: (who: string, text: string) => void = () => {};
   onUiClick: () => void = () => {};
 
   constructor(root: HTMLElement) {
@@ -62,9 +64,10 @@ export class Hud {
           <button class="icon-btn" id="btn-wardrobe" title="Wardrobe (B)" aria-label="Wardrobe">${ICON.shirt}</button>
           <button class="icon-btn" id="btn-notebook" title="Notebook (N)" aria-label="Notebook">${ICON.book}</button>
           <button class="icon-btn" id="btn-map" title="Map (M)" aria-label="Map">${ICON.map}</button>
-          <button class="icon-btn" id="btn-cam" title="Front view (V)" aria-label="Front view"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1d1a2b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+          <button class="icon-btn" id="btn-dance" title="Dance · Joget (J)" aria-label="Dance" aria-expanded="false" aria-controls="dance-menu"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1d1a2b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4" r="2.2"/><path d="M5 5l4 4h6l4-4M12 9l-1 5 4 3-1 5M11 14l-5 2 1 5"/></svg></button>
           <button class="icon-btn" id="btn-settings" title="Settings" aria-label="Settings">${ICON.gear}</button>
         </div>
+        <div class="paper pointer-events-auto" id="dance-menu" role="group" aria-label="Gaya joget" hidden></div>
         <div class="pointer-events-auto" id="prompt" style="display:none"></div>
         <div class="absolute right-24 bottom-6 flex gap-3 pointer-events-auto" id="touch-btns" style="display:none">
           <button class="icon-btn" id="btn-ride" style="display:none" aria-label="Vehicle" title="Vehicle (G)">${ICON.car}<span class="kbd">G</span></button>
@@ -93,6 +96,16 @@ export class Hud {
       if (opt && this.choiceHandler) { this.choiceHandler(Number(opt.dataset.opt)); return; }
       if (this.advance && !this.choiceHandler) this.advance();
     });
+  }
+
+  /** daftar gaya joget; `on` = gaya yang sedang dimainkan */
+  setDance(open: boolean, styles: { id: string; name: string; note: string }[], on: string | null): void {
+    const m = this.get('dance-menu');
+    m.hidden = !open;
+    if (open) m.innerHTML = `<div class="font-head text-[20px] leading-none">Dance! <span class="opacity-70 text-[16px]">Pilih gaya joget</span></div><div class="dance-list">${styles.map((s) => `<button class="ink-btn${s.id === on ? ' primary' : ''}" data-dance="${s.id}" title="${s.note}" aria-pressed="${s.id === on}">${s.name}</button>`).join('')}${on ? '<button class="ink-btn" data-dance="">Berhenti</button>' : ''}</div>`;
+    const b = this.get('btn-dance');
+    b.classList.toggle('on', open || !!on);
+    b.setAttribute('aria-expanded', String(open));
   }
 
   get(id: string): HTMLElement { return this.el[id] ?? document.getElementById(id)!; }
@@ -210,6 +223,7 @@ export class Hud {
     for (const line of lines) {
       const s = sp(line);
       this.renderLine(s, line, `<div class="text-right text-[15px] opacity-60 mt-1">tap / E ▸</div>`);
+      this.onLine(s.name, line[0]);
       if (autoVoice) this.onSpeak(line[0], s.seed);
       await new Promise<void>((res) => { this.advance = () => { this.onUiClick(); res(); }; });
     }
@@ -238,6 +252,7 @@ export class Hud {
       this.renderLine(s, q, `${feedback}${head}<div class="say-list">${btns}</div>`);
     };
     render();
+    this.onLine(s.name, q[0]);
     if (autoVoice) this.onSpeak(q[0], s.seed);
     await new Promise<void>((resolve) => {
       const handler = (i: number) => {
@@ -247,6 +262,7 @@ export class Hud {
         const said = fmt(o.t);
         if (ans) {
           this.renderLine(ans.who, [said, 'Jawaban ' + ans.who.name], `<div class="text-right text-[15px] opacity-60 mt-1">…</div>`);
+          this.onLine(ans.who.name, said);
           if (autoVoice) this.onSpeak(said, ans.who.seed);
           ans.onSay?.(said);
         }
@@ -255,6 +271,7 @@ export class Hud {
             onRight(o, tries === 1);
             resolve();
           } else {
+            this.onLine(s.name, o.r[0]);
             onWrong(o);
             render(`<div class="card mt-2 text-[17px]" style="background:#fff1f0"><b>${esc(s.name)}:</b> ${esc(o.r[0])}<div class="text-[15px] italic opacity-70">${esc(o.r[1])}</div></div>`, i);
             this.choiceHandler = handler;

@@ -13,6 +13,13 @@ export const curve = {
 
 export const outlineParams = {
   uOutlineWidth: { value: 0.0042 },
+  uOutlineNear: { value: 3 },
+};
+/** garis tepi karakter lebih tebal daripada bangunan (gaya Klasik) */
+export const characterOutlineParams = {
+  uOutlineWidth: { value: 0.0058 },
+  /** jarak minimum yang dihitung: kecil = garis tidak menebal saat kamera sangat dekat */
+  uOutlineNear: { value: 0.5 },
 };
 
 export const time = { value: 0 };
@@ -63,6 +70,7 @@ const PATCH_FRAG = /* glsl */ `
 const OUTLINE_HEAD = /* glsl */ `
 attribute vec3 outlineNormal;
 uniform float uOutlineWidth;
+uniform float uOutlineNear;
 `;
 
 const CURVED_PROJECT = /* glsl */ `
@@ -90,7 +98,7 @@ vec4 cwPos = modelMatrix * mvPosition;
   if ( oLen > 0.0001 ) {
     vec3 wN = normalize( mat3( modelMatrix ) * oN );
     float camD = min( distance( cwPos.xyz, cameraPosition ), 32.0 );
-    cwPos.xyz += wN * uOutlineWidth * ( camD + 3.0 ) * min( oLen, 1.0 );
+    cwPos.xyz += wN * uOutlineWidth * ( camD + uOutlineNear ) * min( oLen, 1.0 );
   }
 #endif
 vec2 cDelta = cwPos.xz - uCurveCenter.xz;
@@ -99,20 +107,38 @@ mvPosition = viewMatrix * cwPos;
 gl_Position = projectionMatrix * mvPosition;
 `;
 
-/** Pasang shader dunia melengkung (dan opsional outline inverted hull) ke material bawaan. */
+/**
+ * Cahaya tepi (Fresnel rim light): garis putih tegas di pinggiran tubuh,
+ * lebih kuat di sisi yang menghadap matahari dan di bagian atas.
+ */
 const RIM_FRAG = /* glsl */ `
 {
-  // rim light anime: tepi terang tegas di sisi yang membelakangi kamera
   vec3 rimN = normalize( normal );
   float rimF = 1.0 - abs( dot( rimN, normalize( vViewPosition ) ) );
-  outgoingLight += vec3( 1.0, 0.96, 0.9 ) * smoothstep( 0.62, 0.78, rimF ) * 0.16;
+  float rimL = 0.5;
+  #if NUM_DIR_LIGHTS > 0
+    rimL = smoothstep( -0.35, 0.55, dot( rimN, directionalLights[ 0 ].direction ) );
+    rimL *= min( 1.0, dot( directionalLights[ 0 ].color, vec3( 0.25 ) ) );
+  #endif
+  outgoingLight += vec3( 1.0, 0.985, 0.95 ) * smoothstep( 0.66, 0.74, rimF ) * ( 0.05 + 0.33 * rimL );
 }
 #include <opaque_fragment>
 `;
 
-export function patchCurved<T extends THREE.Material>(mat: T, isOutline = false, patches = false, rim = false): T {
+/** ramp berwarna (RGB): bayangan boleh berona, tidak hanya lebih gelap */
+const COLOR_RAMP = /* glsl */ `
+uniform sampler2D gradientMap;
+vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
+  return texture2D( gradientMap, vec2( dot( normal, lightDirection ) * 0.5 + 0.5, 0.0 ) ).rgb;
+}
+`;
+
+/** Pasang shader dunia melengkung (dan opsional outline inverted hull) ke material bawaan. */
+export function patchCurved<T extends THREE.Material>(mat: T, isOutline = false, patches = false, rim = false, line = outlineParams): T {
   mat.onBeforeCompile = (shader) => {
-    if (rim) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', RIM_FRAG);
+    if (rim) shader.fragmentShader = shader.fragmentShader
+      .replace('#include <gradientmap_pars_fragment>', COLOR_RAMP)
+      .replace('#include <opaque_fragment>', RIM_FRAG);
     if (patches) {
       shader.defines = { ...(shader.defines ?? {}), WIRDAN_PATCHES: '' };
       shader.fragmentShader = shader.fragmentShader
@@ -123,7 +149,8 @@ export function patchCurved<T extends THREE.Material>(mat: T, isOutline = false,
     shader.uniforms.uCurveCenter = curve.uCurveCenter;
     let head = CURVE_HEAD;
     if (isOutline) {
-      shader.uniforms.uOutlineWidth = outlineParams.uOutlineWidth;
+      shader.uniforms.uOutlineWidth = line.uOutlineWidth;
+      shader.uniforms.uOutlineNear = line.uOutlineNear;
       head += OUTLINE_HEAD;
       shader.defines = { ...(shader.defines ?? {}), WIRDAN_OUTLINE: '' };
     }
@@ -135,7 +162,7 @@ export function patchCurved<T extends THREE.Material>(mat: T, isOutline = false,
   return mat;
 }
 
-/** Gradient map 3-4 tingkat untuk efek cel-shading. */
+/** Gradient map abu-abu untuk dunia, efek cel-shading. */
 export function makeGradientMap(tones: number[] = [70, 150, 255]): THREE.DataTexture {
   const data = new Uint8Array(tones);
   const tex = new THREE.DataTexture(data, tones.length, 1, THREE.RedFormat);
@@ -146,36 +173,68 @@ export function makeGradientMap(tones: number[] = [70, 150, 255]): THREE.DataTex
   return tex;
 }
 
+/**
+ * Ramp karakter: 3 tangga warna tegas (bayangan dalam → bayangan hangat → terang).
+ * Disimpan 64 piksel supaya letak batasnya bisa diatur dan tepinya tidak bergerigi.
+ */
+type RGB = [number, number, number];
+export interface ToonRamp { deep: RGB; warm: RGB; light: RGB; /** batas pita, 0 = membelakangi cahaya, 1 = menghadap cahaya */ a: number; b: number }
+export const RAMPS: Record<'comic' | 'classic', ToonRamp> = {
+  comic: { deep: [58, 38, 74], warm: [150, 112, 118], light: [255, 255, 255], a: 0.3, b: 0.56 },
+  classic: { deep: [70, 52, 84], warm: [158, 124, 122], light: [255, 255, 255], a: 0.3, b: 0.55 },
+};
+const RAMP_N = 64;
+export const characterRamp = (() => {
+  const tex = new THREE.DataTexture(new Uint8Array(RAMP_N * 4), RAMP_N, 1, THREE.RGBAFormat);
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  return tex;
+})();
+export function setCharacterRamp(r: ToonRamp): void {
+  const d = characterRamp.image.data as Uint8Array;
+  for (let i = 0; i < RAMP_N; i++) {
+    const t = (i + 0.5) / RAMP_N;
+    d.set([...(t < r.a ? r.deep : t < r.b ? r.warm : r.light), 255], i * 4);
+  }
+  characterRamp.needsUpdate = true;
+}
+setCharacterRamp(RAMPS.classic);
+
 export const gradientMap = makeGradientMap([95, 170, 255]);
-export const softGradient = makeGradientMap([120, 190, 235, 255]);
 
 /** Ganti tingkat terang cel-shading: 'comic' = dua nada datar, 'classic' = 3-4 nada. */
 export function setToonStyle(style: 'comic' | 'classic'): void {
-  const set = (t: THREE.DataTexture, v: number[]) => { (t.image.data as Uint8Array).set(v); t.needsUpdate = true; };
-  if (style === 'comic') { set(gradientMap, [178, 255, 255]); set(softGradient, [182, 255, 255, 255]); }
-  else { set(gradientMap, [95, 170, 255]); set(softGradient, [120, 190, 235, 255]); }
+  (gradientMap.image.data as Uint8Array).set(style === 'comic' ? [178, 255, 255] : [95, 170, 255]);
+  gradientMap.needsUpdate = true;
+  setCharacterRamp(RAMPS[style]);
 }
 
 /** Material toon utama (palet atlas + gradient map + curved world). */
-export function createToonMaterial(opts: { flat?: boolean; soft?: boolean; rim?: boolean } = {}): THREE.MeshToonMaterial {
+export function createToonMaterial(opts: { flat?: boolean; character?: boolean; map?: THREE.Texture } = {}): THREE.MeshToonMaterial {
   const mat = new THREE.MeshToonMaterial({
-    map: palette.texture,
-    gradientMap: opts.soft ? softGradient : gradientMap,
+    map: opts.map ?? palette.texture,
+    gradientMap: opts.character ? characterRamp : gradientMap,
   });
-  return patchCurved(mat, false, !!opts.flat, !!opts.rim);
+  if (opts.character) mat.userData.character = true; // pass komik memakai aturan garis tinta karakter
+  return patchCurved(mat, false, !!opts.flat, !!opts.character);
 }
 
 /** Material garis tepi: mesh duplikat sisi belakang berwarna gelap. */
-export function createOutlineMaterial(color = '#1d1a2b'): THREE.MeshBasicMaterial {
+export function createOutlineMaterial(color = '#1d1a2b', line = outlineParams): THREE.MeshBasicMaterial {
   const mat = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
-  return patchCurved(mat, true);
+  return patchCurved(mat, true, false, false, line);
 }
 
 export const sharedMaterials = {
   world: createToonMaterial({ flat: true }),
-  character: createToonMaterial({ soft: true, rim: true }),
+  character: createToonMaterial({ character: true }),
   outline: createOutlineMaterial(),
+  characterOutline: createOutlineMaterial('#1d1a2b', characterOutlineParams),
 };
+/** tampilkan / sembunyikan garis tepi hull (dunia + karakter) */
+export function showOutlines(on: boolean): void {
+  sharedMaterials.outline.visible = sharedMaterials.characterOutline.visible = on;
+}
 
 /**
  * Hitung atribut `outlineNormal` (normal dirata-rata per posisi) supaya

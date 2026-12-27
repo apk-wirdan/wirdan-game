@@ -25,6 +25,12 @@ class Voice {
   private platform: ClaudeTTS | null = null;
   private browserVoices: SpeechSynthesisVoice[] = [];
   speaking = false;
+  private line = { who: '', until: 0 };
+
+  /** kalimat baru tampil di dialog: mulut pembicaranya bergerak selama kira-kira waktu mengucapkannya */
+  say(who: string, text: string): void { this.line = { who, until: performance.now() + Math.min(6000, 350 + text.length * 55) }; }
+  /** nama pembicara yang mulutnya sedang bergerak */
+  get mouth(): string { return performance.now() < this.line.until || this.speaking ? this.line.who : ''; }
 
   constructor() {
     const load = () => {
@@ -39,6 +45,11 @@ class Voice {
   get available(): boolean { return !!this.platform || 'speechSynthesis' in window; }
 
   stop(): void {
+    this.line.until = 0;
+    this.hush();
+  }
+
+  private hush(): void {
     try { this.platform?.stop(); } catch { /* abaikan */ }
     if ('speechSynthesis' in window) speechSynthesis.cancel();
     this.speaking = false;
@@ -47,7 +58,7 @@ class Voice {
 
   /** voiceSeed: angka per-NPC supaya tiap warga punya suara berbeda */
   async speak(text: string, voiceSeed = 0, slow = false): Promise<void> {
-    this.stop();
+    this.hush();
     const clean = text.replace(/[*_]/g, '');
     this.speaking = true;
     audio.duck(true);

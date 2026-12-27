@@ -1,3 +1,4 @@
+import { DANCES } from './engine/dance';
 import './style.css';
 import * as THREE from 'three';
 import { buildCity } from './world/city';
@@ -5,12 +6,14 @@ import { createSky, createClouds } from './world/environment';
 import { PhysicsWorld, CapsuleController } from './engine/physics';
 import { Input } from './engine/input';
 import { buildCharacter, Animator } from './engine/character';
-import { curve, time, sharedMaterials, setToonStyle } from './engine/materials';
+import { upgradeCharacter } from './engine/models';
+import { BodyMotion } from './engine/motion';
+import { curve, time, showOutlines, setToonStyle } from './engine/materials';
 import { ComicPipeline } from './engine/comic';
 import { audio } from './engine/audio';
 import { voice } from './engine/voice';
 import { Hud, ICON, esc } from './ui/hud';
-import { spawnNpcs } from './game/npcs';
+import { NpcActor, spawnNpcs, upgradeNpcs } from './game/npcs';
 import { Game, type PlayerApi } from './game/game';
 import { saves, newSave, type SaveState } from './game/state';
 import { WIRA_LOOK, dressWira } from './game/outfit';
@@ -96,7 +99,7 @@ async function boot(hotData: unknown) {
   const applyStyle = () => {
     comicOn = saves.state.settings.style !== 'classic';
     setToonStyle(comicOn ? 'comic' : 'classic');
-    sharedMaterials.outline.visible = !comicOn;           // garis tinta diganti pass post-processing
+    showOutlines(!comicOn);           // garis tinta diganti pass post-processing
     clouds.visible = !comicOn;                           // awan dilukis di shader langit
     skyU.uComic.value = comicOn ? 1 : 0;
     skyU.uTop.value.set(comicOn ? '#5ccfd0' : '#3d9ee0');
@@ -125,8 +128,8 @@ async function boot(hotData: unknown) {
   function talkKey(): string { return saves.state.settings.keys === 'wasd' ? 'E' : 'F'; }
   function keysText(): string {
     return saves.state.settings.keys === 'wasd'
-      ? 'WASD/panah = jalan · Shift = lari · Spasi = lompat · E = bicara · G = kendaraan · seret mouse = kamera'
-      : 'Panah = jalan · A/D = putar kamera (160° saat jalan, 360° saat diam) · V = lihat depan Wira · S/E = kamera turun/naik · F = bicara · Shift = lari · Spasi = lompat · G = kendaraan';
+      ? 'WASD/panah = jalan · Shift = lari · Spasi = lompat · E = bicara · G = kendaraan · J = joget · seret mouse = kamera'
+      : 'Panah = jalan · A/D = putar kamera (160° saat jalan, 360° saat diam) · V = lihat depan Wira · S/E = kamera turun/naik · F = bicara · Shift = lari · Spasi = lompat · G = kendaraan · J = joget';
   }
   const applyKeys = () => {
     input.scheme = saves.state.settings.keys === 'wasd' ? 'wasd' : 'asde';
@@ -167,6 +170,7 @@ async function boot(hotData: unknown) {
   const wira = buildCharacter(WIRA_LOOK, true);
   scene.add(wira.root);
   const anim = new Animator(wira.root);
+  const motion = new BodyMotion(wira);
   anim.play('Idle', 0);
   const body = new CapsuleController(world);
   /** posisi tersimpan, atau alun-alun (sedikit acak agar pemain baru tidak bertumpuk) */
@@ -243,7 +247,7 @@ async function boot(hotData: unknown) {
   let riding: { ride: Ride; run: RideRun } | null = null;
   const player: PlayerApi = {
     position: body.position,
-    give() { giveTimer = 1.15; anim.play('Interact', 0.15, true); },
+    give() { giveTimer = 1.15; wira.face.smile(1.8); anim.play('Interact', 0.15, true); },
     talk() { talkTimer = 1.6; },
     setCarrying(n) { carrying = n; },
     teleport(x, z) { body.position.set(x, world.groundAt(x, z) + 0.35, z); body.velocity.set(0, 0, 0); },
@@ -281,6 +285,8 @@ async function boot(hotData: unknown) {
   const game = new Game(hud, npcs, player, city, scene);
   const input = new Input(canvas, document.getElementById('joy-base')!, document.getElementById('joy-knob')!);
   hud.setTouch(input.isTouch);
+  hud.onLine = (who, text) => voice.say(who, text);
+  NpcActor.speaking = () => !!voice.mouth && voice.mouth !== 'Wira';
   hud.onSpeak = (text, seed) => void voice.speak(text, seed);
   hud.onUiClick = () => audio.sfx('click');
   if (innerWidth < 700 || innerHeight < 480) hud.toggleChecklist(false);
@@ -438,12 +444,28 @@ async function boot(hotData: unknown) {
   });
   const under = cave;
 
+  // ---------- joget ----------
+  let dance: string | null = null, lastDance = DANCES[DANCES.length - 1].id, danceMenu = false;
+  const drawDance = () => hud.setDance(danceMenu, DANCES, dance);
+  const canDance = () => !riding && !driving.active && !onto && !game.busy && !hud.modalOpen && !hud.dialogOpen && !under.locked && body.onGround;
+  const setDance = (id: string | null) => {
+    if (id && !canDance()) { hud.toast('Berdiri dulu di tanah, baru joget! 🕺', 1800); return; }
+    if (id && !dance) facing = camYaw; // menghadap kamera
+    if (id) lastDance = id;
+    dance = id;
+    drawDance();
+  };
+  const nextDance = () => setDance(DANCES[(DANCES.findIndex((d) => d.id === lastDance) + 1) % DANCES.length].id);
+
   // ---------- tombol & keyboard ----------
   const openPanel = (fn: () => void) => { audio.sfx('click'); voice.stop(); fn(); };
   app.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (!started) return;
     if (game.handleHudClick(t)) return;
+    const pick = t.closest<HTMLElement>('[data-dance]')?.dataset.dance;
+    if (pick !== undefined) { audio.sfx('click'); if (!pick || innerWidth <= 640) danceMenu = false; // di HP menu menutupi Wira
+      setDance(pick || null); return; }
     const id = (t.closest('button') as HTMLElement | null)?.id;
     switch (id) {
       case 'btn-list': hud.toggleChecklist(); audio.sfx('click'); break;
@@ -451,7 +473,7 @@ async function boot(hotData: unknown) {
       case 'btn-wardrobe': openPanel(() => game.openWardrobe()); break;
       case 'btn-notebook': openPanel(() => game.openNotebook()); break;
       case 'btn-map': openPanel(() => game.openMap()); break;
-      case 'btn-cam': if (!riding && !driving.active && !onto) toggleFrontView(); break;
+      case 'btn-dance': danceMenu = !danceMenu; audio.sfx('click'); drawDance(); break;
       case 'btn-settings': openPanel(() => game.openSettings(applyQuality)); break;
       case 'prompt-btn': case 'btn-act': input.pressAct(); break;
       case 'btn-ride': toggleVehicle(); break;
@@ -472,6 +494,7 @@ async function boot(hotData: unknown) {
     if (k === 'b') openPanel(() => game.openWardrobe());
     if (k === 'n') openPanel(() => game.openNotebook());
     if (k === 'm') openPanel(() => game.openMap());
+    if (k === 'j') nextDance();
     if (k === 'g') toggleVehicle();
     if (k === 'h') invite();
     if (k === 'y') hud.answer?.(true);
@@ -751,6 +774,7 @@ async function boot(hotData: unknown) {
       if (body.velocity.y <= 0.5 && Math.hypot(body.position.x - tr.x, body.position.z - tr.z) < tr.r && Math.abs(body.feetY - tr.top) < 0.3) {
         body.velocity.y = 15;
         body.onGround = false;
+        motion.kick(-4);
         audio.sfx('boing');
         void game.onActivity('trampoline');
       }
@@ -776,6 +800,7 @@ async function boot(hotData: unknown) {
       }
       wira.root.rotation.y = facing;
       wira.root.position.set(body.position.x, body.position.y - body.radius, body.position.z);
+      if (dance && (mag > 0.05 || !body.onGround || giveTimer > 0 || slideT > 0 || talkTimer > 0 || !canDance())) { danceMenu = false; setDance(null); }
       giveTimer -= dt;
       slideT -= dt;
       talkTimer -= dt;
@@ -783,6 +808,7 @@ async function boot(hotData: unknown) {
       else if (slideT > 0) anim.play('Sit', 0.12);
       else if (talkTimer > 0) anim.play('Talk', 0.2);
       else if (!body.onGround && !wasGround && body.velocity.y !== 0) { if (anim.current !== 'Jump') anim.play('Jump', 0.12); }
+      else if (dance) { anim.play(dance, 0.25); wira.face.smile(0.3); }
       else if (speedNow > 4.6) { anim.play('Run', 0.2); anim.speed(speedNow / 7.4); }
       else if (speedNow > 0.4) { anim.play('Walk', 0.2); anim.speed(Math.max(0.6, speedNow / 3.5)); }
       else anim.play('Idle', 0.3);
@@ -860,6 +886,10 @@ async function boot(hotData: unknown) {
     }
     remotes.update(dt, body.position);
     if (onto) rideAlong();
+    // gerak lentur & wajah Wira
+    motion.update(dt, body.onGround || !!riding || !!onto || driving.active || slideT > 0);
+    wira.face.near(true);
+    wira.face.update(dt, voice.mouth === 'Wira');
     markParked();
     net.update();
     game.cameraYaw = camYaw;
@@ -915,6 +945,7 @@ async function boot(hotData: unknown) {
 
     saveTimer += dt;
     if (saveTimer > 10) { saveTimer = 0; game.save(); }
+    under.reflect(renderer, saves.state.settings.quality === 'high', dt);
     draw();
     guard.check(dt, under.under);
   };
@@ -928,6 +959,8 @@ async function boot(hotData: unknown) {
 
   game.refresh();
   applyQuality();
+  // model .glb dimuat setelah gambar pertama tampil: loading awal tidak bertambah
+  requestAnimationFrame(() => setTimeout(() => void upgradeCharacter(wira, 'wira', true).then(() => upgradeNpcs(npcs)), 300));
   gpuNote.onLost = () => {
     // lanjut dengan grafis ringan supaya tidak terputus lagi; pilihan ini ikut tersimpan bila halaman dimuat ulang
     saves.state.settings.quality = 'low';
@@ -939,7 +972,7 @@ async function boot(hotData: unknown) {
     hud.toast('Graphics are back, now in light mode. <span class="opacity-70">Gambar pulih; grafis diubah ke LOW. Bisa diatur lagi di ⚙️.</span>', 6000);
   };
   // hook kecil untuk pengujian otomatis / debugging dari konsol
-  (window as unknown as Record<string, unknown>).__wirdan = { guard, comic, net, remotes, city, world, body, driving, npcs, game, player, saves, traffic, cave: under, camPos: camera.position, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
+  (window as unknown as Record<string, unknown>).__wirdan = { wira, guard, comic, net, remotes, city, world, body, driving, npcs, game, player, saves, traffic, cave: under, camPos: camera.position, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
   addEventListener('pagehide', () => { if (started) { game.save(); void saves.flush(true); } });
   void ICON;
 }

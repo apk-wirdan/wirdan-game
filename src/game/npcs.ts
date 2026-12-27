@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { buildCharacter, Animator, type BuiltCharacter } from '../engine/character';
+import { faceStyleFor } from '../engine/faces';
+import { MODEL_URL, upgradeCharacter } from '../engine/models';
+import { BodyMotion } from '../engine/motion';
 import { curve } from '../engine/materials';
 import type { PhysicsWorld } from '../engine/physics';
 import type { City } from '../world/city';
 import { TUNNEL_Y } from '../world/tunnelMap';
 import { NPCS, type NpcDef } from './data/npcs';
+import { dailyLook } from './wardrobe';
 
 function markerTexture(text: string, bg: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -35,13 +39,20 @@ export class NpcActor {
   anim: Animator;
   pos = new THREE.Vector3();
   baseRy: number;
+  motion: BodyMotion;
+  /** diisi main.ts: apakah kalimat yang tampil sedang diucapkan warga ini */
+  static speaking: () => boolean = () => false;
   marker: THREE.Sprite;
   markerKind: '' | 'main' | 'side' = '';
   private talking = false;
   private yaw: number;
+  private near = false;
 
   constructor(public def: NpcDef, world: PhysicsWorld, city: City, mats: { main: THREE.SpriteMaterial; side: THREE.SpriteMaterial }) {
-    this.ch = buildCharacter(def.look);
+    // baju berganti tiap hari, tetapi warna mata orangnya tetap
+    this.ch = buildCharacter({ ...dailyLook(def.id, def.look), face: { ...def.look.face, iris: faceStyleFor(def.look).iris } });
+    this.motion = new BodyMotion(this.ch);
+    this.motion.amount = 0.7;
     let { x, z } = def;
     let ry = def.ry;
     if (def.bench && city.benches[def.bench]) {
@@ -73,6 +84,7 @@ export class NpcActor {
   }
 
   setTalking(on: boolean): void {
+    if (this.talking && !on) this.ch.face.smile(1.4);
     this.talking = on;
     if (this.def.pose === 'sit') return;
     this.anim.play(on ? 'Talk' : this.idleClip, 0.3);
@@ -80,7 +92,11 @@ export class NpcActor {
 
   update(dt: number, t: number, player: THREE.Vector3): void {
     const d = this.pos.distanceTo(player);
-    if (d < 30) this.anim.update(dt);
+    if (d < 30) { this.anim.update(dt); this.motion.update(dt, true); }
+    // wajah tajam + kedipan hanya untuk yang dekat; jarak lepas lebih jauh supaya tidak bolak-balik
+    this.near = d < (this.near ? 14 : 11);
+    this.ch.face.near(this.near);
+    if (this.near) this.ch.face.update(dt, this.talking && NpcActor.speaking());
     // menoleh ke pemain bila dekat
     let target = this.baseRy;
     if ((d < 3.2 || this.talking) && this.def.pose !== 'sit' && this.def.pose !== 'taichi') target = Math.atan2(player.x - this.pos.x, player.z - this.pos.z);
@@ -96,6 +112,11 @@ export class NpcActor {
       this.marker.position.set(this.pos.x, this.pos.y + h - drop + Math.sin(t * 3) * 0.08, this.pos.z);
     }
   }
+}
+
+/** ganti NPC penting ke model .glb (dipanggil setelah game tampil) */
+export async function upgradeNpcs(npcs: Record<string, NpcActor>): Promise<void> {
+  for (const [id, a] of Object.entries(npcs)) if (MODEL_URL[id]) await upgradeCharacter(a.ch, id);
 }
 
 export function spawnNpcs(scene: THREE.Scene, world: PhysicsWorld, city: City): Record<string, NpcActor> {

@@ -28,7 +28,7 @@ export interface SaveState {
   start?: string;
   /** bagian trowongan yang sudah dijelajahi (hex, satu bit per sel) */
   cave?: string;
-  /** denah trowongan tempat `cave` dicatat (3 = terowongan berliku) */
+  /** denah trowongan tempat `cave` dicatat (4 = tiga aula besar) */
   caveMap?: number;
   /** gerbang tempat pemain terakhir memasuki trowongan */
   caveFrom?: 'west' | 'east';
@@ -42,7 +42,7 @@ export function newSave(): SaveState {
     stats: { deliveries: 0, correct: 0, wrong: 0, hints: 0 },
     pos: null,
     settings: { music: true, voice: true, hints: true, quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high', style: 'comic', keys: 'asde' },
-    started: false, map: 2, caveMap: 3, vehicles: [], vehicle: null,
+    started: false, map: 2, caveMap: 4, vehicles: [], vehicle: null,
   };
 }
 
@@ -64,8 +64,11 @@ function migrate(raw: unknown): SaveState | null {
   }
   out.map = 2;
   // denah trowongan berubah: catatan jelajah yang lama tidak cocok lagi
-  if (s.caveMap !== 3) delete out.cave;
-  out.caveMap = 3;
+  if (s.caveMap !== 4) {
+    delete out.cave;
+    if (out.pos && out.pos[1] < -20) { out.pos = null; delete out.caveFrom; } // tersimpan di lorong yang sudah tidak ada
+  }
+  out.caveMap = 4;
   out.vehicles = Array.isArray(out.vehicles) ? out.vehicles.filter((id) => VEHICLE_BY_ID[id]) : [];
   if (!out.vehicle || !out.vehicles.includes(out.vehicle)) out.vehicle = out.vehicles[0] ?? null;
   out.owned = [...new Set([...(out.owned ?? []), ...FREE_ITEMS])];

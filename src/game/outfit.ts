@@ -5,7 +5,7 @@ import { ITEM_BY_ID, type ItemSlot } from './data/items';
 export const WIRA_LOOK: Look = {
   skin: '#eec39a', hair: '#1d1a22', hairStyle: 'shaggy', top: '#d9562b', topStyle: 'hoodie', trim: '#f1ece0',
   bottom: '#26262c', shoes: '#e9b824', shoeStyle: 'hightop', cuffs: true, headphones: '#ecebe6',
-  face: { iris: '#3b2a24', calm: true }, headScale: 0.9,
+  face: { iris: '#4a4a52', calm: true },
 };
 
 export const HAT_VARIANTS = ['cap', 'beanie', 'bucket', 'straw', 'captain', 'chef', 'beret', 'headband', 'police', 'sunhat', 'songkok', 'crown', 'cat', 'halo'] as const;
@@ -27,5 +27,7 @@ export function dressWira(ch: BuiltCharacter, equipped: Record<ItemSlot, string>
   recolorSlot(ch, 'bag', bag.color);
   for (const v of HAT_VARIANTS) setPart(ch, 'hat_' + v, hat.variant === v);
   setPart(ch, 'phones', hat.variant === 'none' || hat.variant === 'cat');
+  // rambut mengembang ditekan supaya tidak menembus topi
+  ch.bones.puff?.scale.setScalar(['none', 'cat', 'halo', 'crown', 'headband'].includes(hat.variant ?? 'none') ? 1 : 0.86);
   for (const v of BAG_VARIANTS) setPart(ch, 'bag_' + v, bag.variant === v);
 }

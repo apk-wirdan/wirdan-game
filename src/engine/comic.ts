@@ -7,8 +7,10 @@ import { palette } from './palette';
  *
  * 1) Pass warna  : scene dirender ke render target (MSAA).
  * 2) Pass geometri: setiap mesh ditukar ke material yang menulis
- *    normal (RGB) + "ID warna" palet (A), plus depth texture.
- * 3) Komposit    : garis tinta dari diskontinuitas depth / normal / ID warna,
+ *    normal (RG) + kelas karakter (B) + "ID warna" palet (A), plus depth texture.
+ *    Kelas B: 0 = dunia, 0.3–1 = karakter (makin besar makin dekat ke kamera).
+ * 3) Komposit    : garis tinta dari diskontinuitas depth / normal / ID warna.
+ *    Karakter: siluet tebal, garis dalam tipis, wajah & kulit bersih dari tinta,
  *    sedikit goyangan "digambar tangan", grading pastel kontras rendah,
  *    dan butiran kertas.
  */
@@ -20,6 +22,11 @@ uniform float uCurvature;
 uniform vec3 uCurveCenter;
 varying vec3 vN;
 varying vec2 vUv;
+#ifdef CHARACTER
+attribute float ink;
+varying float vInk;
+varying float vNear;
+#endif
 void main() {
   vUv = uv;
   #include <beginnormal_vertex>
@@ -37,6 +44,10 @@ void main() {
   vec2 cDelta = cwPos.xz - uCurveCenter.xz;
   cwPos.y -= dot( cDelta, cDelta ) * uCurvature;
   gl_Position = projectionMatrix * viewMatrix * cwPos;
+  #ifdef CHARACTER
+    vInk = ink;
+    vNear = 1.0 - smoothstep( 5.0, 26.0, gl_Position.w );
+  #endif
 }`;
 
 const GEO_FRAG = /* glsl */ `
@@ -45,6 +56,10 @@ uniform float uUsePalette;
 uniform float uId;
 varying vec3 vN;
 varying vec2 vUv;
+#ifdef CHARACTER
+varying float vInk;
+varying float vNear;
+#endif
 void main() {
   vec3 n = normalize( vN );
   if ( !gl_FrontFacing ) n = -n;
@@ -53,7 +68,12 @@ void main() {
     vec3 c = texture2D( uPalette, vUv ).rgb;
     id = fract( c.r * 3.173 + c.g * 5.719 + c.b * 7.431 ) * 0.9 + 0.1;
   }
-  gl_FragColor = vec4( n * 0.5 + 0.5, id );
+  float cls = 0.0;
+  #ifdef CHARACTER
+    cls = 0.3 + 0.7 * vNear;
+    if ( vInk < 0.5 ) id = 0.04;                          // kulit & wajah: satu ID, tanpa garis dalam
+  #endif
+  gl_FragColor = vec4( n.xy * 0.5 + 0.5, cls, id );
 }`;
 
 const QUAD_VERT = /* glsl */ `
@@ -73,7 +93,11 @@ uniform float uDpr;
 uniform vec3 uInk;
 uniform vec3 uShadowLift;
 uniform vec3 uPaper;
+uniform float uCharLine;
+uniform float uInner;
 varying vec2 vUv;
+
+vec3 unpackN( vec4 g ) { vec2 q = g.xy * 2.0 - 1.0; return vec3( q, sqrt( max( 0.0, 1.0 - dot( q, q ) ) ) ); }
 
 float hash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
 float noise( vec2 p ) {
@@ -111,18 +135,33 @@ void main() {
   vec4 g0 = texture2D( tGeo, uv );
   vec4 gl = texture2D( tGeo, uv - vec2( o.x, 0.0 ) ), gr = texture2D( tGeo, uv + vec2( o.x, 0.0 ) );
   vec4 gd = texture2D( tGeo, uv - vec2( 0.0, o.y ) ), gu = texture2D( tGeo, uv + vec2( 0.0, o.y ) );
-  vec3 n0 = g0.xyz * 2.0 - 1.0;
-  float nd = max( max( 1.0 - dot( n0, gl.xyz * 2.0 - 1.0 ), 1.0 - dot( n0, gr.xyz * 2.0 - 1.0 ) ),
-                  max( 1.0 - dot( n0, gd.xyz * 2.0 - 1.0 ), 1.0 - dot( n0, gu.xyz * 2.0 - 1.0 ) ) );
+  vec3 n0 = unpackN( g0 );
+  float nd = max( max( 1.0 - dot( n0, unpackN( gl ) ), 1.0 - dot( n0, unpackN( gr ) ) ),
+                  max( 1.0 - dot( n0, unpackN( gd ) ), 1.0 - dot( n0, unpackN( gu ) ) ) );
   float eNormal = smoothstep( 0.42, 0.62, nd );
   float idd = max( max( abs( g0.a - gl.a ), abs( g0.a - gr.a ) ), max( abs( g0.a - gd.a ), abs( g0.a - gu.a ) ) );
   float eId = smoothstep( 0.003, 0.012, idd );
+
+  // --- karakter: siluet tebal di luar, garis dalam tipis, kulit bersih ---
+  float allChar = step( 0.2, min( g0.b, min( min( gl.b, gr.b ), min( gd.b, gu.b ) ) ) );
+  float allSkin = allChar * step( max( g0.a, max( max( gl.a, gr.a ), max( gd.a, gu.a ) ) ), 0.07 );
+  eNormal *= mix( 1.0, 0.18 * uInner, allChar );
+  eId *= mix( 1.0, 0.5 * uInner, allChar );
+  eDepth *= mix( 1.0, 0.7, allChar ) * ( 1.0 - 0.85 * allSkin );
+  // cincin contoh lebih lebar: hanya peduli batas karakter / bukan karakter
+  vec2 q = o * uCharLine;
+  float b1 = texture2D( tGeo, uv + q * vec2( 0.707, 0.707 ) ).b, b2 = texture2D( tGeo, uv + q * vec2( -0.707, 0.707 ) ).b;
+  float b3 = texture2D( tGeo, uv + q * vec2( 0.707, -0.707 ) ).b, b4 = texture2D( tGeo, uv - q * vec2( 0.707, 0.707 ) ).b;
+  float inside = ( step( 0.2, g0.b ) + step( 0.2, b1 ) + step( 0.2, b2 ) + step( 0.2, b3 ) + step( 0.2, b4 ) ) / 5.0;
+  float near = max( g0.b, max( max( b1, b2 ), max( b3, b4 ) ) );
+  float contour = smoothstep( 0.0, 0.36, min( inside, 1.0 - inside ) ) * smoothstep( 0.3, 0.75, near );
 
   float dist = 1.0 / c0;
   float edge = max( eDepth, max( eNormal, eId * 0.9 ) );
   edge *= 1.0 - smoothstep( 70.0, 190.0, dist ) * 0.85;   // garis jauh memudar
   // putus-putus halus seperti tinta kuas
   edge *= 0.72 + 0.28 * smoothstep( 0.2, 0.55, noise( fc / 5.0 + 3.1 ) );
+  edge = max( edge, contour );
 
   // --- warna + grading pastel ---
   vec3 col = toSRGB( texture2D( tColor, vUv + wob * 0.35 ).rgb );
@@ -142,6 +181,7 @@ export class ComicPipeline {
   private quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private quadMat: THREE.ShaderMaterial;
   private geoPalette: THREE.ShaderMaterial;
+  private geoCharacter: THREE.ShaderMaterial;
   private geoFlat = new Map<number, THREE.ShaderMaterial>();
   private hidden = new THREE.MeshBasicMaterial({ visible: false });
   private swapped: [THREE.Object3D & { material: THREE.Material | THREE.Material[] }, THREE.Material | THREE.Material[]][] = [];
@@ -153,6 +193,8 @@ export class ComicPipeline {
     this.geoRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.geoRT.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
     this.geoPalette = this.makeGeo(true, 0);
+    this.geoCharacter = this.makeGeo(true, 0);
+    this.geoCharacter.defines = { CHARACTER: '' };
     this.quadMat = new THREE.ShaderMaterial({
       vertexShader: QUAD_VERT,
       fragmentShader: QUAD_FRAG,
@@ -167,6 +209,8 @@ export class ComicPipeline {
         uFar: { value: camera.far },
         uLine: { value: 1 },
         uDpr: { value: 1 },
+        uCharLine: { value: 1.9 },
+        uInner: { value: 1 },
         uInk: { value: new THREE.Color('#262a38') },
         uShadowLift: { value: new THREE.Vector3(0.13, 0.15, 0.2) },
         uPaper: { value: new THREE.Vector3(1.0, 0.992, 0.955) },
@@ -202,8 +246,9 @@ export class ComicPipeline {
   }
 
   private geoMaterialFor(obj: THREE.Object3D, mat: THREE.Material): THREE.Material {
-    if (obj.userData.noComicEdge || mat.userData.comicHidden || !mat.visible || mat === sharedMaterials.outline) return this.hidden;
+    if (obj.userData.noComicEdge || mat.userData.comicHidden || !mat.visible || mat === sharedMaterials.outline || mat === sharedMaterials.characterOutline) return this.hidden;
     if (!(obj as THREE.Mesh).isMesh) return this.hidden;
+    if (mat.userData.character) return this.geoCharacter;
     if ((mat as THREE.Material & { map?: THREE.Texture | null }).map === palette.texture) {
       const side = mat.side;
       if (side !== THREE.FrontSide) {
@@ -255,7 +300,7 @@ export class ComicPipeline {
       m.material = Array.isArray(orig) ? orig.map((x) => this.geoMaterialFor(o, x)) : this.geoMaterialFor(o, orig);
     });
     r.shadowMap.autoUpdate = false;
-    r.setClearColor(0x8080ff, 0);
+    r.setClearColor(0x808000, 0); // normal ke kamera, kelas 0 (bukan karakter)
     try {
     r.setRenderTarget(this.geoRT);
     r.clear();
@@ -272,6 +317,12 @@ export class ComicPipeline {
     // 3) komposit ke layar
     r.setRenderTarget(null);
     r.render(this.quadScene, this.quadCam);
+  }
+
+  /** tebal siluet karakter (kelipatan garis bangunan) & kekuatan garis di dalam tubuhnya */
+  setCharacterInk(contour: number, inner: number): void {
+    this.quadMat.uniforms.uCharLine.value = contour;
+    this.quadMat.uniforms.uInner.value = inner;
   }
 
   /** suasana gelap: hitam benar-benar hitam, dan tinta tidak lebih terang dari kegelapan */

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildCharacter, Animator, type BuiltCharacter } from '../engine/character';
-import { curve, sharedMaterials } from '../engine/materials';
+import { upgradeNow } from '../engine/models';
+import { curve, sharedMaterials, showOutlines } from '../engine/materials';
 import { DEFAULT_EQUIP, ITEM_BY_ID, type ItemSlot } from '../game/data/items';
 import { disposeVehicle, makePlayerVehicle } from '../world/vehicles';
 import type { VehicleDef } from '../game/data/vehicles';
@@ -35,10 +36,11 @@ export class OutfitPreview {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(30, 1, 0.05, 30);
   private ch: BuiltCharacter | null = null;
+  private glb = false;
   private cache = new Map<string, string>();
 
   private init(): boolean {
-    if (this.renderer) return true;
+    if (this.renderer) { this.upgrade(); return true; }
     try {
       const canvas = document.createElement('canvas');
       this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -61,11 +63,22 @@ export class OutfitPreview {
     anim.play('Idle', 0);
     anim.update(0.45);
     this.scene.add(this.ch.root);
+    this.ch.face.near(true);
+    this.upgrade();
     return true;
+  }
+
+  /** pakai model .glb begitu selesai dimuat; gambar lama dibuat ulang */
+  private upgrade(): void {
+    if (this.glb || !upgradeNow(this.ch!, 'wira', true)) return;
+    this.glb = true;
+    this.ch!.face.near(true);
+    this.cache.clear();
   }
 
   /** gambar (data URL) Wira memakai `equipped`, dibingkai sesuai `view` */
   render(equipped: Record<ItemSlot, string>, view: PreviewView, w: number, h: number): string {
+    if (this.renderer) this.upgrade();
     const key = `${view}|${w}x${h}|${equipped.jacket}|${equipped.hat}|${equipped.bag}|${equipped.shoes}`;
     const hit = this.cache.get(key);
     if (hit) return hit;
@@ -90,11 +103,11 @@ export class OutfitPreview {
     const curv = curve.uCurvature.value;
     const outlineVis = sharedMaterials.outline.visible;
     curve.uCurvature.value = 0;
-    sharedMaterials.outline.visible = true; // garis tinta kartun juga di pratinjau
+    showOutlines(true); // garis tinta kartun juga di pratinjau
     r.setSize(w, h, false);
     r.render(this.scene, this.camera);
     curve.uCurvature.value = curv;
-    sharedMaterials.outline.visible = outlineVis;
+    showOutlines(outlineVis);
     const url = r.domElement.toDataURL('image/png');
     this.cache.set(key, url);
     return url;
@@ -117,11 +130,11 @@ export class OutfitPreview {
     this.camera.lookAt(t);
     const curv = curve.uCurvature.value, line = sharedMaterials.outline.visible;
     curve.uCurvature.value = 0;
-    sharedMaterials.outline.visible = true;
+    showOutlines(true);
     r.setSize(w, h, false);
     r.render(this.scene, this.camera);
     curve.uCurvature.value = curv;
-    sharedMaterials.outline.visible = line;
+    showOutlines(line);
     disposeVehicle(g);
     ch.root.visible = true;
     const url = r.domElement.toDataURL('image/png');

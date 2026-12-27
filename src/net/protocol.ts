@@ -57,7 +57,9 @@ export type ServerMessage =
   | { t: 'history'; chat: ChatMessage[] }
   | { t: 'notice'; kind: 'filtered' | 'slow' | 'reported' | 'report_failed' | 'board_failed' };
 
-export const ANIMS = ['Idle', 'Walk', 'Run', 'Jump', 'Interact', 'Sit', 'Talk', 'Drive'];
+export const ANIMS = ['Idle', 'Walk', 'Run', 'Jump', 'Interact', 'Sit', 'Talk', 'Drive',
+  // joget (urutan & nama sama dengan DANCES di engine/dance.ts)
+  'Goyang', 'HipHop', 'Robot', 'Shuffle', 'Floss', 'Disko', 'Ombak', 'Nusantara'];
 /** alasan laporan yang bisa dipilih pemain */
 export const REPORT_REASONS = { chat: 'Chat kasar atau tidak pantas', ganggu: 'Mengganggu atau mengancam', pribadi: 'Meminta data pribadi', nama: 'Nama tidak pantas' } as const;
 export type ReportReason = keyof typeof REPORT_REASONS;

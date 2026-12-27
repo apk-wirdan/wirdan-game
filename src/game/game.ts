@@ -13,7 +13,7 @@ import { ZONES, zoneAt, type City } from '../world/city';
 import type { NpcActor } from './npcs';
 import { drawMap, drawTunnelMap } from '../ui/map';
 import { isUnder } from '../world/zones';
-import { GATES, PLATES, PLATE_R, SECRETS, TILE, TUNNEL_Y, TX, distanceField, roomAt, tileOf, tileX, tileZ, type SecretId } from '../world/tunnelMap';
+import { GATES, PLATES, PLATE_R, SECRETS, TILE, TUNNEL_Y, TX, distanceField, roomAt, tileOf, tileX, tileZ, walkable, type SecretId } from '../world/tunnelMap';
 import { allLit, pressCandle, rightDigits, solveCandles, stepPlate } from './puzzles';
 import { wasVisited } from './underground';
 import { outfitPreview } from '../ui/outfitPreview';
@@ -727,8 +727,10 @@ export class Game {
     if (here < 0) near();
     if (here < 4) return null;
     const dist = here * TILE;
-    for (let n = 0; n < 4; n++) near();
-    return { x: tileX(i), z: tileZ(j), dist };
+    // titik terjauh di jalur itu yang masih bisa dituju lurus: panah tidak pernah menunjuk ke dinding di samping pintu
+    let x = pos.x, z = pos.z;
+    for (let n = 0; n < 8; n++) { near(); if (n && !walkable(pos.x, pos.z, tileX(i), tileZ(j))) break; x = tileX(i); z = tileZ(j); }
+    return { x, z, dist };
   }
 
   /** keterangan langkah misi di bawah panah: selalu tampil, tidak bergantung pada checklist */

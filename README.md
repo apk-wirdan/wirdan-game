@@ -4,11 +4,19 @@ Game petualangan 3D bergaya kartun untuk belajar bahasa Inggris (A1–B1). Tokoh
 Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang siap di-deploy **100% lewat browser GitHub dan Cloudflare Dashboard** (tanpa PowerShell / CLI).
 
 **Baru di versi ini**
+- **Karakter lebih realistis:** Wira, Bu Sari, dan Pak Budi memakai model `.glb` buatan Blender (3 file, total ±1,6 MB) yang dimuat **setelah** game tampil. Warga lain memakai rig prosedural yang sambungannya sudah dihaluskan.
+- **Wajah hidup:** berkedip, mulut bergerak saat bicara, dan tersenyum setelah menerima paket.
+- **Kepala oval proporsional untuk semua karakter:** rahang, dagu pendek, hidung, dan bibir yang rata. Bentuknya ada di satu tabel, `src/engine/head.ts` (salin angkanya ke `HEAD` di `buat_karakter.py`).
+- **Wira baru:** hoodie tebal bertudung, celana gobrang tiga perempat, kets tinggi bersol tebal, rambut mengembang, headphone besar, dan ransel bergesper.
+- **Wira bisa joget:** 8 gaya (Goyang Santai, Hip-Hop, Robot, Shuffle, Floss, Disko, Ombak, Nusantara). Tekan **J** atau tombol joget; pemain lain ikut melihatnya.
+- **Bayangan 3 pita + cahaya tepi**, garis tinta karakter terpisah dari bangunan, serta gerak lentur saat melompat, juga pada rambut dan ransel.
+- **Baju warga berganti tiap hari**, sama untuk semua pemain. Pakaian yang menjadi petunjuk misi tidak pernah berubah.
+- Database dan Worker tidak berubah: cukup timpa file di GitHub.
 - **Jalan layang penyambung:** tiga jalan buntu di **Kampung Warga** (Canal Road, Main Street, Sea Road) dan dua jalan buntu di **Kebun Binatang & Taman Bunga** (Main Street, Sea Road) kini tersambung. Mobil, taksi, angkot, dan motor melewatinya dua arah.
 - **Motor & mobil milik sendiri:** beli di **Lemari** (600–1.500 koin), lalu kemudikan dengan tombol 🚗 / **G**. Setelah dibeli, kendaraan diparkir di dekatmu dengan tanda 🚗. Pemain lain tidak bisa mengemudikannya, tetapi bisa kamu ajak menumpang (👥 / **H**): 1 orang di motor, 3 orang di mobil.
 - **Gedung bisa dimasuki:** Kopi Corner, Tech Hub (7 lantai), City Bank, Grand Hotel, dan Co-working punya isi, tangga sampai atap, dan lift di dua gedung. Ada 5 misi baru di dalamnya (m40–m44).
 - **Struktur database tidak berubah.** Cukup tambah 5 baris data misi: jalankan `db/tambah_misi_m40_m44.sql` di Console D1.
-- **Trowongan Bawah Tanah:** arena baru yang gelap di bawah kota, masuk di sebelah **Stasiun** dan tembus ke samping **Museum**. Terowongan berliku tanpa jalan buntu dengan 10 ruangan dan 3 ruangan rahasia berteka-teki, 10 jenis hantu, dan cahaya sebatang lilin. Ada 4 misi baru (m36–m39).
+- **Trowongan Bawah Tanah:** arena baru yang gelap di bawah kota, masuk di sebelah **Stasiun** dan tembus ke samping **Museum**. Tiga aula besar yang seram (Aula Ritual, Balai Manekin, Aula Cermin), 10 ruangan misi, dan 3 ruangan rahasia berteka-teki, 10 jenis hantu, dan cahaya sebatang lilin. Ada 4 misi baru (m36–m39).
 - **Admin** bisa memblokir / menghapus pemain dan membersihkan chat dari panel `/admin`.
 - **Kostum lebih mahal:** gaya lengkap 750–1.400 koin dan baru bisa dibeli setelah semua misi tamat; item satuan 100–650 koin bisa dibeli kapan saja.
 - **Pilih gaya saat login:** 4 gaya gratis dan 10 gaya terkunci yang dibuka dengan koin hasil misi.
@@ -37,13 +45,27 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 - `worker/src/world.ts` — Server dunia bersama (Durable Object + WebSocket): gerakan, chat, pembagian misi, log
 - `src/net/`, `src/game/remotes.ts`, `src/ui/chat.ts`, `src/ui/login.ts` — Sisi multipemain di browser
 - `admin.html`, `src/admin/` — Panel admin
-- `src/` — Kode game (`main.ts`, mesin 3D, mode kartun, karakter anime, lalu lintas `game/traffic.ts`, Taman Ria `world/funfair.ts`, Kebun Binatang `world/zoo.ts`, Taman Bunga & danau `world/garden.ts`, kereta gantung `world/cablecar.ts`, trowongan `world/tunnelMap.ts` (denah) + `world/tunnel.ts` (bangunan) + `game/underground.ts` (lilin, pintu, kejutan) + `game/ghosts.ts` (hantu), kendaraan pemain `game/driving.ts` + `game/data/vehicles.ts`, jalan layang `world/flyover.ts` + `world/viaduct.ts`, isi gedung `world/officeMap.ts` (denah) + `world/interiors.ts` (bangunan), 48 misi, 83 NPC, HUD)
-- `dev/showcase.html` — Halaman pratinjau karakter untuk developer (tidak ikut build)
+- `src/` — Kode game (`main.ts`, mesin 3D, mode kartun, karakter anime, lalu lintas `game/traffic.ts`, Taman Ria `world/funfair.ts`, Kebun Binatang `world/zoo.ts`, Taman Bunga & danau `world/garden.ts`, kereta gantung `world/cablecar.ts`, trowongan `world/tunnelMap.ts` (denah) + `world/tunnel.ts` (bangunan) + `world/halls.ts` (tiga aula besar) + `game/underground.ts` (lilin, pintu, kejutan) + `game/ghosts.ts` (hantu), kendaraan pemain `game/driving.ts` + `game/data/vehicles.ts`, jalan layang `world/flyover.ts` + `world/viaduct.ts`, isi gedung `world/officeMap.ts` (denah) + `world/interiors.ts` (bangunan), 48 misi, 83 NPC, HUD)
+- `src/engine/character.ts` + `shapes.ts` (rig prosedural), `models.ts` (pemuat `.glb`), `faces.ts` (wajah), `motion.ts` (gerak lentur), `src/game/wardrobe.ts` (baju harian)
+- `src/assets/models/*.glb` + `dev/blender/buat_karakter.py` — Model tokoh dan skrip Blender pembuatnya
+- `dev/showcase.html` — Prototipe interaktif karakter (tidak ikut build). Jadikan satu file: `npx vite build -c dev/vite.showcase.ts`
 - `index.html`, `vite.config.ts`, `tsconfig.json` — Halaman utama dan konfigurasi build game
 - `db/schema_dan_seed_d1.sql` — 9 tabel + 2 view SQLite + data 48 misi idiom
 - `db/tambah_misi_m40_m44.sql` — Untuk database yang sudah berjalan: hanya menambah 5 baris data misi baru
 - `db/tambah_misi_m45_m48.sql` — Sama, untuk 4 misi rahasia trowongan (m45–m48)
 - `docs/` — Gambar pratinjau
+
+## Mengubah Tampilan Karakter
+| Yang diubah | Tempatnya |
+|---|---|
+| Warna & batas pita bayangan | `RAMPS` di `src/engine/materials.ts` |
+| Tebal garis luar / garis dalam karakter | `uCharLine` / `uInner` di `src/engine/comic.ts` |
+| Kekuatan gerak lentur | `BodyMotion.amount` di `src/engine/motion.ts` |
+| Pilihan warna baju, siapa yang boleh berganti | `src/game/wardrobe.ts` |
+| Gaya joget (tambah nama barunya ke `ANIMS` di `src/net/protocol.ts`) | `DANCES` di `src/engine/dance.ts` |
+| Bentuk Wira, Bu Sari, Pak Budi | `dev/blender/buat_karakter.py`, atau ganti file `.glb`-nya |
+
+**Memakai model sendiri (Blender / VRoid):** simpan sebagai `src/assets/models/wira.glb`, tinggi ±1,85 m menghadap depan. Game memerlukan nama tulang `hips spine head hair bag armL/R foreL/R handL/R thighL/R shinL/R` dan nama material `face_eyes`, `face_mouth` (UV wajah), `top`, `bottom`, `shoes`, `trim` (ikut warna Lemari). Ekspor VRoid memakai nama lain, jadi tulang dan materialnya harus diganti nama dulu di Blender. Tekstur gambar tidak dibaca; warnanya diambil dari *Base Color* material. Bila file salah atau gagal dimuat, game otomatis memakai rig prosedural.
 
 ## Cara Deploy lewat Browser (Tanpa PowerShell)
 1. **Buat D1 Database:** Cloudflare Dashboard → **Storage & Databases → D1 SQL Database → Create** (nama: `wirdan-db`). Salin **Database ID** (UUID). Buka tab **Console**, tempel seluruh isi `db/schema_dan_seed_d1.sql`, klik **Execute**.
@@ -69,11 +91,12 @@ Setiap kali Anda mengubah file di GitHub (misalnya menambah misi di `src/game/da
 |---|---|---|
 | Jalan | Panah ↑ ↓ ← → | joystick (separuh kiri layar) |
 | Putar kamera kiri / kanan (160° saat berjalan, bebas 360° saat diam) | **A / D** | seret separuh kanan layar |
-| Lihat depan Wira (wajah & pakaian) | **V** | tombol 📷 |
+| Lihat depan Wira (wajah & pakaian) | **V** | — |
 | Kamera turun / naik | **S / E** | seret separuh kanan layar |
 | Bicara / ambil paket / naik-turun wahana | **F** / Enter | tombol tangan |
 | Lari | Shift | tombol lari |
 | Lompat | Spasi | tombol panah atas |
+| Joget (tekan lagi = gaya berikutnya, jalan = berhenti) | **J** | tombol joget, lalu pilih gaya |
 | Zoom | scroll mouse | — |
 | Naik / turun kendaraan | G (atau F di dekat kendaraan) | tombol 🚗 / ✋ |
 | Ajak pemain di dekatmu menumpang (saat mengemudi) | H | tombol 👥 |
@@ -89,7 +112,11 @@ Skema lama (**WASD** = jalan, **E** = bicara, kamera bebas 360° dengan mouse) b
 - **Kebun Binatang:** gajah, jerapah, singa, orangutan, pinguin, dan komodo berjalan di kandangnya masing-masing. Ada jalan tembus ke Sekolah dan Taman Bunga.
 - **Taman Bunga & danau:** hamparan bunga, rumah kaca, kincir angin, dan danau dengan pulau kecil. **Tiga perahu angsa** berkeliling pulau; tunggu perahu singgah di dermaga (paling lama ±10 detik), lalu tekan **F**. Satu putaran 50 detik.
 - **Kereta gantung:** dua gondola bolak-balik antara stasiun Pusat Kota dan **stasiun mini di Taman Ria**, bisa dinaiki dari kedua ujung dengan **F**. Perjalanan 36 detik; gondola berikutnya datang paling lama ±36 detik (hitung mundur tampil di layar). Selama perahu/gondola berjalan pemain tidak bisa turun. Jadwalnya memakai jam perangkat, jadi pemain lain melihat gondola di tempat yang sama selama jam perangkatnya tepat. Atur waktu di `CABLE` (`src/world/cablecar.ts`) dan `BOAT` (`src/world/garden.ts`).
-- **Trowongan Bawah Tanah:** berjalan saja ke dalam gerbang batu di sebelah stasiun (dijaga Pak Wiryo) atau di samping museum. Satu terowongan utama yang berliku (±330 m) menghubungkan kedua gerbang, dengan lorong pendek berkelok ke setiap ruangan. Tidak ada jalan buntu, dan panah misi mengikuti kelokan lorong.
+- **Trowongan Bawah Tanah:** berjalan saja ke dalam gerbang batu di sebelah stasiun (dijaga Pak Wiryo) atau di samping museum. Tiga aula besar (±46–52 × 34 m) berderet dari gerbang ke gerbang, dan semua ruangan misi terbuka langsung ke aula. Tidak ada jalan buntu, dan panah misi mengitari benda besar.
+  - **Aula Ritual:** altar dengan kitab melayang di atas lingkaran merah yang berdenyut, dikelilingi sepuluh sosok berjubah, tungku api, dan batu bersimbol.
+  - **Balai Manekin:** 26 patung dan manekin tua di atas podium, plus satu patung raksasa. Kepalanya hampir diam saat dilihat, lalu menoleh ke pemain begitu lepas dari pandangan.
+  - **Aula Cermin:** 31 cermin tinggi berbingkai emas kusam dengan pantulan sungguhan (lebih ringan di grafis LOW). Sesekali siluet hantu berjalan dari cermin ke cermin atau di balik kabut tipis; siluet ini tidak mengejar.
+  - Letak benda di `src/world/tunnelMap.ts`, bentuk dan geraknya di `src/world/halls.ts` (warna kabut dan cahaya: `MOOD`).
   - **Lilin** habis dalam ±2¾ menit. Dekati tempat lilin untuk menyalakannya penuh lagi. Lilin yang habis hanya meredup, tidak pernah gelap total.
   - **Ruang aman** (hantu tidak bisa masuk): Perpustakaan Tua, Ruang Musik, Ruang Lilin, ruangan rahasia, dan ruang di kedua gerbang. Ruang lain: Penjara, Klinik, Ruang Makam, Ruang Sumur, Ruang Kelas, Depo Kereta, Aula Patung.
   - **10 jenis hantu, semuanya hanya mengejar** (tanpa jumpscare): Pocong, Kuntilanak, Tuyul, Genderuwo, Suster Ngesot, Muka Rata, Banaspati, Jelangkung, Buto Ijo, dan Tengkorak. Semuanya kalah cepat dari lari. Bila tertangkap, lilin meredup dan hantunya menghilang; pemain tetap di tempat, dan koin serta progres tidak berkurang. Kecepatan dan jumlahnya di `SPEC` (`src/game/ghosts.ts`).
