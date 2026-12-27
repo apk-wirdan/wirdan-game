@@ -1,5 +1,6 @@
 import type { Look } from '../../engine/character';
 import { ROOMS } from '../../world/tunnelMap';
+import { SEA_ROOMS, SEA_Y, type SeaRoomId } from '../../world/seaMap';
 import { spotIn, yawIn, type OfficeId } from '../../world/officeMap';
 
 export type Line = [en: string, id: string];
@@ -29,6 +30,9 @@ const N = Math.PI, S = 0, E = Math.PI / 2, W = -Math.PI / 2;
 
 /** posisi di dalam gedung; `ry` 0 = menghadap pintu */
 const inside = (id: OfficeId, level: number, lx: number, lz: number, ry = 0) => { const [x, z, y] = spotIn(id, level, lx, lz); return { x, z, y, ry: yawIn(id, ry) }; };
+
+/** posisi di Sea World, digeser dari tengah ruangan */
+const sea = (id: SeaRoomId, dx: number, dz: number) => ({ x: SEA_ROOMS[id].x + dx, z: SEA_ROOMS[id].z + dz, y: SEA_Y });
 
 export const NPCS: NpcDef[] = [
   // ================= PUSAT KOTA =================
@@ -547,6 +551,79 @@ export const NPCS: NpcDef[] = [
     look: { skin: '#c4d0cc', hair: '#e6e2d6', hairStyle: 'short', beard: '#e6e2d6', hat: { type: 'bucket', color: '#4a5a6e' }, top: '#5b6b84', topStyle: 'coat', trim: '#c9a23b', bottom: '#46505f', shoes: '#3b3f48' },
     self: ['A parcel for me? No, nobody knows I am here.', 'Paket untukku? Tidak, tidak ada yang tahu aku di sini.'],
     chatter: [['I still walk around at night. It is my job.', 'Aku masih berkeliling di malam hari. Itu tugasku.'], ['Keep your candle bright, young courier.', 'Jaga lilinmu tetap terang, kurir muda.']],
+  },
+  // ================= SEA WORLD =================
+  {
+    id: 'bahar', name: 'Pak Bahar', role: 'Sea World gatekeeper', x: -91, z: 48.6, ry: N,
+    look: { skin: SK[3], hair: '#d9d9d9', hairStyle: 'short', hat: { type: 'captain', color: '#ffffff' }, top: '#0f6f94', topStyle: 'coat', trim: '#ffd166', bottom: '#1d3557', shoes: '#2b2a33', beard: '#e5e5e5' },
+    self: ['I open the gate of Sea World. I work above the ground!', 'Aku membuka gerbang Sea World. Aku bekerja di atas tanah!'],
+    chatter: [['Hold the handrail on the stairs, please.', 'Pegang pegangan tangga, ya.'], ['The exit is far away, near the kampung!', 'Pintu keluarnya jauh di sana, dekat kampung!']],
+  },
+  {
+    id: 'marina', name: 'Kak Marina', role: 'Sea World guide', ...sea('lobby', 3, -5.6), ry: S,
+    look: { skin: SK[1], hair: '#2b2024', hairStyle: 'long', hat: { type: 'cap', color: '#ffffff' }, top: '#2ec4b6', topStyle: 'tshirt', bottom: '#1d3557', shoes: '#f6f3ea' },
+    self: ['I am the guide with a turquoise shirt. I work in the lobby.', 'Aku pemandu berbaju biru toska. Aku bekerja di lobi.'],
+    chatter: [['Do not knock on the glass, please.', 'Tolong jangan mengetuk kacanya.'], ['Turn left for the river fish, or go straight to the reef.', 'Belok kiri untuk ikan sungai, atau lurus ke terumbu karang.']],
+  },
+  {
+    id: 'arya', name: 'Kak Arya', role: 'New reef keeper', ...sea('reef', 5, 1), ry: W,
+    look: { skin: SK[2], hair: '#1f1a1c', hairStyle: 'spiky', top: '#f28482', topStyle: 'tshirt', apron: '#ffffff', bottom: '#33415c', shoes: '#e63946' },
+    self: ['I take care of the coral reef. I am new here.', 'Aku merawat terumbu karang. Aku baru di sini.'],
+    chatter: [['Coral is an animal, not a plant!', 'Karang itu hewan, bukan tumbuhan!'], ['This room has the most colors.', 'Ruangan ini paling berwarna.']],
+  },
+  {
+    id: 'nala', name: 'Kak Nala', role: 'Diver', ...sea('ocean', 9, 4), ry: N,
+    look: { skin: SK[2], hair: '#3d2b1f', hairStyle: 'bun', hat: { type: 'headband', color: '#d62828' }, top: '#1f2430', topStyle: 'jacket', trim: '#48cae4', bottom: '#1f2430', shoes: '#48cae4', bag: { type: 'backpack', color: '#ffb703' } },
+    self: ['I am the diver with a red headband.', 'Aku penyelam dengan ikat kepala merah.'],
+    chatter: [['The dolphins know my voice.', 'Lumba-lumba mengenali suaraku.'], ['Yesterday I swam next to the whale!', 'Kemarin aku berenang di samping paus!']],
+  },
+  {
+    id: 'koral', name: 'Koral', role: 'Happy kid', ...sea('dome', 5, 5), ry: N,
+    look: { skin: SK[1], hair: '#1f1a1c', hairStyle: 'pigtails', top: '#ff9f1c', topStyle: 'tshirt', pattern: { type: 'stripes', color: '#ffffff' }, bottom: '#3a86ff', shoes: '#ffd60a', scale: 0.78 },
+    self: ['I am only seven! Nobody sends me parcels.', 'Umurku baru tujuh! Tidak ada yang mengirimiku paket.'],
+    chatter: [['The shark smiled at me!', 'Hiunya tersenyum padaku!'], ['I want to live under the sea!', 'Aku mau tinggal di bawah laut!']],
+  },
+  {
+    id: 'pandu', name: 'Mas Pandu', role: 'Photographer', ...sea('jelly', 6.6, 0.4), ry: W,
+    look: { skin: SK[3], hair: '#3d2b1f', hairStyle: 'short', hat: { type: 'beret', color: '#2b2d42' }, glasses: '#2b2a33', top: '#8d99ae', topStyle: 'jacket', bottom: '#3d405b', shoes: '#2b2a33', bag: { type: 'messenger', color: '#6f4e37' } },
+    self: ['I am a photographer. I only carry a camera.', 'Aku fotografer. Aku hanya membawa kamera.'],
+    chatter: [['Please turn off your flash.', 'Tolong matikan lampu kilatmu.'], ['Purple light is my favorite.', 'Cahaya ungu favoritku.']],
+  },
+  {
+    id: 'salma', name: 'Salma', role: 'Shy girl', ...sea('seahorse', -6, -1), ry: S,
+    look: { skin: SK[0], hair: '#5c3d2e', hairStyle: 'long', top: '#8e5cc4', topStyle: 'hoodie', bottom: '#40688a', shoes: '#f1ece0', scale: 0.84 },
+    self: ['Um... I am the girl with the purple hoodie.', 'Em... aku gadis berhoodie ungu.'],
+    chatter: [['Seahorses hold tails. That is so sweet.', 'Kuda laut saling bergandengan ekor. Manis sekali.'], ['It is quiet here. I like it.', 'Di sini tenang. Aku suka.']],
+  },
+  {
+    id: 'badu', name: 'Pak Badu', role: 'Security guard', ...sea('deep', -5, 4), ry: E,
+    look: { skin: SK[3], hair: '#1f1a1c', hairStyle: 'short', hat: { type: 'police', color: '#22325c' }, top: '#5b7db1', topStyle: 'shirt', bottom: '#22325c', shoes: '#111111', tie: '#111111' },
+    self: ['I am the security guard. I never sleep at work!', 'Aku satpam. Aku tidak pernah tidur saat bekerja!'],
+    chatter: [['It is dark here, but it is not scary.', 'Di sini gelap, tapi tidak menakutkan.'], ['I check every door at nine o\'clock.', 'Aku memeriksa setiap pintu jam sembilan.']],
+  },
+  {
+    id: 'tirta', name: 'Mas Tirta', role: 'Touch pool keeper', ...sea('touch', 6.4, 2), ry: W,
+    look: { skin: SK[2], hair: '#1f1a1c', hairStyle: 'short', hat: { type: 'bucket', color: '#2d6a4f' }, top: '#f6f3ea', topStyle: 'tshirt', apron: '#2f7fb8', bottom: '#5c677d', shoes: '#ffb703' },
+    self: ['I am the keeper with a green bucket hat.', 'Aku penjaga bertopi ember hijau.'],
+    chatter: [['Wash your hands first, please.', 'Cuci tangan dulu, ya.'], ['Use two fingers, not your whole hand.', 'Pakai dua jari, jangan seluruh tangan.']],
+  },
+  {
+    id: 'farel', name: 'Farel', role: 'Young swimmer', ...sea('rivers', -3, 3), ry: N,
+    look: { skin: SK[3], hair: '#1f1a1c', hairStyle: 'spiky', top: '#d62828', topStyle: 'tshirt', bottom: '#1d3557', shoes: '#f1ece0', scale: 0.88 },
+    self: ['I am a swimmer with a red shirt. That is not for me.', 'Aku perenang berbaju merah. Itu bukan untukku.'],
+    chatter: [['I can swim across our river twice!', 'Aku bisa menyeberangi sungai kami dua kali!'], ['The arapaima is longer than me!', 'Arapaima lebih panjang daripadaku!']],
+  },
+  {
+    id: 'samudra', name: 'Dr. Samudra', role: 'Marine biologist', ...sea('lab', -1, 5), ry: S,
+    look: { skin: SK[1], hair: '#6c6c6c', hairStyle: 'short', glasses: '#1d4e89', top: '#ffffff', topStyle: 'coat', trim: '#48cae4', bottom: '#40688a', shoes: '#2b2a33' },
+    self: ['I am a marine biologist with a white coat.', 'Aku ahli biologi laut berjas putih.'],
+    chatter: [['More than half of our air comes from the ocean.', 'Lebih dari separuh udara kita berasal dari laut.'], ['We call a baby shark a pup.', 'Bayi hiu disebut "pup".']],
+  },
+  {
+    id: 'gina', name: 'Mbak Gina', role: 'Gift shop owner', ...sea('shop', 2, -5.2), ry: S,
+    look: { skin: SK[0], hair: '#2b2024', hairStyle: 'bun', hijab: '#9ad1d4', top: '#f6f3ea', topStyle: 'shirt', apron: '#f4c430', bottom: '#6d597a', shoes: '#3b2f2f', skirt: true },
+    self: ['I wear a yellow apron. I sell souvenirs.', 'Aku memakai celemek kuning. Aku menjual suvenir.'],
+    chatter: [['Every toy shark is ten thousand rupiah.', 'Setiap boneka hiu sepuluh ribu rupiah.'], ['The exit stairs are behind me, on the right.', 'Tangga keluar ada di dekat sini, di sebelah timur.']],
   },
 ];
 

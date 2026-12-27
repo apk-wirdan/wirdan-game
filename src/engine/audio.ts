@@ -284,7 +284,7 @@ export class AudioSystem {
 
   // ---------- efek suara ----------
   sfx(name: 'click' | 'pickup' | 'deliver' | 'correct' | 'wrong' | 'coin' | 'jump' | 'splash' | 'complete' | 'voice' | 'levelup' | 'honk' | 'beep' | 'boing' | 'ride'
-    | 'whisper' | 'giggle' | 'growl' | 'hop' | 'step' | 'scrape' | 'drip' | 'creak' | 'heart' | 'match' | 'blow' | 'gate', vol = 1): void {
+    | 'whisper' | 'giggle' | 'growl' | 'hop' | 'step' | 'scrape' | 'drip' | 'creak' | 'heart' | 'match' | 'blow' | 'gate' | 'bubble' | 'camera' | 'dolphin', vol = 1): void {
     const ctx = this.ctx;
     if (!ctx) return;
     const t = ctx.currentTime + 0.01;
@@ -316,6 +316,9 @@ export class AudioSystem {
       case 'hop': if (vol > 0.02) { this.slide(110, 45, t, 0.16, 0.42 * vol, 'sine'); this.noiseHit(t, 0.09, 0.2 * vol, 'lowpass', 700, b); } break;
       case 'step': if (vol > 0.02) { this.slide(70, 32, t, 0.26, 0.55 * vol, 'sine'); this.noiseHit(t, 0.14, 0.18 * vol, 'lowpass', 260, b); } break;
       case 'scrape': if (vol > 0.02) this.noiseHit(t, 0.75, 0.2 * vol, 'bandpass', 950, b); break;
+      case 'bubble': for (let k = 0; k < 5; k++) { const f = 320 + Math.random() * 420; this.slide(f, f * 2.1, t + k * (0.07 + Math.random() * 0.08), 0.08, 0.05 * vol, 'sine'); } break;
+      case 'camera': this.noiseHit(t, 0.05, 0.22 * vol, 'highpass', 3000, b); this.noiseHit(t + 0.09, 0.07, 0.16 * vol, 'bandpass', 1900, b); break;
+      case 'dolphin': this.slide(1500, 3100, t, 0.22, 0.035 * vol, 'sine', 30); for (let k = 0; k < 7; k++) this.slide(2500, 1900, t + 0.3 + k * 0.05, 0.03, 0.03 * vol, 'triangle'); break;
       case 'drip': this.slide(1500 + Math.random() * 700, 620, t, 0.07, 0.07 * vol, 'sine'); this.slide(1300, 560, t + 0.17, 0.06, 0.022 * vol, 'sine'); break;
       case 'creak': this.slide(190, 260, t, 0.7, 0.035 * vol, 'sawtooth', 30); break;
       case 'heart': for (const dt of [0, 0.2]) this.slide(64, 40, t + dt, 0.17, 0.5 * vol, 'sine'); break;

@@ -1,5 +1,6 @@
 import type { ZoneId } from '../../world/city';
 import { ROOMS, type SecretId } from '../../world/tunnelMap';
+import { SEA_MISSIONS } from './seaMissions';
 import { spotIn } from '../../world/officeMap';
 
 /** [English, Indonesia, pembicara opsional ('wira' atau id NPC)] */
@@ -25,7 +26,9 @@ export type Step =
    *  candles = nyalakan semua lilin (`answer` = keadaan awal, 1 = menyala)
    */
   | { type: 'puzzle'; kind: 'plates' | 'code' | 'candles'; opens: SecretId; clue: DLine[]; answer: number[]; solved: DLine; obj: string }
-  | { type: 'ride'; ride: 'ferris' | 'carousel' | 'swing' | 'slide' | 'trampoline' | 'boat' | 'cablecar' | 'tunnel'; npc: string; obj: string; after?: DLine[] };
+  /** datangi akuarium di Sea World lalu tekan tombol bicara: memotret, memberi makan, memeriksa, atau menyentuh (`tanks` = id di world/seaMap.ts) */
+  | { type: 'tank'; act: 'photo' | 'feed' | 'check' | 'touch'; tanks: string[]; obj: string }
+  | { type: 'ride'; ride: 'ferris' | 'carousel' | 'swing' | 'slide' | 'trampoline' | 'boat' | 'cablecar' | 'tunnel' | 'aquarium'; npc: string; obj: string; after?: DLine[] };
 
 export interface Mission {
   id: string;
@@ -1171,6 +1174,8 @@ export const MISSIONS: Mission[] = [
       quiz('on top of the world', 'Extremely happy', 'Living on a mountain', 'Very tall', 'When you are "on top of the world", you feel wonderful.'),
     ],
   },
+  // ======================= SEA WORLD (m49–m60) =======================
+  ...SEA_MISSIONS,
 ];
 
 /** misi & langkah yang membuka tiap ruangan rahasia */
@@ -1190,7 +1195,8 @@ export function stepHintId(s: Step, who: string, left = 0): string {
     case 'listen': return `Dengarkan pesan suara ${s.from}, lalu ikuti panah.`;
     case 'collect': return `Cari dan ambil barangnya (${left} lagi). Ikuti panah.`;
     case 'puzzle': return { plates: 'Injak batu bergambar sesuai urutan puisinya. Ikuti panah.', code: 'Hitung bendanya di tiap ruangan, lalu buka kunci angkanya. Ikuti panah.', candles: 'Nyalakan keenam lilin di dekat dinding. Ikuti panah.' }[s.kind];
-    case 'ride': return s.ride === 'tunnel' ? 'Masuk trowongan, lalu keluar di gerbang seberang.' : 'Naik sampai selesai. Ikuti panah.';
+    case 'tank': return `${{ photo: 'Potret', feed: 'Beri makan', check: 'Periksa', touch: 'Sentuh perlahan' }[s.act]} hewannya di akuarium (${left} lagi). Ikuti panah, lalu tekan tombol bicara.`;
+    case 'ride': return s.ride === 'aquarium' ? 'Lewati Sea World, lalu naik lewat tangga keluar di timur.' : s.ride === 'tunnel' ? 'Masuk trowongan, lalu keluar di gerbang seberang.' : 'Naik sampai selesai. Ikuti panah.';
     case 'quiz': return 'Jawab pertanyaan arti idiomnya.';
   }
 }

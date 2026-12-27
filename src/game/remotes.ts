@@ -1,3 +1,4 @@
+import { layerAt } from '../world/zones';
 import * as THREE from 'three';
 import { isDance } from '../engine/dance';
 import { buildCharacter, disposeCharacter, Animator, type BuiltCharacter } from '../engine/character';
@@ -165,11 +166,12 @@ export class RemotePlayer {
     const c = curve.uCurveCenter.value;
     const dx = this.pos.x - c.x, dz = this.pos.z - c.z;
     const top = this.pos.y + 2.05 - (dx * dx + dz * dz) * curve.uCurvature.value;
-    this.tag.visible = d < 45;
+    const same = layerAt(this.pos.y) === layerAt(c.y); // tidak tembus lantai antara kota dan Sea World
+    this.tag.visible = same && d < 45;
     this.tag.position.set(this.pos.x, top, this.pos.z);
     if (this.bubble) {
       if (performance.now() > this.bubbleUntil) { dispose(this.bubble); this.bubble = null; }
-      else { this.bubble.visible = d < 45; this.bubble.position.set(this.pos.x, top + 0.48, this.pos.z); }
+      else { this.bubble.visible = same && d < 45; this.bubble.position.set(this.pos.x, top + 0.48, this.pos.z); }
     }
   }
 

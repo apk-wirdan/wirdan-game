@@ -14,6 +14,8 @@ import { buildSignals } from './junctions';
 import { buildCrossings } from './crossingArt';
 import { EAST, WEST, buildViaducts, underEast } from './viaduct';
 import { buildInteriors, type Lift } from './interiors';
+import { buildSeaWorld, type SeaWorldParts } from './seaworld';
+import { SEA_HOLES } from './seaMap';
 import { buildTunnel, buildTunnelGates, type Tunnel } from './tunnel';
 import { buildFunfair, type ActivitySpots, type Ride, type Slide, type Trampoline } from './funfair';
 
@@ -48,6 +50,8 @@ export interface City {
   showNear: (x: number, z: number) => void;
   /** trowongan bawah tanah; grupnya terpisah dari kota karena hanya salah satu yang digambar */
   tunnel: Tunnel;
+  /** akuarium bawah laut di bawah pelabuhan; digambar terpisah dari kota */
+  seaworld: SeaWorldParts;
 }
 
 /** bundaran tengah kota */
@@ -134,7 +138,16 @@ export function buildCity(): City {
     map.push({ x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), color, kind, label });
 
   // ================= TANAH =================
-  b.slab(-100, 100, -42, 68, -6, 0, C.pave, { collide: true, outline: false });
+  // tanah kota, dilubangi di dua tangga Sea World (di ujung barat dan timur pelabuhan)
+  {
+    const xs = [-100, ...new Set(SEA_HOLES.flatMap((h) => [h.x0, h.x1])), 100].sort((p, q) => p - q);
+    const zs = [-42, ...new Set(SEA_HOLES.flatMap((h) => [h.z0, h.z1])), 68].sort((p, q) => p - q);
+    for (let i = 1; i < xs.length; i++) {
+      const mid = (xs[i - 1] + xs[i]) / 2, h = SEA_HOLES.find((o) => mid > o.x0 && mid < o.x1);
+      // semua lajur dipotong di z yang sama, supaya tidak ada celah saat dunia melengkung
+      for (let j = 1; j < zs.length; j++) if (!h || zs[j] <= h.z0 || zs[j - 1] >= h.z1) b.slab(xs[i - 1], xs[i], zs[j - 1], zs[j], -6, 0, C.pave, { collide: true, outline: false });
+    }
+  }
   rect(-100, -42, 100, 68, C.pave, 'plaza');
   // kanal
   // kanal berakhir di x -96 dan berbelok ke utara (muara sungai hutan di x -96…-88)
@@ -1025,6 +1038,7 @@ export function buildCity(): City {
   const interiors = buildInteriors(ctx, { kopi: '#8a5a44', tech: '#5a7fb5', bank: '#d9d3c7', hotel: '#e0c9a6', cowork: '#7fb7be' });
   buildTunnelGates(ctx);
   const tunnel = buildTunnel(ctx);
+  const seaworld = buildSeaWorld(ctx);
   // tembok batas sekolah–kebun binatang (gerbang di x -127.6…-124.4)
   for (const [x0, x1] of [[-152, -128.6], [-123.4, -100]]) b.slab(x0, x1, -43.2, -42.8, 0, 1.6, '#d9b38c', { collide: true });
 
@@ -1032,9 +1046,9 @@ export function buildCity(): City {
   for (let z = -96; z < 60; z += 7) {
     if (z > -52 && z < -40) continue;
     // celah ke Sekolah (z -84…-76) dan ke Kebun Binatang & Taman Bunga (Main Street & Sea Road)
-    if (!(z > -88 && z < -72) && !(z > -12 && z < 10) && !(z > 28 && z < 48) && riverDist(-97.5, z) > 2.5) tree(-97.5, z + rr(-1, 1), rr(0.9, 1.3), z < -50 ? 'pine' : 'round');
+    if (!(z > -88 && z < -72) && !(z > -12 && z < 10) && !(z > 28 && z < 48) && z < 47 && riverDist(-97.5, z) > 2.5) tree(-97.5, z + rr(-1, 1), rr(0.9, 1.3), z < -50 ? 'pine' : 'round');
     if (z > -96 && z < 66) tree(-156, z + rr(-1, 1), rr(1, 1.4), rnd() > 0.5 ? 'pine' : 'round');
-    if (z > -40 && !(z > -12 && z < 10) && !(z > 28 && z < 48)) tree(97.5, z + rr(-1, 1), rr(0.9, 1.3));
+    if (z > -40 && z < 47 && !(z > -12 && z < 10) && !(z > 28 && z < 48)) tree(97.5, z + rr(-1, 1), rr(0.9, 1.3));
   }
   for (let x = -90; x < 100; x += 8) if (x > 4) { const s = rr(1, 1.4); if (x < 75) tree(x, -99.7, s * 0.4, 'pine'); else tree(x, -97.5, s, 'pine'); } // di tepi Hall Road pohonnya kecil
   const wall = (x: number, z: number, w: number, d: number) => b.addCollider(GEO.box, trs(x, 2, z, 0, w, 20, d));
@@ -1190,6 +1204,7 @@ export function buildCity(): City {
     lifts: interiors.lifts,
     showNear: interiors.update,
     tunnel,
+    seaworld,
     update: (t) => animated.forEach((f) => f(t)),
   };
 }

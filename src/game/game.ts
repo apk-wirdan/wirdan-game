@@ -11,8 +11,10 @@ import { VOCAB } from './data/vocab';
 import { saves, levelInfo, type MissionProgress } from './state';
 import { ZONES, zoneAt, type City } from '../world/city';
 import type { NpcActor } from './npcs';
-import { drawMap, drawTunnelMap } from '../ui/map';
-import { isUnder } from '../world/zones';
+import { drawMap, drawSeaMap, drawTunnelMap } from '../ui/map';
+import { isUnder, layerAt, type Layer } from '../world/zones';
+import { FISH } from './data/fish';
+import { TANK_BY_ID, TILE as SEA_TILE, TX as SEA_TX, inSeaWorld, seaField, seaTileOf, seaTileX, seaTileZ, seaWalkable, wayDown, wayUp } from '../world/seaMap';
 import { GATES, PLATES, PLATE_R, SECRETS, TILE, TUNNEL_Y, TX, distanceField, roomAt, tileOf, tileX, tileZ, walkable, type SecretId } from '../world/tunnelMap';
 import { allLit, pressCandle, rightDigits, solveCandles, stepPlate } from './puzzles';
 import { wasVisited } from './underground';
@@ -48,7 +50,9 @@ for (const m of MISSIONS) for (const s of m.steps) {
 }
 
 /** `under` = titiknya di trowongan, bukan di kota */
-interface Target { x: number; z: number; label: string; under?: boolean; /** ada warga bertanda seru di sana, jadi tiang cahaya tidak perlu */ npc?: boolean; /** tinggi lantai, untuk tujuan di dalam gedung */ y?: number }
+interface Target { x: number; z: number; label: string; under?: boolean; /** titiknya di Sea World */ sea?: boolean; /** ada warga bertanda seru di sana, jadi tiang cahaya tidak perlu */ npc?: boolean; /** tinggi lantai, untuk tujuan di dalam gedung */ y?: number }
+
+const onLayer = (y: number): { under: boolean; sea: boolean } => { const l: Layer = layerAt(y); return { under: l === 'tunnel', sea: l === 'sea' }; };
 
 const WIRA: Speaker = { name: 'Wira', role: 'Courier', seed: 3 };
 
@@ -66,6 +70,10 @@ export class Game {
   private puzzle = { key: '', armed: true, done: [] as number[], on: -1, flash: 0 };
   /** jarak jalan kaki ke tujuan di trowongan, untuk panah yang mengikuti lorong */
   private way: { key: string; field: Int16Array } | null = null;
+  /** jarak jalan kaki ke tujuan di Sea World */
+  private seaWay: { key: string; field: Int16Array } | null = null;
+  /** kilat kamera & makanan ikan; dipasang main.ts */
+  tankAct: { photo: () => void; feed: (id: string) => void } = { photo: () => {}, feed: () => {} };
   private lastStats = '';
   /** tiang cahaya di tujuan misi */
   private beacon: THREE.Mesh | null = null;
@@ -419,6 +427,52 @@ export class Game {
     }
   }
 
+  // ================= akuarium Sea World =================
+  /** misi yang sedang meminta akuarium ini, bila ada */
+  private tankJob(id: string): { m: Mission; st: Extract<Step, { type: 'tank' }>; i: number } | null {
+    for (const m of this.ordered()) {
+      const st = this.step(m);
+      if (st?.type !== 'tank') continue;
+      const i = st.tanks.indexOf(id);
+      if (i >= 0 && !(this.prog(m.id).got & (1 << i))) return { m, st, i };
+    }
+    return null;
+  }
+
+  tankPrompt(id: string): string {
+    const f = FISH[id], act = this.tankJob(id)?.st.act;
+    const [en, idn] = act === 'photo' ? ['📷 Take a photo of', 'Potret'] : act === 'feed' ? ['🍤 Feed', 'Beri makan'] : act === 'touch' ? ['🤚 Touch', 'Sentuh'] : act === 'check' ? ['🔍 Check', 'Periksa'] : ['Look at', 'Lihat'];
+    return `${en}: ${f.name} · ${idn} ${f.nameId}`;
+  }
+
+  async useTank(id: string): Promise<void> {
+    if (this.busy) return;
+    const f = FISH[id], job = this.tankJob(id);
+    this.busy = true;
+    try {
+      let note = '';
+      if (job) {
+        const { m, st, i } = job, p = this.prog(m.id);
+        if (st.act === 'photo') this.tankAct.photo(); else if (st.act === 'feed') this.tankAct.feed(id); else audio.sfx('pickup');
+        this.player.give();
+        p.got |= 1 << i;
+        const n = popcount(p.got);
+        note = `<div class="card mb-2 text-[17px]" style="background:#e6f7e3">${{ photo: '📷 Nice photo! · Fotonya bagus!', feed: '🍤 They are eating! · Mereka makan!', check: '🔍 Checked! · Sudah diperiksa!', touch: '🤚 So soft! · Lembut sekali!' }[st.act]} <b>(${n}/${st.tanks.length})</b></div>`;
+        this.save();
+        await new Promise((ok) => setTimeout(ok, 1400)); // biarkan pemain melihat kilat kamera atau ikan yang makan
+      } else audio.sfx('click');
+      if (this.s.settings.voice) void voice.speak(f.fact, 5);
+      await new Promise<void>((res) => {
+        this.hud.modal(`<div class="flex justify-between items-start gap-2 mb-2"><div><h2>${f.icon} ${esc(f.name)}</h2><div class="opacity-70 text-[17px]">${esc(f.nameId)}</div></div><button class="ink-btn" data-close>Close ✕</button></div>
+          ${note}<div class="card text-[20px]">${esc(f.fact)} <button class="mini ml-1" data-say aria-label="Listen">${ICON.speaker.replace('<svg', '<svg width="18" height="18"')}</button></div>
+          <div class="mt-2 text-[17px] italic opacity-75">${esc(f.factId)}</div><button class="ink-btn primary mt-3" data-close>Continue ▸</button>`, (t) => { if (t.closest('[data-say]')) void voice.speak(f.fact, 5); });
+        const iv = setInterval(() => { if (!this.hud.modalOpen) { clearInterval(iv); res(); } }, 120);
+      });
+      voice.stop();
+      if (job && popcount(this.prog(job.m.id).got) >= job.st.tanks.length) { audio.sfx('correct'); await this.advance(job.m); }
+    } finally { this.busy = false; }
+  }
+
   // ================= objek koleksi =================
   private syncCollectables(): void {
     const m = this.active().find((mm) => this.step(mm)?.type === 'collect');
@@ -543,7 +597,7 @@ export class Game {
   update(dt: number, t: number): void {
     const pos = this.player.position;
     // zona
-    const under = isUnder(pos.y);
+    const layer = layerAt(pos.y);
     const z = zoneAt(pos.x, pos.z, pos.y);
     const feet = this.player.feetY(), inn = officeAt(pos.x, feet, pos.z), room = inn ? `${inn.o.id}:${inn.level}` : '';
     if (room !== this.room) {
@@ -576,7 +630,7 @@ export class Game {
         const st = this.step(m);
         if (st?.type === 'listen') {
           const spot = this.city.spots[st.spot];
-          if (spot && isUnder(spot.y) === under && (!spot.floor || Math.abs(feet - spot.y) < 1.2) && Math.hypot(pos.x - spot.x, pos.z - spot.z) < spot.r) void this.arriveListen(m, st);
+          if (spot && layerAt(spot.y) === layer && (!spot.floor || Math.abs(feet - spot.y) < 1.2) && Math.hypot(pos.x - spot.x, pos.z - spot.z) < spot.r) void this.arriveListen(m, st);
         }
       }
       for (const c of this.collectables) {
@@ -628,7 +682,7 @@ export class Game {
     this.busy = true;
     try {
       audio.sfx('correct');
-      this.reward(10, 0, id === 'tunnel' ? 'you crossed the tunnel!' : 'brave rider!');
+      this.reward(10, 0, id === 'tunnel' ? 'you crossed the tunnel!' : id === 'aquarium' ? 'you explored Sea World!' : 'brave rider!');
       if (st.after?.length) await this.hud.say(this.speaker(st.npc), st.after, this.s.settings.voice);
       await this.advance(m);
     } finally {
@@ -654,7 +708,10 @@ export class Game {
   private targetOf(m: Mission): Target | null {
     const t = this.rawTarget(m);
     if (!t) return null;
-    const here = this.player.position, below = isUnder(here.y);
+    const here = this.player.position, below = isUnder(here.y), sea = inSeaWorld(here.x, here.y, here.z);
+    // Sea World: dari kota lewat tangga terdekat; dari dalam ke kota lewat tangga yang searah dengan tujuannya
+    if (sea && !t.sea) { const w = wayUp(here, t.x < 0 ? -1 : 1); return { x: w.x, z: w.z, label: w.label, sea: true }; }
+    if (t.sea && !below) { const w = wayDown(here); return w ? { x: w.x, z: w.z, label: w.label, sea: w.layer === 'sea' } : t; }
     if (!!t.under === below) return t;
     const to = below ? t : here;
     const g = Object.values(GATES).sort((a, b) => Math.hypot(a.x - to.x, a.z - to.z) - Math.hypot(b.x - to.x, b.z - to.z))[0];
@@ -664,15 +721,22 @@ export class Game {
   private rawTarget(m: Mission): Target | null {
     const st = this.step(m);
     if (!st) return null;
-    const npc = (id: string) => ({ x: this.npcs[id].pos.x, z: this.npcs[id].pos.z, label: NPC_BY_ID[id].name, npc: true, y: this.npcs[id].pos.y, under: isUnder(this.npcs[id].pos.y) });
+    const npc = (id: string) => ({ x: this.npcs[id].pos.x, z: this.npcs[id].pos.z, label: NPC_BY_ID[id].name, npc: true, y: this.npcs[id].pos.y, ...onLayer(this.npcs[id].pos.y) });
     const hinted = this.hintKey === `${m.id}:${this.prog(m.id).step}`;
     switch (st.type) {
       case 'talk': case 'pickup': case 'choice': return npc(st.npc);
       // panah selalu ada; namanya baru tampil bila pemain meminta petunjuk (supaya label tetap dibaca)
       case 'deliver': return { ...npc(st.target), ...(hinted ? {} : { label: 'Package receiver · Penerima paket' }) };
-      case 'listen': { const sp = this.city.spots[st.spot]; return { x: sp.x, z: sp.z, label: hinted ? sp.label : 'Voice note place · Tempat di pesan suara', y: sp.floor ? sp.y : undefined, under: isUnder(sp.y) }; }
+      case 'listen': { const sp = this.city.spots[st.spot]; return { x: sp.x, z: sp.z, label: hinted ? sp.label : 'Voice note place · Tempat di pesan suara', y: sp.floor ? sp.y : undefined, ...onLayer(sp.y) }; }
+      case 'tank': {
+        // akuarium terdekat yang belum didatangi
+        const p = this.prog(m.id), at = this.player.position;
+        const q = st.tanks.filter((_, k) => !(p.got & (1 << k))).map((id) => TANK_BY_ID[id]).sort((a, c) => Math.hypot(a.vx - at.x, a.vz - at.z) - Math.hypot(c.vx - at.x, c.vz - at.z))[0];
+        return q ? { x: q.vx, z: q.vz, label: FISH[q.id].name, sea: true } : null;
+      }
       case 'puzzle': { const q = SECRETS[st.opens]; return { x: q.x - 1.8, z: q.z, label: 'Strange wall · Dinding aneh', under: true }; }
       case 'ride': {
+        if (st.ride === 'aquarium') return { x: 95, z: 46, label: 'Sea World exit · Pintu keluar timur', ...(this.beenDown() ? {} : { x: 0, z: 57, label: 'Sea World', sea: true }) };
         if (st.ride === 'tunnel') {
           // masuk dari satu gerbang, keluar dari gerbang yang lain
           const inside = isUnder(this.player.position.y), g = inside && this.s.caveFrom === 'east' ? GATES.west : inside ? GATES.east : GATES.west;
@@ -689,7 +753,7 @@ export class Game {
         // barang terdekat yang belum diambil
         const p = this.prog(m.id), at = this.player.position, d = (q: [number, number, number?]) => Math.hypot(q[0] - at.x, q[1] - at.z) + (q[2] === undefined ? 0 : Math.abs(q[2] - this.player.feetY()) * 3);
         const q = st.items.filter((_, k) => !(p.got & (1 << k))).sort((a, c) => d(a) - d(c))[0];
-        return q ? { x: q[0], z: q[1], label: st.what, y: q[2], under: st.under } : null;
+        return q ? { x: q[0], z: q[1], label: st.what, y: q[2], under: st.under, sea: layerAt(q[2] ?? 0) === 'sea' } : null;
       }
       default: return null;
     }
@@ -707,8 +771,12 @@ export class Game {
       const w = this.wayTo(tgt, pos);
       if (w) { dx = w.x - pos.x; dz = w.z - pos.z; dist = Math.max(dist, w.dist); }
     }
+    if (tgt.sea && pos.y < -12 && Math.abs(pos.x) < 80) {
+      const w = this.seaWayTo(tgt, pos);
+      if (w) { dx = w.x - pos.x; dz = w.z - pos.z; dist = Math.max(dist, w.dist); }
+    }
     // tujuan di lantai lain gedung yang sama: beri tahu naik atau turun
-    const up = tgt.y === undefined || dist > 16 ? 0 : tgt.y - this.player.feetY();
+    const up = tgt.y === undefined || tgt.sea || dist > 16 ? 0 : tgt.y - this.player.feetY();
     const floor = up > 2.5 ? ' · ⬆ naik' : up < -2.5 && this.room ? ' · ⬇ turun' : '';
     if (dist < 3 && !floor) { this.hud.setCompass(null, `📍 ${tgt.label} · di sini!`); return; }
     const fx = -Math.sin(this.cameraYaw), fz = -Math.cos(this.cameraYaw);
@@ -733,6 +801,35 @@ export class Game {
     return { x, z, dist };
   }
 
+  /** sudah berada di dalam Sea World (misi keluar lewat tangga timur) */
+  private beenDown(): boolean { const p = this.player.position; return inSeaWorld(p.x, p.y, p.z); }
+
+  /** seperti wayTo, untuk ruangan-ruangan Sea World */
+  private seaWayTo(tgt: Target, pos: THREE.Vector3): { x: number; z: number; dist: number } | null {
+    const [ti, tj] = seaTileOf(Math.max(-79, Math.min(79, tgt.x)), tgt.z), key = `${ti},${tj}`;
+    if (this.seaWay?.key !== key) this.seaWay = { key, field: seaField(seaTileX(ti), seaTileZ(tj)) };
+    const f = this.seaWay.field, at = (i: number, j: number) => (i < 0 || i >= SEA_TX ? -1 : f[j * SEA_TX + i] ?? -1);
+    let [i, j] = seaTileOf(pos.x, pos.z), here = at(i, j);
+    if (here < 0) { // berdiri di tepi perabot: mulai dari ubin kosong terdekat
+      let b = Infinity, ti0 = i, tj0 = j;
+      for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const v = at(i + di, j + dj), d = Math.hypot(seaTileX(i + di) - pos.x, seaTileZ(j + dj) - pos.z); if (v >= 0 && d < b) { b = d; here = v; ti0 = i + di; tj0 = j + dj; } }
+      if (here < 0) return null;
+      i = ti0; j = tj0;
+    }
+    if (here < 3 && seaWalkable(pos.x, pos.z, tgt.x, tgt.z)) return null;
+    const dist = here * SEA_TILE;
+    let x = seaTileX(i), z = seaTileZ(j);
+    for (let n = 0; n < 12 && here > 0; n++) {
+      let bi = i, bj = j, b = here;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const v = at(i + di, j + dj); if (v >= 0 && v < b && seaWalkable(seaTileX(i), seaTileZ(j), seaTileX(i + di), seaTileZ(j + dj))) { b = v; bi = i + di; bj = j + dj; } }
+      if (b === here) break;
+      i = bi; j = bj; here = b;
+      if (n && !seaWalkable(pos.x, pos.z, seaTileX(i), seaTileZ(j))) break;
+      x = seaTileX(i); z = seaTileZ(j);
+    }
+    return { x, z, dist };
+  }
+
   /** keterangan langkah misi di bawah panah: selalu tampil, tidak bergantung pada checklist */
   private updateGoal(m: Mission | null): void {
     const st = m && this.step(m);
@@ -744,8 +841,8 @@ export class Game {
     this.hud.setGoal(`🎯 <b>${esc(m.title)}</b> <span>${this.prog(m.id).step + 1}/${m.steps.length}</span><br>${esc(stepObjective(st))}<i>${esc(this.hintId(m, st))}</i>`);
   }
   private hintId(m: Mission, st: Step): string {
-    const who = 'npc' in st && st.type !== 'ride' ? `${NPC_BY_ID[st.npc].name} (${ZONES[isUnder(this.npcs[st.npc].pos.y) ? 'tunnel' : zoneAt(this.npcs[st.npc].pos.x, this.npcs[st.npc].pos.z)].nameId})` : '';
-    const left = st.type === 'collect' ? st.items.length - popcount(this.prog(m.id).got) : 0;
+    const who = 'npc' in st && st.type !== 'ride' ? `${NPC_BY_ID[st.npc].name} (${ZONES[zoneAt(this.npcs[st.npc].pos.x, this.npcs[st.npc].pos.z, this.npcs[st.npc].pos.y)].nameId})` : '';
+    const left = st.type === 'collect' || st.type === 'tank' ? (st.type === 'tank' ? st.tanks : st.items).length - popcount(this.prog(m.id).got) : 0;
     return stepHintId(st, who, left);
   }
 
@@ -757,7 +854,7 @@ export class Game {
       this.beacon.renderOrder = 5;
       this.scene.add(this.beacon);
     }
-    const show = !!tgt && !tgt.under && !isUnder(pos.y) && !this.room && !(tgt.y !== undefined && officeAt(tgt.x, tgt.y, tgt.z)) && Math.hypot(tgt.x - pos.x, tgt.z - pos.z) > 5;
+    const show = !!tgt && !tgt.under && !tgt.sea && !isUnder(pos.y) && !inSeaWorld(pos.x, pos.y, pos.z) && !this.room && !(tgt.y !== undefined && officeAt(tgt.x, tgt.y, tgt.z)) && Math.hypot(tgt.x - pos.x, tgt.z - pos.z) > 5;
     this.beacon.visible = show;
     if (show) this.beacon.position.set(tgt!.x, this.city.heightAt(tgt!.x, tgt!.z), tgt!.z);
   }
@@ -880,20 +977,24 @@ export class Game {
   }
 
   openMap(): void {
-    const under = isUnder(this.player.position.y);
-    const others = this.others().filter((o) => isUnder(o.y) === under);
-    this.hud.modal(`<div class="flex justify-between items-start gap-2"><div><h2>${under ? 'Tunnel Map' : 'City Map'}</h2><div class="opacity-70 text-[16px]">${under ? 'Peta trowongan · hanya bagian yang sudah kamu lewati yang tergambar' : 'Peta kota'} · ▲ = kamu · ★ = tracked job · ● = pemain lain${under || !this.player.parkedAt() ? '' : ' · 🚗 = kendaraanmu'}</div></div><button class="ink-btn" data-close>Close ✕</button></div>
-      <canvas id="map-canvas" class="w-full mt-2" style="border:2.5px solid #1d1a2b;border-radius:4px;aspect-ratio:${under ? '94/54' : '1/1'};max-height:70vh;background:${under ? '#1b1613' : '#5fb0cc'}"></canvas>`);
+    const layer = layerAt(this.player.position.y), under = layer === 'tunnel', sea = layer === 'sea';
+    const others = this.others().filter((o) => layerAt(o.y) === layer);
+    this.hud.modal(`<div class="flex justify-between items-start gap-2"><div><h2>${under ? 'Tunnel Map' : sea ? 'Sea World Map' : 'City Map'}</h2><div class="opacity-70 text-[16px]">${under ? 'Peta trowongan · hanya bagian yang sudah kamu lewati yang tergambar' : sea ? 'Peta akuarium bawah laut · masuk dari barat, keluar di timur' : 'Peta kota'} · ▲ = kamu · ★ = tracked job · ● = pemain lain${under || !this.player.parkedAt() ? '' : ' · 🚗 = kendaraanmu'}</div></div><button class="ink-btn" data-close>Close ✕</button></div>
+      <canvas id="map-canvas" class="w-full mt-2" style="border:2.5px solid #1d1a2b;border-radius:4px;aspect-ratio:${under ? '94/54' : sea ? '204/66' : '1/1'};max-height:70vh;background:${under ? '#1b1613' : sea ? '#0d3f5c' : '#5fb0cc'}"></canvas>`);
     const cv = document.getElementById('map-canvas') as HTMLCanvasElement;
     const m = this.s.tracked ? MISSION_BY_ID[this.s.tracked] : null;
     const st = m ? this.step(m) : undefined;
     let star: { x: number; z: number } | null = null;
     if (m && st) {
       const tgt = this.targetOf(m);
-      star = tgt ?? (st.type === 'deliver' || st.type === 'listen' || m.zone === 'tunnel' ? null : { x: ZONES[m.zone].center[0], z: ZONES[m.zone].center[1] });
+      star = tgt ?? (st.type === 'deliver' || st.type === 'listen' || m.zone === 'tunnel' || m.zone === 'seaworld' ? null : { x: ZONES[m.zone].center[0], z: ZONES[m.zone].center[1] });
     }
     if (under) {
       requestAnimationFrame(() => drawTunnelMap(cv, wasVisited, this.player.position, this.cameraYaw, star, others));
+      return;
+    }
+    if (sea) {
+      requestAnimationFrame(() => drawSeaMap(cv, this.player.position, this.cameraYaw, star, others));
       return;
     }
     requestAnimationFrame(() => drawMap(cv, this.city.map, this.player.position, this.cameraYaw, star, others, this.player.parkedAt()));

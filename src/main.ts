@@ -24,6 +24,8 @@ import { BUILD, ScreenGuard } from './ui/diag';
 import { Driving } from './game/driving';
 import { levelName } from './world/officeMap';
 import { Underground } from './game/underground';
+import { NO_RIDE, SeaWorld } from './game/seaworld';
+import { SEA_Y } from './world/seaMap';
 import type { Ride, RideRun } from './world/funfair';
 import { NetClient } from './net/client';
 import { logout } from './net/account';
@@ -32,7 +34,7 @@ import { VEHICLE_BY_ID, type VehicleDef } from './game/data/vehicles';
 import { CROSSINGS, onCrossing } from './world/crossings';
 import { INVITE_MS } from './net/protocol';
 import { MISSION_BY_ID } from './game/data/missions';
-import { ZONES, isUnder, zoneAt } from './world/zones';
+import { ZONES, isUnder, layerAt, zoneAt } from './world/zones';
 import { GATES, TUNNEL_Y, openAt } from './world/tunnelMap';
 import { ChatBox } from './ui/chat';
 import { autoFullscreen, needsHomeScreen } from './ui/fullscreen';
@@ -94,6 +96,7 @@ async function boot(hotData: unknown) {
   const skyU = (sky.material as THREE.ShaderMaterial).uniforms;
   let comicOn = false;
   let cave: Underground | null = null;
+  let sea: SeaWorld | null = null;
   /** kelengkungan dunia saat pemain berada di permukaan tanah */
   let baseCurve = curve.uCurvature.value;
   const applyStyle = () => {
@@ -105,6 +108,8 @@ async function boot(hotData: unknown) {
     skyU.uTop.value.set(comicOn ? '#5ccfd0' : '#3d9ee0');
     skyU.uHorizon.value.set(comicOn ? '#c2f1e8' : '#bfeaf2');
     fogColor.set(comicOn ? '#c8efe6' : '#bfeaf2');
+    (scene.fog as THREE.Fog).color.copy(fogColor);
+    scene.background = fogColor;
     (scene.fog as THREE.Fog).near = comicOn ? 90 : 70;
     (scene.fog as THREE.Fog).far = comicOn ? 340 : 300;
     hemi.color.set(comicOn ? '#c4dcea' : '#d6f1ff');
@@ -115,6 +120,7 @@ async function boot(hotData: unknown) {
     baseCurve = comicOn ? 0.0017 : 0.0011;
     curve.uCurvature.value = baseCurve;
     resize();
+    sea?.rebase();
     if (cave?.under) cave.sync(true);
   };
   const draw = () => {
@@ -179,6 +185,8 @@ async function boot(hotData: unknown) {
     body.position.set(x, y + 0.3, z);
     // simpanan dari denah trowongan yang lama bisa berada di dalam batu: mulai dari ruang gerbang
     if (isUnder(y) && !openAt(x, z)) body.position.set(GATES.west.room.x, TUNNEL_Y + 0.35, GATES.west.room.z);
+    const safe = SeaWorld.rescue(x, y, z);
+    if (safe) body.position.set(...safe);
     body.lastSafe.copy(body.position);
   };
   placePlayer();
@@ -188,7 +196,7 @@ async function boot(hotData: unknown) {
   let carrying = 0;
   const setBone = (name: string, on: boolean) => wira.bones[name]?.scale.setScalar(on ? 1 : 0.0001);
   const roads = city.map.filter((r) => r.kind === 'road' || r.kind === 'water');
-  const driving = new Driving(scene, world, body, (x, z) => Math.hypot(x, z) < 17
+  const driving = new Driving(scene, world, body, (x, z) => Math.hypot(x, z) < 17 || NO_RIDE(x, z)
     || roads.some((r) => x > r.x0 - 1.8 && x < r.x1 + 1.8 && z > r.z0 - 1.8 && z < r.z1 + 1.8)
     || CROSSINGS.some((c) => onCrossing(c, x, z, 4, 2.5))
     || Object.values(npcs).some((n) => Math.hypot(n.pos.x - x, n.pos.z - z) < 3));
@@ -348,7 +356,7 @@ async function boot(hotData: unknown) {
       case 'outfit': remotes.players.get(m.id)?.dress(m.outfit); break;
       case 'mission': { const p = remotes.players.get(m.id); if (p) p.mission = m.mission; break; }
       case 'invite': {
-        if (isMuted(m.id) || driving.active || onto || riding || under.under) break;
+        if (isMuted(m.id) || driving.active || onto || riding || under.under || aqua.k > 0) break;
         const v = VEHICLE_BY_ID[m.ride];
         if (!v) break;
         audio.sfx('voice');
@@ -443,6 +451,13 @@ async function boot(hotData: unknown) {
     secretOpen: (id) => game.secretOpen(id),
   });
   const under = cave;
+  sea = new SeaWorld({
+    scene, camera, city, hemi, sun, body, hud, root: app,
+    surface: [sky, traffic.group],
+    onCrossed: () => void game.onActivity('aquarium'),
+  });
+  const aqua = sea;
+  game.tankAct = { photo: () => aqua.flash(), feed: (id) => aqua.feed(id) };
 
   // ---------- joget ----------
   let dance: string | null = null, lastDance = DANCES[DANCES.length - 1].id, danceMenu = false;
@@ -628,7 +643,7 @@ async function boot(hotData: unknown) {
   let tagFor = '';
   /** tanda & arah ke kendaraan sendiri yang terparkir */
   const markParked = () => {
-    const p = under.under || onto ? null : driving.parkedAt;
+    const p = under.under || aqua.k > 0 || onto ? null : driving.parkedAt;
     const d = p ? Math.hypot(p.pos.x - body.position.x, p.pos.z - body.position.z) : 0;
     rideTag.visible = !!p && d < 70;
     if (!p) { hud.setRideChip(null); return; }
@@ -686,7 +701,7 @@ async function boot(hotData: unknown) {
     camDist = THREE.MathUtils.clamp(camDist + input.zoom * 0.6, 3.2, 11);
     input.zoom = 0;
 
-    if (driving.active && (under.locked || under.under)) getOff(true); // di trowongan hanya berjalan kaki
+    if (driving.active && (under.locked || under.under || (body.feetY < -0.35 && aqua.inside))) getOff(true); // di trowongan hanya berjalan kaki
     driving.parked(dt, facing);
     let mag = 0;
     hud.get('btn-invite').style.display = driving.active ? '' : 'none';
@@ -780,8 +795,8 @@ async function boot(hotData: unknown) {
       }
 
       // jatuh ke air → kembali ke daratan
-      if (under.under ? body.position.y < TUNNEL_Y - 3 : body.position.y < -1.2) {
-        if (!under.under) { audio.sfx('splash'); hud.toast('Splash! Back to dry land. 💦'); }
+      if (under.under ? body.position.y < TUNNEL_Y - 3 : aqua.inside ? body.position.y < SEA_Y - 3 : body.position.y < -1.2) {
+        if (!under.under && !aqua.inside) { audio.sfx('splash'); hud.toast('Splash! Back to dry land. 💦'); }
         body.position.copy(body.lastSafe);
         body.position.y += 0.3;
         body.velocity.set(0, 0, 0);
@@ -821,12 +836,14 @@ async function boot(hotData: unknown) {
       // interaksi: NPC atau wahana
       const near = game.nearNpc;
       let nearRide: Ride | null = null;
-      if (!near && !under.under) for (const r of city.rides) if (Math.hypot(r.spot.x - body.position.x, r.spot.z - body.position.z) < 2.6) nearRide = r;
-      const lift = !near && !nearRide && !under.under ? city.lifts.find((l) => Math.hypot(l.x - body.position.x, l.z - body.position.z) < 1.5 && body.feetY < l.office.H * l.office.levels + 2) : undefined;
+      const below = under.under || aqua.k > 0, tank = !near ? aqua.near : null;
+      if (!near && !below) for (const r of city.rides) if (Math.hypot(r.spot.x - body.position.x, r.spot.z - body.position.z) < 2.6) nearRide = r;
+      const lift = !near && !nearRide && !below ? city.lifts.find((l) => Math.hypot(l.x - body.position.x, l.z - body.position.z) < 1.5 && body.feetY < l.office.H * l.office.levels + 2) : undefined;
       const rideWait = nearRide?.wait?.() ?? 0;
-      const mine = !near && !nearRide && !under.under ? driving.within : null;
+      const mine = !near && !nearRide && !below ? driving.within : null;
       const actKey = input.isTouch ? '✋' : talkKey();
       if (near && !lock) hud.setPrompt(actKey, `Talk to ${near.def.name}`);
+      else if (tank && !lock) hud.setPrompt(actKey, game.tankPrompt(tank.id));
       else if (nearRide && !lock) hud.setPrompt(actKey, rideWait > 0 ? `${nearRide.name}: next in ${rideWait}s · ${rideWait} detik lagi` : `Ride the ${nearRide.name} · Naik ${nearRide.nameId}`);
       else if (lift && !lock) hud.setPrompt(actKey, 'Take the lift · Naik lift');
       else if (mine && !lock) hud.setPrompt(actKey, `Drive · Naik ${mine.nameId}`);
@@ -835,6 +852,9 @@ async function boot(hotData: unknown) {
         if (near) {
           facing = Math.atan2(near.pos.x - body.position.x, near.pos.z - body.position.z);
           void game.interact(near.def.id);
+        } else if (tank) {
+          if (tank.kind !== 'window') facing = Math.atan2(tank.x - body.position.x, tank.z - body.position.z);
+          void game.useTank(tank.id);
         } else if (lift) {
           const o = lift.office, here = Math.round(body.feetY / o.H);
           openPanel(() => hud.modal(`<div class="flex justify-between items-start gap-2 mb-2"><h2>Lift · ${o.name}</h2><button class="ink-btn" data-close>Close ✕</button></div>
@@ -872,16 +892,16 @@ async function boot(hotData: unknown) {
     if (!Number.isFinite(camYaw + camPitch + camDist)) { camYaw = facing + Math.PI; camPitch = 0.3; camDist = 5; }
     if (!Number.isFinite(camTarget.x + camTarget.y + camTarget.z)) camTarget.copy(body.position);
     if (!Number.isFinite(curve.uCurvature.value)) curve.uCurvature.value = baseCurve;
-    if (!under.under) {
+    if (!under.under && !aqua.deep) {
       const px = body.position.x, pz = body.position.z;
       playHonks(traffic.update(dt, body.position, body.feetY, driving.info ?? hostInfo()));
       if (driving.active && Math.hypot(body.position.x - px, body.position.z - pz) > 0.01) driving.bump();
     }
 
     for (const n of Object.values(npcs)) {
-      const here = isUnder(n.pos.y) === under.under;
+      const at = layerAt(n.pos.y), here = at === 'tunnel' ? under.under : !under.under && (at === 'sea' ? body.feetY < -4 && aqua.inside : !aqua.deep);
       n.ch.root.visible = here;
-      if (here) n.update(dt, elapsed, body.position);
+      if (here) { n.marker.visible = !!n.markerKind && (at === 'city' ? aqua.k < 0.5 : true); n.update(dt, elapsed, body.position); }
       else n.marker.visible = false;
     }
     remotes.update(dt, body.position);
@@ -925,7 +945,7 @@ async function boot(hotData: unknown) {
     camTarget.z = THREE.MathUtils.damp(camTarget.z, body.position.z, 12, dt);
     camTarget.y = THREE.MathUtils.damp(camTarget.y, body.feetY + 1.55, 8, dt);
     camDir.set(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), Math.cos(camYaw) * Math.cos(camPitch));
-    const free = under.cameraRoom(camTarget, camDir, world.castDistance(camTarget, camDir, under.under ? Math.min(camDist, 4.6) : driving.def?.kind === 'car' ? camDist + 1.6 : camDist));
+    const free = under.cameraRoom(camTarget, camDir, world.castDistance(camTarget, camDir, under.under || aqua.k > 0.05 ? Math.min(camDist, 4.8) : driving.def?.kind === 'car' ? camDist + 1.6 : camDist));
     camera.position.copy(camTarget).addScaledVector(camDir, Math.max(1.2, free - 0.25));
     camera.lookAt(camTarget.x, camTarget.y + 0.15, camTarget.z);
 
@@ -936,12 +956,14 @@ async function boot(hotData: unknown) {
     const bend = baseCurve / (1 + Math.max(0, body.position.y - 2) / 6);
     if (under.under) curve.uCurvature.value = 0; // langit-langit trowongan tetap lurus
     else curve.uCurvature.value += (bend - curve.uCurvature.value) * Math.min(1, dt * 3);
+    aqua.update(dt, elapsed, under.under, bend, talking);
     sun.position.copy(body.position).add(sunOffset);
     sun.target.position.copy(body.position);
     sky.position.copy(camera.position);
     clouds.position.set(camera.position.x, 0, camera.position.z);
     clouds.rotation.y = elapsed * 0.004;
-    if (!under.under) { city.update(elapsed); city.showNear(body.position.x, body.position.z); }
+    if (!under.under) clouds.visible = !comicOn && !aqua.deep;
+    if (!under.under && !aqua.deep) { city.update(elapsed); city.showNear(body.position.x, body.position.z); }
 
     saveTimer += dt;
     if (saveTimer > 10) { saveTimer = 0; game.save(); }
@@ -972,7 +994,7 @@ async function boot(hotData: unknown) {
     hud.toast('Graphics are back, now in light mode. <span class="opacity-70">Gambar pulih; grafis diubah ke LOW. Bisa diatur lagi di ⚙️.</span>', 6000);
   };
   // hook kecil untuk pengujian otomatis / debugging dari konsol
-  (window as unknown as Record<string, unknown>).__wirdan = { wira, guard, comic, net, remotes, city, world, body, driving, npcs, game, player, saves, traffic, cave: under, camPos: camera.position, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
+  (window as unknown as Record<string, unknown>).__wirdan = { wira, guard, comic, net, remotes, city, world, body, driving, npcs, game, player, saves, traffic, cave: under, sea: aqua, camPos: camera.position, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
   addEventListener('pagehide', () => { if (started) { game.save(); void saves.flush(true); } });
   void ICON;
 }

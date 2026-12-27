@@ -30,6 +30,6 @@ test('NPC dan barang misi di dalam gedung berada di gedung dan lantainya', () =>
     const [x, z, y] = spotIn(o.id, k, 1, 1);
     assert.deepEqual([officeAt(x, y, z)?.o.id, officeAt(x, y, z)?.level], [o.id, k]);
   }
-  for (const n of NPCS) if (n.y) assert.ok(officeAt(n.x, n.y, n.z), n.id);
-  for (const m of MISSIONS) for (const s of m.steps) if (s.type === 'collect') for (const [x, z, y] of s.items) if (y !== undefined) assert.ok(officeAt(x, y, z), m.id);
+  for (const n of NPCS) if (n.y && n.y > 0) assert.ok(officeAt(n.x, n.y, n.z), n.id);
+  for (const m of MISSIONS) for (const s of m.steps) if (s.type === 'collect') for (const [x, z, y] of s.items) if (y !== undefined && y > -4) assert.ok(officeAt(x, y, z), m.id);
 });

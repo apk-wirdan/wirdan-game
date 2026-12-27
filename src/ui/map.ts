@@ -2,6 +2,8 @@ import type * as THREE from 'three';
 import type { MapRect } from '../world/city';
 import { WORLD_BOUNDS, ZONES } from '../world/zones';
 import { ROOM_LIST, STANDS, TX, TZ, TILE, TUNNEL_X0, TUNNEL_Z0, cellOf, tileKind, tileX, tileZ } from '../world/tunnelMap';
+import { SEA_DOORS, SEA_ROOM_LIST, SHAFT, TANKS } from '../world/seaMap';
+import { FISH } from '../game/data/fish';
 
 /** Peta 2D kota (kanvas) dari data tata letak yang sama dengan dunia 3D. */
 export function drawMap(cv: HTMLCanvasElement, rects: MapRect[], player: THREE.Vector3 | null, yaw: number, star: { x: number; z: number } | null, others: { x: number; z: number; name: string }[] = [], car: { x: number; z: number } | null = null): void {
@@ -151,6 +153,43 @@ export function drawTunnelMap(cv: HTMLCanvasElement, seen: (cell: number) => boo
   g.lineWidth = 2;
   g.beginPath();
   g.moveTo(0, -10); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath();
+  g.fill(); g.stroke();
+  g.restore();
+}
+
+/** Peta Sea World: semua ruangan, pintu, akuarium, dan kedua tangga. */
+export function drawSeaMap(cv: HTMLCanvasElement, player: { x: number; z: number }, yaw: number, star: { x: number; z: number } | null, others: { x: number; z: number; name: string }[] = []): void {
+  const dpr = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr;
+  cv.height = H * dpr;
+  const g = cv.getContext('2d')!;
+  g.scale(dpr, dpr);
+  const s = Math.min(W / 204, H / 66), X = (x: number) => W / 2 + x * s, Z = (z: number) => H / 2 + (z - 57) * s;
+  g.fillStyle = '#0d3f5c';
+  g.fillRect(0, 0, W, H);
+  const fill = (x0: number, x1: number, z0: number, z1: number, c: string) => { g.fillStyle = c; g.fillRect(X(x0), Z(z0), (x1 - x0) * s, (z1 - z0) * s); };
+  for (const e of [-1, 1]) { fill(Math.min(e * SHAFT.in, e * SHAFT.out), Math.max(e * SHAFT.in, e * SHAFT.out), SHAFT.z0, SHAFT.z2, '#c9d8d6'); fill(Math.min(e * 80, e * SHAFT.in), Math.max(e * 80, e * SHAFT.in), SHAFT.z1, SHAFT.z2, '#c9d8d6'); }
+  g.lineWidth = Math.max(1.5, s * 0.5);
+  for (const r of SEA_ROOM_LIST) { fill(r.x0, r.x1, r.z0, r.z1, r.wall); g.strokeStyle = '#f3f7f7'; g.strokeRect(X(r.x0), Z(r.z0), (r.x1 - r.x0) * s, (r.z1 - r.z0) * s); }
+  for (const d of SEA_DOORS) { const p = g.lineWidth / s; if (d.axis === 'x') fill(d.at - p, d.at + p, d.a, d.b, SEA_ROOM_LIST.find((r) => r.id === d.p)!.wall); else fill(d.a, d.b, d.at - p, d.at + p, SEA_ROOM_LIST.find((r) => r.id === d.p)!.wall); }
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  for (const t of TANKS) { if (t.kind !== 'window') fill(t.x - t.w / 2, t.x + t.w / 2, t.z - t.d / 2, t.z + t.d / 2, '#7fd8f0'); if (s > 3) { g.font = `${s * 2.6}px sans-serif`; g.fillText(FISH[t.id].icon, X(t.x), Z(t.z)); } }
+  const fs = Math.max(6.5, s * 1.9);
+  const text = (t: string, x: number, y: number, c: string, size = fs) => { g.font = `700 ${size}px Kalam, sans-serif`; g.strokeStyle = '#0b2f45'; g.lineWidth = 3; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
+  for (const r of SEA_ROOM_LIST) { const w = r.name.split(' '); w.forEach((q, k) => text(q, X(r.x), Z(r.z) + (k - (w.length - 1) / 2) * fs * 1.05, '#ffffff')); }
+  text('ENTRANCE', X(-92), Z(46), '#ffe08a');
+  text('EXIT', X(95), Z(46), '#ffe08a');
+  for (const o of others) { g.fillStyle = '#ff6fae'; g.beginPath(); g.arc(X(o.x), Z(o.z), 5, 0, Math.PI * 2); g.fill(); text(o.name, X(o.x), Z(o.z) - 10, '#ffd3e6', 11); }
+  if (star) text('★', X(star.x), Z(star.z), '#ffd166', Math.max(18, s * 5));
+  g.save();
+  g.translate(X(player.x), Z(player.z));
+  g.rotate(-yaw);
+  g.fillStyle = '#ff9f1c';
+  g.strokeStyle = '#fffdf6';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(0, -9); g.lineTo(6, 7); g.lineTo(0, 4); g.lineTo(-6, 7); g.closePath();
   g.fill(); g.stroke();
   g.restore();
 }

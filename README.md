@@ -16,7 +16,8 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 - **Motor & mobil milik sendiri:** beli di **Lemari** (600–1.500 koin), lalu kemudikan dengan tombol 🚗 / **G**. Setelah dibeli, kendaraan diparkir di dekatmu dengan tanda 🚗. Pemain lain tidak bisa mengemudikannya, tetapi bisa kamu ajak menumpang (👥 / **H**): 1 orang di motor, 3 orang di mobil.
 - **Gedung bisa dimasuki:** Kopi Corner, Tech Hub (7 lantai), City Bank, Grand Hotel, dan Co-working punya isi, tangga sampai atap, dan lift di dua gedung. Ada 5 misi baru di dalamnya (m40–m44).
 - **Struktur database tidak berubah.** Cukup tambah 5 baris data misi: jalankan `db/tambah_misi_m40_m44.sql` di Console D1.
-- **Trowongan Bawah Tanah:** arena baru yang gelap di bawah kota, masuk di sebelah **Stasiun** dan tembus ke samping **Museum**. Tiga aula besar yang seram (Aula Ritual, Balai Manekin, Aula Cermin), 10 ruangan misi, dan 3 ruangan rahasia berteka-teki, 10 jenis hantu, dan cahaya sebatang lilin. Ada 4 misi baru (m36–m39).
+- **Sea World (baru):** akuarium bawah laut di bawah pelabuhan. Turun lewat tangga di ujung barat pelabuhan (dekat **Taman Bunga**), keluar lewat tangga di ujung timur (dekat **Kampung Warga**). Kaca besar menghadap laut dengan lumba-lumba, hiu, dan paus; 13 ruangan, 34 jenis hewan, 12 misi (m49–m60).
+- **Trowongan Bawah Tanah:** arena yang gelap di bawah kota, masuk di sebelah **Stasiun** dan tembus ke samping **Museum**. Tiga aula besar yang seram (Aula Ritual, Balai Manekin, Aula Cermin), 10 ruangan misi, dan 3 ruangan rahasia berteka-teki, 10 jenis hantu, dan cahaya sebatang lilin. Ada 4 misi baru (m36–m39).
 - **Admin** bisa memblokir / menghapus pemain dan membersihkan chat dari panel `/admin`.
 - **Kostum lebih mahal:** gaya lengkap 750–1.400 koin dan baru bisa dibeli setelah semua misi tamat; item satuan 100–650 koin bisa dibeli kapan saja.
 - **Pilih gaya saat login:** 4 gaya gratis dan 10 gaya terkunci yang dibuka dengan koin hasil misi.
@@ -29,6 +30,8 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 - **Panel admin** di `/admin`: biodata, lokasi pemain, misi terakhir, dan log aktivitas.
 
 ![Jalan layang, kendaraan, dan gedung](docs/kendaraan-gedung.jpg)
+
+![Sea World bawah laut](docs/sea-world.jpg)
 
 ![Trowongan bawah tanah](docs/trowongan.jpg)
 
@@ -45,14 +48,15 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 - `worker/src/world.ts` — Server dunia bersama (Durable Object + WebSocket): gerakan, chat, pembagian misi, log
 - `src/net/`, `src/game/remotes.ts`, `src/ui/chat.ts`, `src/ui/login.ts` — Sisi multipemain di browser
 - `admin.html`, `src/admin/` — Panel admin
-- `src/` — Kode game (`main.ts`, mesin 3D, mode kartun, karakter anime, lalu lintas `game/traffic.ts`, Taman Ria `world/funfair.ts`, Kebun Binatang `world/zoo.ts`, Taman Bunga & danau `world/garden.ts`, kereta gantung `world/cablecar.ts`, trowongan `world/tunnelMap.ts` (denah) + `world/tunnel.ts` (bangunan) + `world/halls.ts` (tiga aula besar) + `game/underground.ts` (lilin, pintu, kejutan) + `game/ghosts.ts` (hantu), kendaraan pemain `game/driving.ts` + `game/data/vehicles.ts`, jalan layang `world/flyover.ts` + `world/viaduct.ts`, isi gedung `world/officeMap.ts` (denah) + `world/interiors.ts` (bangunan), 48 misi, 83 NPC, HUD)
+- `src/` — Kode game (`main.ts`, mesin 3D, mode kartun, karakter anime, lalu lintas `game/traffic.ts`, Taman Ria `world/funfair.ts`, Kebun Binatang `world/zoo.ts`, Taman Bunga & danau `world/garden.ts`, kereta gantung `world/cablecar.ts`, trowongan `world/tunnelMap.ts` (denah) + `world/tunnel.ts` (bangunan) + `world/halls.ts` (tiga aula besar) + `game/underground.ts` (lilin, pintu, kejutan) + `game/ghosts.ts` (hantu), kendaraan pemain `game/driving.ts` + `game/data/vehicles.ts`, jalan layang `world/flyover.ts` + `world/viaduct.ts`, isi gedung `world/officeMap.ts` (denah) + `world/interiors.ts` (bangunan), 60 misi, 95 NPC, HUD)
 - `src/engine/character.ts` + `shapes.ts` (rig prosedural), `models.ts` (pemuat `.glb`), `faces.ts` (wajah), `motion.ts` (gerak lentur), `src/game/wardrobe.ts` (baju harian)
 - `src/assets/models/*.glb` + `dev/blender/buat_karakter.py` — Model tokoh dan skrip Blender pembuatnya
 - `dev/showcase.html` — Prototipe interaktif karakter (tidak ikut build). Jadikan satu file: `npx vite build -c dev/vite.showcase.ts`
 - `index.html`, `vite.config.ts`, `tsconfig.json` — Halaman utama dan konfigurasi build game
-- `db/schema_dan_seed_d1.sql` — 9 tabel + 2 view SQLite + data 48 misi idiom
+- `db/schema_dan_seed_d1.sql` — 9 tabel + 2 view SQLite + data 60 misi idiom
 - `db/tambah_misi_m40_m44.sql` — Untuk database yang sudah berjalan: hanya menambah 5 baris data misi baru
 - `db/tambah_misi_m45_m48.sql` — Sama, untuk 4 misi rahasia trowongan (m45–m48)
+- `db/tambah_misi_m49_m60.sql` — Sama, untuk 12 misi Sea World (m49–m60)
 - `docs/` — Gambar pratinjau
 
 ## Mengubah Tampilan Karakter
@@ -108,10 +112,13 @@ Setiap kali Anda mengubah file di GitHub (misalnya menambah misi di `src/game/da
 
 Skema lama (**WASD** = jalan, **E** = bicara, kamera bebas 360° dengan mouse) bisa dipilih di **⚙️ → Keyboard · Kontrol**.
 
-- **10 area:** Pusat Kota (Daily Life), Pelabuhan (Travel & Directions), Taman Bukit (Nature & Idioms), Distrik Kafe & Kantor (Work & Social), **Kampung Warga** (gang sempit, warung, pos ronda, musala, teras atas bertangga), **Taman Ria** di sudut timur laut, serta di sisi barat **Sekolah** (gedung sekolah, tiang bendera, kantin, lapangan sepak bola & basket — masuk dari Taman Bukit atau Kebun Binatang), **Kebun Binatang** (ujung barat Main Street), dan **Taman Bunga** (ujung barat Sea Road). **Stasiun Kereta Gantung** ada di sudut barat laut Pusat Kota.
+- **11 area:** Pusat Kota (Daily Life), Pelabuhan (Travel & Directions), Taman Bukit (Nature & Idioms), Distrik Kafe & Kantor (Work & Social), **Kampung Warga** (gang sempit, warung, pos ronda, musala, teras atas bertangga), **Taman Ria** di sudut timur laut, serta di sisi barat **Sekolah** (gedung sekolah, tiang bendera, kantin, lapangan sepak bola & basket — masuk dari Taman Bukit atau Kebun Binatang), **Kebun Binatang** (ujung barat Main Street), dan **Taman Bunga** (ujung barat Sea Road). **Stasiun Kereta Gantung** ada di sudut barat laut Pusat Kota.
 - **Kebun Binatang:** gajah, jerapah, singa, orangutan, pinguin, dan komodo berjalan di kandangnya masing-masing. Ada jalan tembus ke Sekolah dan Taman Bunga.
 - **Taman Bunga & danau:** hamparan bunga, rumah kaca, kincir angin, dan danau dengan pulau kecil. **Tiga perahu angsa** berkeliling pulau; tunggu perahu singgah di dermaga (paling lama ±10 detik), lalu tekan **F**. Satu putaran 50 detik.
 - **Kereta gantung:** dua gondola bolak-balik antara stasiun Pusat Kota dan **stasiun mini di Taman Ria**, bisa dinaiki dari kedua ujung dengan **F**. Perjalanan 36 detik; gondola berikutnya datang paling lama ±36 detik (hitung mundur tampil di layar). Selama perahu/gondola berjalan pemain tidak bisa turun. Jadwalnya memakai jam perangkat, jadi pemain lain melihat gondola di tempat yang sama selama jam perangkatnya tepat. Atur waktu di `CABLE` (`src/world/cablecar.ts`) dan `BOAT` (`src/world/garden.ts`).
+- **Sea World:** tangga sungguhan, tanpa layar gelap: cahaya kota berubah perlahan menjadi cahaya laut. Dari lobi ada dua jalur: deretan selatan (Terumbu Karang, Aula Samudra dengan kaca besar dan Kubah Kaca, Teluk Penyu, Toko Suvenir) dan deretan utara (Raksasa Sungai, Ubur-ubur, Kuda Laut, Laut Dalam, Gurita, Kolam Sentuh, Laboratorium).
+  - Dekati akuarium lalu tekan tombol bicara untuk membaca kartu hewannya (Inggris + Indonesia). Dalam misi, tombol yang sama dipakai untuk memotret, memberi makan, memeriksa, atau menyentuh.
+  - Denah, pintu, akuarium: `src/world/seaMap.ts`. Bangunan: `src/world/seaworld.ts`. Model & gerak hewan: `src/world/seaLife.ts`. Suasana: `src/game/seaworld.ts`. Teks hewan: `src/game/data/fish.ts`. Misi: `src/game/data/seaMissions.ts`.
 - **Trowongan Bawah Tanah:** berjalan saja ke dalam gerbang batu di sebelah stasiun (dijaga Pak Wiryo) atau di samping museum. Tiga aula besar (±46–52 × 34 m) berderet dari gerbang ke gerbang, dan semua ruangan misi terbuka langsung ke aula. Tidak ada jalan buntu, dan panah misi mengitari benda besar.
   - **Aula Ritual:** altar dengan kitab melayang di atas lingkaran merah yang berdenyut, dikelilingi sepuluh sosok berjubah, tungku api, dan batu bersimbol.
   - **Balai Manekin:** 26 patung dan manekin tua di atas podium, plus satu patung raksasa. Kepalanya hampir diam saat dilihat, lalu menoleh ke pemain begitu lepas dari pandangan.
@@ -133,13 +140,14 @@ Skema lama (**WASD** = jalan, **E** = bicara, kamera bebas 360° dengan mouse) b
 - **Mengemudi:** kendaraan muncul saat tombol 🚗 / **G** ditekan di tempat yang cukup lapang, dan tetap terparkir di layar pemiliknya setelah turun. Kendaraan tidak bisa masuk gedung atau trowongan. Harga dan kecepatannya di `src/game/data/vehicles.ts`.
 - **Gedung kantor:** masuk lewat pintu yang terbuka; tangga ada di dinding belakang, lift (Tech Hub & Grand Hotel) di samping. Kotak area di layar menampilkan nama gedung dan lantai, dan kompas memberi tahu **naik** atau **turun** bila tujuan ada di lantai lain.
 - **Jembatan penyeberangan** di atas Main Street dengan tangga di kedua ujung — Wira bisa naik, menyeberang, dan turun.
-- **48 misi idiom:** antar paket dengan membaca label, pilih jawaban dialog, kuis makna idiom, misi dengar (suara), koleksi barang, naik wahana.
+- **60 misi idiom:** antar paket dengan membaca label, pilih jawaban dialog, kuis makna idiom, misi dengar (suara), koleksi barang, naik wahana.
 - **Misi Kampung Warga (m17–m20):** *Home sweet home* (antar hadiah ke tetangga baru di teras atas), *Lend a hand* (cari 3 kemeja yang terbang dari jemuran), *Hit the sack* (minta kunci Mbah Darmo ke cucunya), *Many hands make light work* (kerja bakti: kumpulkan 4 kantong sampah lalu ikuti pesan suara ke tandon air).
 - **Misi Sekolah (m25):** *Practice makes perfect* (minta izin masuk ruang guru, antar soal latihan, cari 3 bola, beri saran dengan "should/must").
 - **Misi Stasiun (m26, m35):** *Better late than never* (antar dompet penumpang; dengarkan pengumuman untuk menemukan peron yang benar; menyebut jam "a quarter past four"), *The sky's the limit* (naik kereta gantung mengantar surat ke operator stasiun mini, lalu naik lagi untuk kembali).
 - **Misi Kebun Binatang (m27–m30):** *Hold your horses* (cari 3 keranjang daun, "taller than"), *Monkey business* (cari barang Bimo yang diambil orangutan), *The elephant in the room* (pesan suara, membicarakan masalah dengan sopan), *The lion's share* (membagi makanan, "the most").
 - **Misi Taman Bunga (m31–m34):** *Fresh as a daisy* (buket untuk Oma Ros), *Rock the boat* (naik perahu angsa, mendamaikan Pak Jaka & Kirana), *Nip it in the bud* (cabut 4 gulma, pesan suara ke kincir angin), *Turn over a new leaf* (benih untuk Tegar).
 - **Misi Trowongan (m36–m39, terbuka setelah m26):** *Get cold feet* (antar korek api ke Galih yang bersembunyi), *Jump out of your skin* (cari 4 buku catatan di ruangan berhantu), *A skeleton in the closet* (dengarkan pesan suara untuk menemukan ruang Noni Clara, bawa buku hariannya ke museum), *Light at the end of the tunnel* (3 lentera emas, lalu menyeberangi seluruh trowongan).
+- **Misi Sea World (m49–m60, terbuka setelah m1, mulai dari Pak Bahar di gerbang barat):** *Dive right in*, *A fish out of water*, *Have a whale of a time*, *Come out of your shell*, *Go with the flow*, *Packed like sardines*, *A big fish in a small pond*, *Something fishy*, *The tip of the iceberg*, *Plenty more fish in the sea*, *In deep water*, *The world is your oyster*.
 - **Misi rahasia trowongan (m45–m48, terbuka setelah m38):** *Read between the lines*, *Crack the code*, *Shed light on*, *Get to the bottom of* — mencari emas curian wali kota lewat puisi, kunci angka, lilin, dan barang bukti. Hadiahnya XP dan kostum detektif.
 - **Misi di dalam gedung (m40–m44, terbuka setelah m13):** *Get the ball rolling* (membuka kafe atap Kopi Corner), *Climb the corporate ladder* (antar surat ke lantai 4 Tech Hub, lalu naik sampai atap), *Safe and sound* (3 batang emas dan kunci brankas City Bank), *Think outside the box* (catatan tempel di Co-working), *On top of the world* (konser di atap Grand Hotel).
 - **Misi Taman Ria (m21–m24):** *Have a blast* (beli tiket, naik komidi putar), *On cloud nine* (beli gulali untuk Sekar, naik bianglala bersama), *Butterflies in my stomach* (naik ayunan terbang untuk menyemangati Dika), *Jump for joy* (cari 3 balon Om Popo, meluncur di perosotan, memantul di trampolin). Langkah wahana hanya dihitung bila dinaiki **sampai selesai**.
@@ -191,7 +199,7 @@ DELETE FROM players WHERE id = (SELECT player_id FROM accounts WHERE email = 'pe
 | `progress` | Save lengkap (JSON) + ringkasan: XP, level, koin, misi selesai, jumlah kata, pengantaran benar/salah |
 | `mission_log` | Misi yang diselesaikan tiap pemain + jumlah kesalahan |
 | `vocab_progress` | Kata yang sudah dibuka di Notebook |
-| `missions` | Daftar 48 misi (idiom, zona, level CEFR) |
+| `missions` | Daftar 60 misi (idiom, zona, level CEFR) |
 | `accounts` | Biodata: email Google, alamat, umur, waktu daftar |
 | `sessions` | Sesi login (hanya hash token) dan tanda akun yang diblokir |
 | `player_status` | Lokasi & misi terakhir tiap pemain |

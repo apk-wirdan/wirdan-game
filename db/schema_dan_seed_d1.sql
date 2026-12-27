@@ -117,7 +117,19 @@ INSERT OR REPLACE INTO missions (id, idiom, zone, cefr) VALUES
  ('m45','Read between the lines','tunnel','B1'),
  ('m46','Crack the code','tunnel','B1'),
  ('m47','Shed light on','tunnel','B1'),
- ('m48','Get to the bottom of','tunnel','B1');
+ ('m48','Get to the bottom of','tunnel','B1'),
+ ('m49','Dive right in','seaworld','A2'),
+ ('m50','A fish out of water','seaworld','A2'),
+ ('m51','Have a whale of a time','seaworld','A2'),
+ ('m52','Come out of your shell','seaworld','A2'),
+ ('m53','Go with the flow','seaworld','A2'),
+ ('m54','Packed like sardines','seaworld','A2'),
+ ('m55','A big fish in a small pond','seaworld','B1'),
+ ('m56','Something fishy','seaworld','B1'),
+ ('m57','The tip of the iceberg','seaworld','B1'),
+ ('m58','Plenty more fish in the sea','seaworld','B1'),
+ ('m59','In deep water','seaworld','B1'),
+ ('m60','The world is your oyster','seaworld','B1');
 
 
 -- ================= MULTIPEMAIN: akun, sesi, dan pemantauan admin =================

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { audio } from '../engine/audio';
 import type { CapsuleController, PhysicsWorld } from '../engine/physics';
 import { officeAt } from '../world/officeMap';
-import { isUnder } from '../world/zones';
+import { layerAt } from '../world/zones';
 import { disposeVehicle, makePlayerVehicle } from '../world/vehicles';
 import { VEHICLE_BY_ID, type VehicleDef } from './data/vehicles';
 import { saves } from './state';
@@ -62,7 +62,7 @@ export class Driving {
   /** tempat lapang dan rata terdekat dari pemain */
   private findSpot(def: VehicleDef, yaw: number): THREE.Vector3 | null {
     const { body, world } = this, feet = body.feetY, eye = new THREE.Vector3(body.position.x, feet + 0.7, body.position.z), p = new THREE.Vector3();
-    if (isUnder(body.position.y) || officeAt(body.position.x, feet, body.position.z)) return null;
+    if (layerAt(body.position.y) !== 'city' || officeAt(body.position.x, feet, body.position.z)) return null;
     /** tinggi tanah, atau NaN bila tidak ada pijakan (laut) */
     const down = new THREE.Vector3(0, -1, 0), ground = (x: number, z: number, from: number) => { const d = world.castDistance(this.o.set(x, from, z), down, 4); return d < 4 ? from - d : NaN; };
     const free = (x: number, z: number, onRoad: boolean, seen: boolean): boolean => {
@@ -116,7 +116,7 @@ export class Driving {
   mount(yaw: number): string | null {
     const def = this.chosen(), { body } = this;
     if (!def) return 'Beli motor atau mobil dulu di Lemari. <span class="opacity-70">Buy a vehicle in the wardrobe.</span>';
-    if (isUnder(body.position.y)) return 'No vehicles in the tunnel! <span class="opacity-70">Kendaraan tidak boleh masuk trowongan.</span>';
+    if (layerAt(body.position.y) !== 'city') return 'No vehicles down here! <span class="opacity-70">Di bawah tanah dan di Sea World hanya berjalan kaki.</span>';
     if (officeAt(body.position.x, body.feetY, body.position.z)) return 'Go outside first! <span class="opacity-70">Keluar gedung dulu, baru naik kendaraan.</span>';
     if (!body.onGround) return 'Stand on the ground first. <span class="opacity-70">Berdirilah di tanah dulu.</span>';
     const p = this.within ? this.parkedAt : null;
@@ -178,7 +178,7 @@ export class Driving {
   /** tiap frame saat tidak mengemudi: sembunyikan dari trowongan, dan carikan tempat bila masih menunggu */
   parked(dt: number, yaw: number): void {
     if (this.def || !this.group) return;
-    this.group.visible = this.stands && !isUnder(this.body.position.y);
+    this.group.visible = this.stands && layerAt(this.body.position.y) === 'city';
     if (!this.waiting || (this.waitT += dt) < 1) return;
     this.waitT = 0;
     if (this.body.onGround && this.bring(yaw)) this.onParked(VEHICLE_BY_ID[this.built]);
