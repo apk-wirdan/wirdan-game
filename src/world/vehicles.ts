@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WorldBuilder, GEO, trs, type PartOptions } from '../engine/builder';
 import { sharedMaterials } from '../engine/materials';
+import type { Grip } from '../engine/grip';
 import type { VehicleDef } from '../game/data/vehicles';
 
 /**
@@ -93,6 +94,26 @@ export function parkVehicle(city: WorldBuilder, kind: Kind, color: string, x: nu
   city.addCollider(GEO.box, trs(x, h / 2, z, ry, w, h, l));
 }
 
+// setang ditekuk ke arah pengemudi; setir miring menghadap pengemudi
+const BAR = { x: 0.34, y: 1.105, z: 0.24 };
+const WHEEL = { x: -0.4, y: 0.64, z: 0.13, r: 0.19, tilt: -1.1 };
+const carFloor = (def: VehicleDef) => (def.model === 'jeep' ? 0.42 : 0.26);
+
+/** tempat tangan pengemudi (`seat` < 0) atau penumpang; null = tidak memegang apa-apa */
+export function gripFor(def: VehicleDef, seat = -1): Grip | null {
+  if (def.kind === 'car') {
+    if (seat >= 0) return null;
+    // jam 10 dan jam 2 pada lingkar setir
+    const y = carFloor(def) + WHEEL.y, up = WHEEL.r * 0.35, dx = WHEEL.r * 0.94;
+    const at = (s: number): THREE.Vector3Tuple => [WHEEL.x + s * dx, y + up * Math.sin(-WHEEL.tilt), WHEEL.z + up * Math.cos(WHEEL.tilt)];
+    return { hands: [at(1), at(-1)], lean: 0.16, out: 0.8, down: 1, palm: 0.5 };
+  }
+  if (seat < 0) { const at = (s: number): THREE.Vector3Tuple => [s * BAR.x, BAR.y, BAR.z]; return { hands: [at(1), at(-1)], lean: def.model === 'sport' ? 0.3 : 0.2, out: 1, down: 0.8, palm: 1.4 }; }
+  // penumpang berpegangan di pinggang pengemudi
+  const d = def.seat, at = (s: number): THREE.Vector3Tuple => [d.x + s * 0.16, d.y + 0.68, d.z - 0.02];
+  return { hands: [at(1), at(-1)], lean: 0.16, out: 1, down: 0.7, palm: 0.1 };
+}
+
 /** kendaraan yang dikemudikan pemain (tanpa pengendara; Wira duduk di `def.seat`) */
 export function makePlayerVehicle(def: VehicleDef): THREE.Group {
   const b = new WorldBuilder(), col = def.color, D = '#2b2a33', M = '#9aa3ab', G = '#7d9fbd', L = '#fff1b8', R = '#e63946';
@@ -107,11 +128,15 @@ export function makePlayerVehicle(def: VehicleDef): THREE.Group {
     if (sport) { p(0, 0.32, 0.12, 0.26, 0.42, 0.6, D); p(0, 0.66, 0.16, 0.28, 0.2, 0.42, col); p(0, 0.62, 0.52, 0.36, 0.34, 0.3, col, -0.35); p(0, 0.95, 0.48, 0.28, 0.22, 0.04, G, -0.6, false); p(0.2, 0.25, -0.45, 0.1, 0.12, 0.7, M); }
     else { p(0, 0.26, 0.08, 0.32, 0.1, 0.5, D); p(0, 0.3, 0.38, 0.44, 0.62, 0.1, col, -0.18); p(0, 0.5, 0.62, 0.2, 0.08, 0.4, col); }
     p(0, 0.85, 0.44, 0.08, 0.28, 0.08, D, -0.25, false);
-    p(0, 1.08, 0.38, 0.72, 0.05, 0.05, D);
-    for (const s of [-1, 1]) { p(s * 0.34, 1.07, 0.36, 0.14, 0.07, 0.07, '#e9b824', 0, false); p(s * 0.3, 1.14, 0.42, 0.03, 0.14, 0.03, D, 0, false); p(s * 0.32, 1.26, 0.42, 0.13, 0.08, 0.03, G, 0, false); }
+    p(0, 1.08, 0.38, 0.3, 0.05, 0.05, D);
+    for (const s of [-1, 1]) {
+      const x = s * 0.2, z = (0.38 + BAR.z) / 2; // dari tengah setang ke pangkal pegangan
+      b.add(GEO.box, D, trs(x, BAR.y, z, Math.atan2(0.38 - BAR.z, s * 0.13), 0.2, 0.045, 0.045), {});
+      b.add(GEO.cyl10, '#e9b824', trs(s * (BAR.x + 0.005), BAR.y, BAR.z, 0, 0.026, 0.17, 0.026, 0, Math.PI / 2), {});
+      p(s * 0.3, 1.14, 0.42, 0.03, 0.14, 0.03, D, 0, false); p(s * 0.32, 1.26, 0.42, 0.13, 0.08, 0.03, G, 0, false); }
     p(0, 0.82, sport ? 0.7 : 0.48, 0.2, 0.13, 0.08, L, 0, false);
   } else {
-    const jeep = def.model === 'jeep', W = 1.7, r = jeep ? 0.42 : 0.33, y0 = jeep ? 0.42 : 0.26, H = 0.55;
+    const jeep = def.model === 'jeep', W = 1.7, r = jeep ? 0.42 : 0.33, y0 = carFloor(def), H = 0.55;
     for (const z of [1.22, -1.22]) for (const s of [-1, 1]) wheel(b, s * (W / 2 - 0.04), z, r, 0.26);
     p(0, y0, 0, W - 0.1, 0.12, 3.7, D);                                // lantai
     p(0, y0 + 0.05, 1.28, W, H, 1.2, col);                             // kap mesin
@@ -121,7 +146,8 @@ export function makePlayerVehicle(def: VehicleDef): THREE.Group {
     p(0, y0 + H + 0.05, 0.62, W - 0.12, 0.42, 0.05, G, -0.35);         // kaca depan
     p(0, y0 + 0.35, 0.55, W - 0.2, 0.25, 0.22, D, 0, false);           // dasbor
     for (const s of [-1, 1]) { p(s * 0.4, y0 + 0.12, -0.45, 0.6, 0.18, 0.55, '#8a5a3c'); p(s * 0.4, y0 + 0.25, -0.78, 0.6, 0.6, 0.14, '#8a5a3c', -0.12); }
-    b.add(GEO.cyl16, D, trs(-0.4, y0 + 0.62, 0.3, 0, 0.19, 0.04, 0.19, -1.1), {});  // setir (pengemudi di kanan)
+    b.add(GEO.cyl16, D, trs(WHEEL.x, y0 + WHEEL.y, WHEEL.z, 0, WHEEL.r, 0.04, WHEEL.r, WHEEL.tilt), {});
+    p(WHEEL.x, y0 + 0.47, 0.32, 0.06, 0.06, 0.36, D, 0.47, false);          // batang setir  // setir (pengemudi di kanan)
     for (const s of [-1, 1]) { p(s * 0.58, y0 + 0.28, 1.89, 0.3, 0.2, 0.05, L, 0, false); p(s * 0.62, y0 + 0.3, -1.89, 0.26, 0.15, 0.04, R, 0, false); }
     p(0, y0 - 0.02, 1.93, W, 0.18, 0.1, M); p(0, y0 - 0.02, -1.93, W, 0.18, 0.1, M);
     if (jeep) {

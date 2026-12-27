@@ -976,7 +976,7 @@ function clip(name: string, keys: Key[]): THREE.AnimationClip {
 const ALL: BoneName[] = ['spine', 'head', 'armL', 'foreL', 'armR', 'foreR', 'thighL', 'shinL', 'thighR', 'shinR'];
 const full = (p: Pose): Pose => { const o: Pose = {}; for (const n of ALL) o[n] = p[n] ?? [0, 0, 0]; return o; };
 
-function gait(period: number, amp: { thigh: number; back: number; knee: number; arm: number; fore: number; lean: number; bob: number; base: number; toe?: number; plant?: boolean }): Key[] {
+function gait(period: number, amp: { thigh: number; back: number; knee: number; arm: number; fore: number; open: number; pump?: number; lean: number; bob: number; base: number; toe?: number; plant?: boolean }): Key[] {
   const a = amp, off = a.toe ?? 0.35;
   /** tinggi pinggul supaya titik terendah telapak (tumit / ujung) tepat di tanah */
   const reach = ([t, k]: number[]) => { const s = t + k; return 0.02 + 0.38 * Math.cos(t) + 0.46 * Math.cos(s) + Math.max(0.2 * Math.sin(s), -0.1 * Math.sin(s)); };
@@ -984,12 +984,15 @@ function gait(period: number, amp: { thigh: number; back: number; knee: number; 
     const L = phase === 0 ? [-a.thigh, 0.1] : phase === 1 ? [0, 0.05] : phase === 2 ? [a.back, off] : [-0.15, a.knee];
     const R = phase === 0 ? [a.back, off] : phase === 1 ? [-0.15, a.knee] : phase === 2 ? [-a.thigh, 0.1] : [0, 0.05];
     const arm = phase === 0 ? a.arm : phase === 2 ? -a.arm : 0;
+    // lengan terbuka dari badan; saat terayun ke depan siku lebih menekuk dan tangan sedikit ke dalam
+    const pump = a.pump ?? 0, f = arm / (a.arm || 1), mid = -pump * 0.35;
+    const armP = (s: 1 | -1, g: number): [number, number, number] => [mid + g * a.arm, s * Math.min(0, g) * pump * 0.7, s * (a.open + pump * 0.12 * Math.max(0, g))];
     return {
       t,
       hy: a.plant ? Math.max(reach(L), reach(R)) : a.base + (phase % 2 ? a.bob : 0),
       p: full({
         thighL: [L[0], 0, 0.02], shinL: [L[1], 0, 0], thighR: [R[0], 0, -0.02], shinR: [R[1], 0, 0],
-        armL: [arm, 0, 0.1], armR: [-arm, 0, -0.1], foreL: [a.fore, 0, 0], foreR: [a.fore, 0, 0],
+        armL: armP(1, f), armR: armP(-1, -f), foreL: [a.fore + f * pump, 0, 0], foreR: [a.fore - f * pump, 0, 0],
         spine: [a.lean, phase === 0 ? 0.07 : phase === 2 ? -0.07 : 0, 0], head: [-a.lean * 0.6, 0, 0],
       }),
     };
@@ -1011,8 +1014,8 @@ export const CLIPS: Record<string, THREE.AnimationClip> = (() => {
   });
   return {
     Idle: clip('Idle', [{ t: 0, p: idleA }, { t: 1.4, p: idleB, hy: 0.855 }, { t: 2.8, p: idleA }]),
-    Walk: clip('Walk', gait(0.9, { thigh: 0.45, back: 0.4, knee: 0.95, arm: 0.38, fore: -0.3, lean: 0.06, bob: 0.035, base: 0.845, toe: 0.45, plant: true })),
-    Run: clip('Run', gait(0.6, { thigh: 0.9, back: 0.65, knee: 1.6, arm: 0.95, fore: -1.25, lean: 0.24, bob: 0.052, base: 0.82 })),
+    Walk: clip('Walk', gait(0.9, { thigh: 0.45, back: 0.4, knee: 0.95, arm: 0.42, fore: -0.35, open: 0.23, lean: 0.06, bob: 0.035, base: 0.845, toe: 0.45, plant: true })),
+    Run: clip('Run', gait(0.6, { thigh: 0.9, back: 0.65, knee: 1.6, arm: 0.95, fore: -1.3, open: 0.56, pump: 0.3, lean: 0.24, bob: 0.052, base: 0.82 })),
     Jump: clip('Jump', [
       { t: 0, p: full({ thighL: [-0.9, 0, 0.05], shinL: [1.2, 0, 0], thighR: [0.15, 0, -0.05], shinR: [0.7, 0, 0], armL: [-0.6, 0, 0.7], armR: [-0.4, 0, -0.7], foreL: [-0.6, 0, 0], foreR: [-0.6, 0, 0], spine: [0.12, 0, 0] }), hy: 0.88 },
       { t: 0.5, p: full({ thighL: [-0.7, 0, 0.05], shinL: [0.9, 0, 0], thighR: [0.05, 0, -0.05], shinR: [0.5, 0, 0], armL: [-0.3, 0, 0.9], armR: [-0.2, 0, -0.9], foreL: [-0.4, 0, 0], foreR: [-0.4, 0, 0], spine: [0.05, 0, 0] }), hy: 0.88 },

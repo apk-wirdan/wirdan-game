@@ -29,7 +29,7 @@ import { SEA_Y } from './world/seaMap';
 import type { Ride, RideRun } from './world/funfair';
 import { NetClient } from './net/client';
 import { logout } from './net/account';
-import { Remotes, label, riderPose, sitOn, type Mount } from './game/remotes';
+import { Remotes, holdOn, label, riderPose, sitOn, type Mount } from './game/remotes';
 import { VEHICLE_BY_ID, type VehicleDef } from './game/data/vehicles';
 import { CROSSINGS, onCrossing } from './world/crossings';
 import { INVITE_MS } from './net/protocol';
@@ -908,6 +908,8 @@ async function boot(hotData: unknown) {
     if (onto) rideAlong();
     // gerak lentur & wajah Wira
     motion.update(dt, body.onGround || !!riding || !!onto || driving.active || slideT > 0);
+    const seatOf = onto && remotes.players.get(onto.id)?.mount;
+    if (seatOf) holdOn(wira, seatOf, onto!.seat); else if (driving.mount3d) holdOn(wira, driving.mount3d);
     wira.face.near(true);
     wira.face.update(dt, voice.mouth === 'Wira');
     markParked();

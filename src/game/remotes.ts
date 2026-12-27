@@ -7,7 +7,8 @@ import { BodyMotion } from '../engine/motion';
 import { curve } from '../engine/materials';
 import type { MoveRow, Outfit, PublicPlayer } from '../net/protocol';
 import { DEFAULT_EQUIP, ITEM_BY_ID, type ItemSlot } from './data/items';
-import { disposeVehicle, makePlayerVehicle } from '../world/vehicles';
+import { hold } from '../engine/grip';
+import { disposeVehicle, gripFor, makePlayerVehicle } from '../world/vehicles';
 import { VEHICLE_BY_ID, type VehicleDef } from './data/vehicles';
 import { WIRA_LOOK, dressWira, setPart } from './outfit';
 
@@ -55,6 +56,13 @@ function dispose(s: THREE.Sprite | null): void { s?.material.map?.dispose(); s?.
 export interface Mount { def: VehicleDef; group: THREE.Group }
 /** pose penumpang: di motor memegang pengemudi, di mobil duduk biasa */
 export const riderPose = (def: VehicleDef) => (def.kind === 'moto' ? 'Drive' : 'Sit');
+/** pasang tangan ke setang / setir (`seat` < 0) atau ke pinggang pengemudi; panggil setelah animasi */
+export function holdOn(ch: BuiltCharacter, { def, group }: Mount, seat = -1): void {
+  const g = gripFor(def, seat);
+  if (!g) return;
+  group.updateMatrix();
+  hold(ch, group.matrix, g);
+}
 /** dudukkan karakter di jok penumpang nomor `seat` */
 export function sitOn({ def, group }: Mount, seat: number, root: THREE.Object3D): void {
   const s = def.back[seat] ?? def.back[0];
@@ -159,6 +167,10 @@ export class RemotePlayer {
       this.yaw = this.ch.root.rotation.y;
     }
     if (d < 45) { this.anim.play(carrier ? riderPose(carrier.def) : k >= 1 ? q.a : p.a === 'Idle' ? q.a : p.a); this.anim.update(dt); this.motion.update(dt, this.anim.current !== 'Jump'); }
+    if (d < 30) {
+      if (carrier) holdOn(this.ch, carrier, this.seat);
+      else if (this.ride && this.anim.current === 'Drive') holdOn(this.ch, this.ride);
+    }
     if (isDance(this.anim.current)) this.ch.face.smile(0.3);
     this.ch.face.near(d < 12);
     this.ch.face.update(dt, !!this.bubble && performance.now() < this.bubbleUntil - BUBBLE_MS + 2500);
