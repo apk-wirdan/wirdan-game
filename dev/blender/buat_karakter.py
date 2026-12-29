@@ -4,7 +4,7 @@ Membuat model karakter Wirdan-Game di Blender dan mengekspornya ke src/assets/mo
     pip install bpy numpy          # atau jalankan dari Blender:  blender -b -P buat_karakter.py
     python dev/blender/buat_karakter.py [wira sari budi] [--blend]
     # perkecil berkas (opsional, sekitar sepertiga ukuran):
-    npx @gltf-transform/cli quantize wira.glb wira.glb
+    npx @gltf-transform/cli quantize wira.glb wira.glb --quantize-normal 8
 
 Alur per pakaian: potongan (badan, lengan, tudung) -> disatukan dengan Voxel Remesh ->
 dihaluskan -> diberi lipatan kain -> Decimate -> bobot tulang. Karena benar-benar satu
@@ -23,6 +23,7 @@ import sys
 
 import bpy
 import numpy as np
+from mathutils.kdtree import KDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.normpath(os.path.join(HERE, '..', '..', 'src', 'assets', 'models'))
@@ -184,7 +185,7 @@ def tris(ob):
     return sum(len(p.vertices) - 2 for p in ob.data.polygons)
 
 
-def sculpt(name, parts, voxel, target, relax=6, folds=None):
+def sculpt(name, parts, voxel, target, relax=6, folds=None, detail=False):
     """satukan potongan jadi satu permukaan halus dengan ±target segitiga"""
     ob = mesh_obj(name, parts)
     mod(ob, 'REMESH', mode='VOXEL', voxel_size=voxel, adaptivity=0)
@@ -192,9 +193,29 @@ def sculpt(name, parts, voxel, target, relax=6, folds=None):
     if folds:
         P, N = coords(ob), normals(ob)
         set_coords(ob, P + N * folds(P, N)[:, None])
-        mod(ob, 'SMOOTH', factor=.35, iterations=1)
+        mod(ob, 'SMOOTH', factor=.5 if detail else .35, iterations=5 if detail else 1)
+    P, N = coords(ob), normals(ob)
     mod(ob, 'DECIMATE', ratio=min(1, target / tris(ob)))
+    if detail:
+        ob['halus'] = 1
+        DETAIL[ob.name] = (P, N)
     return ob
+
+
+DETAIL = {}   # permukaan rapat sebelum Decimate: normalnya dipakai lagi supaya lipatan tetap halus
+
+
+def fine_normals(ob):
+    P, N = DETAIL.pop(ob.name)
+    kd = KDTree(len(P))
+    for i, p in enumerate(P):
+        kd.insert(p, i)
+    kd.balance()
+    out, own = [], normals(ob)
+    for p, o in zip(coords(ob), own):
+        n = sum((N[i] / (d + .002) for _, i, d in kd.find_n(p, 5) if N[i] @ o > 0), o * 1e-3)
+        out.append(n / np.linalg.norm(n))
+    ob.data.normals_split_custom_set_from_vertices(G2B(np.array(out)).tolist())
 
 
 def hug(ob, target, off):
@@ -298,6 +319,8 @@ class Char:
             for i in np.nonzero(w > .004)[0]:
                 g.add([int(i)], float(w[i]), 'REPLACE')
         ob.data.polygons.foreach_set('use_smooth', [True] * len(ob.data.polygons))
+        if ob.name in DETAIL:
+            fine_normals(ob)
         self.obs.append(ob)
         return ob
 
@@ -402,7 +425,7 @@ def fit(V):
     return (np.asarray(V, float) - HC) * [.86, 1, .95] + HC
 
 
-def add_head(c, skin, male=True, ears=True):
+def add_head(c, skin, male=True, ears=True, flat=.72):
     ts, tb = theta_at(SPLIT), 2.74
     # baris theta: tepat jatuh di batas wajah (0.72, garis mata|mulut, tb); lebih rapat di hidung
     th = np.concatenate([np.linspace(.02, .72, 7), .72 + (ts - .72) * (1 - (1 - np.linspace(0, 1, 25)[1:]) ** 1.35), np.linspace(ts, tb, 15)[1:], np.linspace(tb, math.pi - .02, 5)[1:]])
@@ -431,7 +454,7 @@ def add_head(c, skin, male=True, ears=True):
     # bayangan toon di wajah harus bersih: normal depan diratakan (sama dengan character.ts)
     E = (V - HC) / HR ** 2
     E /= np.linalg.norm(E, axis=1)[:, None]
-    k = (.72 * s01((E[:, 2] + .05) / .75))[:, None]
+    k = (flat * s01((E[:, 2] + .05) / .75))[:, None]
     N = N * (1 - k) + (E * [.5, 0, 0] + [0, .34, .9]) * k
     N /= np.linalg.norm(N, axis=1)[:, None]
     bpy.data.objects.remove(ref)
@@ -476,7 +499,7 @@ def lock(a, b, w, r0=1.04, r1=1.1, thick=.42, bow=0., lift=.03, n=5, seg=6):
     return sweep(rows, seg, 1, ups)
 
 
-def add_hair(c, locks, color, shell=(.95, 1.5, 2.1), rad=1.045):
+def add_hair(c, locks, color, shell=(.95, 1.5, 2.1), rad=1.045, own=.38):
     def edge(phi):
         f = abs((phi - F + 3 * math.pi) % (2 * math.pi) - math.pi) / math.pi
         fr, sd, bk = shell
@@ -490,7 +513,7 @@ def add_hair(c, locks, color, shell=(.95, 1.5, 2.1), rad=1.045):
     P, N = coords(ob), normals(ob)
     D = P - HC
     D /= np.linalg.norm(D, axis=1)[:, None]
-    N = N * .38 + D * .62
+    N = N * own + D * (1 - own)
     ob.data.normals_split_custom_set_from_vertices(G2B(N / np.linalg.norm(N, axis=1)[:, None]).tolist())
 
 
@@ -603,25 +626,38 @@ def ribs(rows, n, seg_per=2, amp=.0016, **kw):
     return V + d * (amp * np.where(np.arange(len(V)) % k % seg_per == 0, 1, -1))[:, None], Q
 
 
+def crease(P, seed, scale, warp=.35):
+    """lipatan kain tak beraturan: punggung tajam, lembah lebar (0..1)"""
+    q = P * scale * .62
+    w = warp * np.stack([np.sin(q[:, 1] * 1.3 + seed), np.sin(q[:, 2] * 1.7 + seed * 2), np.sin(q[:, 0] * 1.1 + seed * 3)], 1)
+    q = q + w
+    v = np.sin(q[:, 1] * 2.1 + .8 * np.sin(q[:, 0] * 1.3 + seed) + .6 * q[:, 2]) * .6 + np.sin(q[:, 1] * 3.7 - 1.1 * q[:, 0] + seed) * .4
+    return (1 - np.abs(v)) ** 2
+
+
 def baggy(c, color):
-    """celana gobrang tiga perempat: longgar, menggembung di bawah lutut, lalu karet di betis"""
-    rows = [(.87, .09, .1, .082, 0), (.78, .106, .116, .1, 0), (.68, .105, .118, .117, .002), (.57, .104, .118, .127, .006), (.49, .109, .123, .133, .008), (.42, .116, .13, .134, 0), (.372, .1, .114, .122, -.004), (.35, .072, .076, .106, -.004), (.335, .06, .064, .105, -.004)]
-    P = [sweep([[0, .69, 0, .05, .06], [0, .715, -.002, .125, .1], [0, .77, -.006, .178, .122], [0, .85, -.004, .18, .123], [0, .92, 0, .165, .113], [0, .95, 0, .15, .1]], 32, 3, pw=2.2)]
+    """celana jogger panjang: longgar di paha, menumpuk di atas karet pergelangan kaki"""
+    rows = [(.87, .09, .1, .082, 0), (.78, .103, .114, .099, 0), (.68, .098, .111, .11, .002), (.57, .086, .1, .113, .007), (.48, .079, .094, .114, .009), (.4, .081, .095, .114, .001), (.35, .086, .1, .112, -.004), (.312, .078, .09, .109, -.006), (.292, .062, .068, .105, -.006), (.28, .05, .055, .105, -.006)]
+    P = [sweep([[0, .69, 0, .05, .06], [0, .715, -.002, .125, .1], [0, .77, -.006, .176, .12], [0, .85, -.004, .178, .121], [0, .92, 0, .165, .113], [0, .95, 0, .15, .1]], 32, 3, pw=2.2)]
     for s in (1, -1):
-        P.append(sweep([[s * x, y, z, a, b] for y, a, b, x, z in rows], 26, 3))
+        P.append(sweep([[s * x, y, z, a, b] for y, a, b, x, z in rows], 28, 3))
 
     def folds(P, N):
         s = np.sign(P[:, 0])
-        a, y = np.arctan2(P[:, 0] - s * .106, P[:, 2]), P[:, 1]
-        d = .0075 * np.sin(100 * y + 2.2 * np.sin(a + .6)) * gauss(y - .43, .05)                       # menumpuk di atas karet
-        d += .005 * np.sin(78 * y + 2 * np.cos(a) + s) * gauss(y - .55, .07) * (.45 + .55 * np.cos(a))   # tarikan lutut
-        return d + .005 * np.sin(62 * (y + 1.1 * np.abs(P[:, 0])) + 1) * gauss(y - .74, .06)           # selangkangan
-    c.add(sculpt('celana', P, .0095, 2600, 4, folds), 'bottom', color, w_legs, relax=3)
+        a, y = np.arctan2(P[:, 0] - s * .11, P[:, 2]), P[:, 1]
+        M = np.stack([P[:, 0] * s + .7 * (s > 0), y, P[:, 2]], 1)
+        d = .017 * crease(M, 1.3, 46) * gauss(y - .345, .06)                                          # menumpuk di atas karet
+        d += .014 * crease(M, 4.1, 34) * gauss(y - .5, .08) * (.4 + .6 * (P[:, 2] < .02))              # belakang lutut
+        d += .012 * crease(M @ np.array([[1, .5, 0], [-.5, 1, 0], [0, 0, 1]]), 2.2, 22) * gauss(y - .72, .09)   # tarikan selangkangan
+        d += .0035 * np.sin(44 * np.arctan2(P[:, 0], P[:, 2])) * gauss(y - .875, .03)                 # kerut karet pinggang
+        d -= .004 * gauss(np.abs(np.abs(a) - 1.57), .05) * (y > .33) * (y < .8) * (P[:, 0] * s > .1)  # jahitan samping
+        return d - .003
+    c.add(sculpt('celana', P, .0075, 3000, 3, folds, True), 'bottom', color, w_legs, relax=3)
     for s, sd in ((1, 'L'), (-1, 'R')):
         x, sh = s * .105, only('shin' + sd)
-        c.add(mesh_obj('karet' + sd, [ribs([[x, y, -.004, .058 + a, .062 + a] for y, a in ((.362, -.006), (.355, .003), (.33, .005), (.298, .004), (.288, .001), (.284, -.014))], 22)]), 'bottom-', dark(color, .14), sh, .7)
-        c.add(mesh_obj('betis' + sd, [sweep([[x, y, -.008, r, r * 1.1] for y, r in ((.31, .046), (.28, .044), (.24, .041), (.22, .04))], 18, 2)]), 'skin', '#eec39a', sh)
-        c.add(mesh_obj('kaus_kaki' + sd, [ribs([[x, y, z, r, r * 1.1] for y, r, z in ((.262, .036, -.008), (.26, .0455, -.008), (.235, .0455, -.009), (.2, .044, -.012), (.16, .044, -.016))], 18, amp=.0009)]), 'sock', '#1c1c22', sh, .7)
+        c.add(mesh_obj('karet' + sd, [ribs([[x, y, -.007, .05 + a, .055 + a] for y, a in ((.31, -.006), (.303, .003), (.285, .006), (.255, .005), (.243, .002), (.239, -.014))], 24)]), 'bottom-', dark(color, .1), sh, .7)
+        c.add(mesh_obj('betis' + sd, [sweep([[x, y, -.01, r, r * 1.1] for y, r in ((.27, .04), (.24, .039), (.215, .038), (.2, .037))], 20, 2)]), 'skin', '#eec39a', sh)
+        c.add(mesh_obj('kaus_kaki' + sd, [ribs([[x, y, z, r, r * 1.1] for y, r, z in ((.232, .034, -.01), (.23, .042, -.01), (.215, .043, -.011), (.19, .043, -.013), (.16, .044, -.016))], 18, amp=.0009)]), 'sock', '#1c1c22', sh, .7)
 
 
 def sneakers(c, color):
@@ -634,7 +670,7 @@ def sneakers(c, color):
         body = [sweep([[cx(z), .03 + h / 2, z, w, h / 2] for z, w, h in last[2:]], 24, 3, (0, 1, 0), 2.5),
                 sweep([[x, y, -.034, w, d] for y, w, d in ((.018, .054, .068), (.05, .057, .071), (.09, .057, .07), (.13, .055, .066), (.16, .053, .062))], 28, 2, pw=2.3),
                 sweep([[x, .1, -.018, .052, .068], [x, .15, -.02, .054, .064], [x, .178, -.022, .0605, .069], [x, .196, -.022, .0605, .069], [x, .206, -.022, .053, .061]], 28, 3)]
-        shoe = c.add(sculpt('sepatu' + sd, body, .0056, 900, 3), 'shoes', color, sh)
+        shoe = c.add(sculpt('sepatu' + sd, body, .0046, 950, 4, None, True), 'shoes', color, sh)
         tongue = [[cx(.085), .118, .082, .028, .011], [cx(.06), .15, .062, .031, .012], [x, .19, .05, .034, .012], [x, .232, .054, .035, .0115], [x, .24, .055, .03, .008]]
         c.add(mesh_obj('lidah' + sd, [sweep(tongue, 12, 2, (0, .5, 1), 3)]), 'shoes', color, sh)
         c.add(mesh_obj('merek' + sd, [sweep([[x, .19, .0615, .021, .003], [x, .222, .066, .021, .003]], 8, 1, (0, 0, 1), 6)]), 'stripe', blk, sh, 0.)
@@ -656,90 +692,109 @@ def sneakers(c, color):
             # dua garis miring di samping, panel ujung kaki
             for z0, w in ((.012, .026), (.06, .02)):
                 panel('garis', lambda u, v: [cx(z0) + e * .085, .04 + v * .078, z0 + u * w + (.5 - v) * .036], 2, 6, 'stripe', blk, .004)
-        # tali lengan (strap)
-        st = [[x - .0635, .1, -.012], [x - .058, .14, .012], [x - .036, .166, .046], [x, .176, .062], [x + .036, .166, .046], [x + .058, .14, .012], [x + .0635, .1, -.012]]
-        c.add(mesh_obj('strap' + sd, [sweep([[*p, .0175, .0055] for p in st], 8, 2, [np.subtract(p, [x, .11, -.02]) for p in st], 5)]), 'shoes', color, sh)
-        c.add(mesh_obj('gesper' + sd, [sweep([[x + s * .061, .125, -.004, .011, .003], [x + s * .0635, .108, -.012, .011, .003]], 8, 1, (s, .3, 0), 6)]), 'stripe', blk, sh, 0.)
+        # jahitan luar: garis tipis di atas ujung kaki & kerah hitam empuk
+        c.add(mesh_obj('kerah' + sd, [sweep([[x + .054 * math.sin(q), .2 + .004 * math.cos(q), -.022 + .061 * math.cos(q), .0085, .0085] for q in np.linspace(0, 2 * math.pi, 29)], 8, 1, (0, 1, 0), cap=False)]), 'stripe', blk, sh, 0.)
         # sol tebal + alur
         so = [(-.112, .026), (-.108, .04), (-.092, .056), (-.05, .0635)] + [(z * 1.035 - .002, w + .0085) for z, w, _ in last[3:]] + [(.216, .014)]
         c.add(mesh_obj('sol' + sd, [sweep([[cx(z), .021 + .006 * max(0, (z - .12) / .1) ** 2, z, w, .021] for z, w in so], 14, 1, (0, 1, 0), 5)]), 'sole', '#f6f3ea', sh, .6)
         c.add(mesh_obj('alur' + sd, [sweep([[cx(z), .0135, z, w + .0012, .0022] for z, w in so], 6, 1, (0, 1, 0), 5)]), 'groove', '#a79f8d', sh, 0.)
         lac = []
-        for i in range(4):
-            z = .082 + i * .0165
+        for i in range(6):
+            z = .062 + i * .0142
             y = .034 + np.interp(z, [r[0] for r in last], [r[2] for r in last])
             for e in (-1, 1):
-                lac.append(sweep([[cx(z) - e * .034, y - .014, z - .006, .0044, .0036], [cx(z), y + .002, z + .002, .0044, .0036], [cx(z) + e * .034, y - .016, z + .01, .0044, .0036]], 5, 2, (0, 1, .5)))
+                lac.append(sweep([[cx(z) - e * .036, y - .013, z - .008, .0052, .0034], [cx(z), y + .005, z + .001, .0052, .0034], [cx(z) + e * .036, y - .015, z + .01, .0052, .0034]], 5, 1, (0, 1, .5), 2.6))
+        # simpul pita di atas lidah
+        for e in (-1, 1):
+            lac.append(sweep([[x, .196, .069, .005, .004], [x + e * .02, .204, .078, .006, .0036], [x + e * .036, .194, .077, .006, .0036], [x + e * .024, .184, .074, .005, .0034], [x, .194, .07, .004, .003]], 5, 1, (0, .3, 1), 2.6))
+            lac.append(sweep([[x, .195, .07, .0045, .0034], [x + e * .014, .178, .079, .0045, .0034], [x + e * .023, .155, .083, .0042, .0032]], 5, 1, (0, .3, 1), 2.6))
         ob = mesh_obj('tali' + sd, lac)
-        c.add(ob, 'lace', '#f6f3ea', sh, 0.)
+        c.add(ob, 'lace', blk, sh, 0.)
         # lubang udara di ujung sepatu
         for b in range(3):
             for a in (-1.5, -.5, .5, 1.5) if b % 2 else (-1, 0, 1):
                 panel('lubang', lambda u, v: [cx(.15) + a * .0135 + (u - .5) * .0062, .16, .17 + b * .0115 + (v - .5) * .0062], 1, 1, 'stripe', blk, .002)
 
 
+def hairline(d):
+    """batas ujung rambut (theta) menurut sudut dari depan 0..pi"""
+    return float(np.interp(d, [0, .45, .8, 1.05, 1.3, 1.6, 2., 2.5, math.pi], [1.5, 1.53, 1.6, 1.86, 1.98, 1.98, 2.18, 2.4, 2.46]))
+
+
+def tuft(p0, t0, p1, t1, w, puff, tip, thick=.36, curl=0., n=5, seg=5):
+    """satu jumput: keluar dari akar, mengembang, lalu meruncing ke ujung"""
+    rows, ups = [], []
+    for i in range(n + 1):
+        t = i / n
+        r = 1.07 + (puff - 1.07) * math.sin(math.pi * min(1, t * 1.15) * .5) * (1 - t ** 3) + (tip - 1.07) * t ** 3
+        p = head_dir(p0 + (p1 - p0) * t ** .85 + curl * math.sin(math.pi * t), t0 + (t1 - t0) * t, r)
+        k = w * min(1, .42 + t * 2.2) * (1 - t ** 2.2) ** .75 + .0006
+        rows.append([*p, k, k * thick])
+        ups.append((p - HC) / np.linalg.norm(p - HC))
+    return sweep(rows, seg, 1, ups)
+
+
 def shaggy(c, color):
-    """rambut acak mengembang; belakangnya berlapis tebal sampai tengkuk"""
-    L, rnd = [], np.random.default_rng(7)
-    # poni runcing, beberapa jatuh di antara mata
-    for a, t1, w, d in [(-1.08, 1.76, .056, -.14), (-.78, 1.54, .064, -.2), (-.46, 1.6, .066, -.16), (-.16, 1.48, .066, -.1), (.02, 1.7, .06, .06), (.3, 1.51, .066, .14), (.58, 1.61, .066, .18), (.84, 1.54, .06, .2), (1.1, 1.8, .054, .14)]:
-        L.append(lock((F + a * .5, .28), (F + a + d, t1), w, 1.06, 1.15, .42, d * .5, .1))
+    """rambut lebat berlapis dari pusar di ubun-ubun; poni jatuh sampai alis"""
+    L, rnd = [], np.random.default_rng(11)
+    u = lambda a, b: float(rnd.uniform(a, b))
+    # tiap lapis: (jumlah, akar, panjang relatif, lebar, kembang, ujung)
+    for n, t0, k0, k1, w, puff, tip in [(38, .75, .95, 1.03, .032, 1.13, 1.05), (32, .5, .74, .97, .037, 1.19, 1.15), (26, .3, .5, .78, .041, 1.225, 1.23), (18, .1, .34, .56, .043, 1.235, 1.24), (9, .03, .22, .36, .04, 1.235, 1.225)]:
+        for i in range(n):
+            d = (i + u(-.35, .35)) / n * 2 * math.pi - math.pi       # sudut dari depan
+            end = d + .16 + .13 * math.sin(d * 5 + n) + u(-.1, .1)     # pusar searah, menggumpal
+            e = abs((end + math.pi) % (2 * math.pi) - math.pi)
+            t1 = hairline(e) * u(k0, k1)
+            side = .75 < e < 2.1
+            flick = u(.02, .13) if side and t0 < .6 else u(-.02, .03)
+            L.append(tuft(F + d, t0 * u(.8, 1.15), F + end, t1, w * u(.75, 1.25), puff * u(.985, 1.015) - (.03 if e > 2 else 0), tip + flick - (.05 if e > 2.2 else 0), .4, u(-.08, .08)))
+    # poni: jumput besar menyapu dari belahan di kiri, panjangnya tidak rata
+    for d, dd, t1, w in [(-1.0, -.12, 1.72, .031), (-.78, -.16, 1.5, .036), (-.6, -.2, 1.62, .03), (-.4, -.18, 1.42, .038), (-.24, -.2, 1.56, .03), (-.05, -.16, 1.69, .03), (.1, .06, 1.44, .034), (.24, .16, 1.62, .034), (.42, .2, 1.46, .038), (.62, .2, 1.57, .034), (.8, .16, 1.47, .035), (1.0, .1, 1.74, .032)]:
+        L.append(tuft(F + d * .6, .22, F + d + dd, t1, w, 1.22, 1.12 + u(0, .05), .42, .09 * (1 if dd > 0 else -1), 6))
+        L.append(tuft(F + d * .7 + .05, .5, F + d + dd + u(.05, .16), t1 - u(-.05, .16), w * .45, 1.215, 1.16, .4, .05, 5))
+    # cambang di depan telinga
     for s in (-1, 1):
-        # cambang & samping: ujung mekar keluar
-        for a, t0, t1, w, r1 in [(1.18, .6, 2.02, .036, 1.12), (1.42, .6, 1.86, .05, 1.2), (1.7, .55, 2.02, .058, 1.2), (2.0, .5, 2.2, .064, 1.18)]:
-            L.append(lock((F + s * a * .95, t0), (F + s * (a + .1), t1), w, 1.08, r1, .5, .06 * s, .1))
-        # belakang: tiga lapis helai lebar
-        for a, t0, t1, w, r1 in [(2.05, .5, 2.36, .066, 1.1), (2.4, .45, 2.45, .07, 1.08), (2.75, .4, 2.5, .07, 1.08), (3.05, .4, 2.53, .066, 1.08)]:
-            L.append(lock((F + s * a, t0), (F + s * (a + .06), t1), w, 1.08, r1, .5, .05 * s, .12))
-        for a, t0, t1, w, r1 in [(1.55, .3, 1.5, .06, 1.24), (2.0, .25, 1.78, .066, 1.22), (2.5, .25, 2.05, .07, 1.2), (2.95, .2, 2.15, .07, 1.2)]:
-            L.append(lock((F + s * a * .92, t0), (F + s * (a + .14), t1), w, 1.08, r1, .46, .08 * s, .08))
-        for a, t0, t1, w, r1 in [(2.2, .2, 1.3, .06, 1.24), (2.8, .2, 1.55, .064, 1.24)]:
-            L.append(lock((F + s * a * .92, t0), (F + s * (a - .12), t1), w, 1.08, r1, .44, -.08 * s, .07))
-    # puncak
-    for p, t1, d, w in [(0, .95, .28, .058), (.8, 1.05, .3, .058), (-.8, 1., -.3, .058), (1.6, 1.1, .3, .058), (-1.7, 1.1, -.3, .058), (2.5, 1.1, .3, .06), (-2.6, 1.1, -.25, .06)]:
-        L.append(lock((F + p, .08), (F + p + d, t1), w, 1.08, 1.17, .4, d * .4, .06))
-    # jumput mencuat: jambul di ubun-ubun dan kibasan di samping
-    for p, t0, dp, t1, r1, w in [(2.7, .3, -.2, .1, 1.52, .024), (2.2, .35, .35, .32, 1.42, .022), (-2.4, .4, -.4, .42, 1.4, .024), (1.25, .75, .12, .98, 1.62, .038), (-1.25, .75, -.12, 1.0, 1.6, .038), (2.0, 1.2, .1, 1.6, 1.42, .036), (-2.0, 1.2, -.1, 1.6, 1.42, .036)]:
-        L.append(lock((F + p, t0), (F + p + dp, t1), w, 1.08, r1, .55, 0, .02))
-    add_hair(c, L, color, (.95, 1.5, 2.5), 1.1)
-    # kilau: goresan pendek zig-zag di atas poni
-    H = []
-    for i, a in enumerate(np.linspace(-.95, .95, 13)):
-        t, l, k = .88 + .05 * math.cos(a * 2) + .02 * (i % 2), .1 + .05 * (i % 3), .06 * (1 if i % 2 else -1)
-        V, Q = [], []
-        for j in range(5):
-            q = j / 4
-            for e in (-1, 1):
-                V.append(head_dir(F + a + k * q + e * .036 * math.sin(math.pi * min(.98, q + .06)), t + l * q, 1.4))
-        H.append((np.array(V), [(2 * j, 2 * j + 1, 2 * j + 3, 2 * j + 2) for j in range(4)]))
-    for g in H:
-        ob = mesh_obj('kilau', [g])
-        hug(ob, c.hair, .0055)
-        if np.sum(normals(ob) * (coords(ob) - HC)) < 0:
-            ob.data.flip_normals()
-        c.add(ob, 'hair_lite', '#8a8294', w_hair, 0.)
+        for d, t1, w in ((1.12, 2.03, .02), (1.28, 1.98, .024), (1.5, 2.02, .027)):
+            L.append(tuft(F + s * d * .95, .8, F + s * d, t1, w, 1.13, 1.07, .4))
+    # helai lepas yang mencuat
+    for d, t0, dd, t1, tip, w in [(-1.5, .5, -.1, 1.05, 1.42, .02), (-1.25, .75, .1, 1.35, 1.38, .018), (1.45, .5, .12, 1.02, 1.4, .019), (1.2, .8, .05, 1.4, 1.36, .017), (-.5, .1, -.5, .5, 1.33, .02), (.6, .1, .5, .48, 1.33, .02), (2.4, .2, .3, .7, 1.33, .02), (-2.2, .3, -.2, .8, 1.34, .02), (1.9, .9, .1, 1.5, 1.33, .018), (-1.9, .95, -.1, 1.55, 1.34, .018)]:
+        L.append(tuft(F + d, t0, F + d + dd, t1, w, 1.24, tip, .45, 0, 4))
+    add_hair(c, L, color, (1.0, 1.62, 2.4), 1.075, .62)
 
 
-HOODIE = [(.86, .172, .124), (.9, .19, .14), (.935, .212, .16, .002), (1.0, .208, .155, .002), (1.08, .206, .153, .004), (1.19, .213, .154, .006), (1.275, .208, .143, .002), (1.335, .182, .118, -.004), (1.378, .13, .092, -.008), (1.4, .1, .08, -.008)]
+HOODIE = [(.89, .172, .126), (.93, .192, .142), (.965, .213, .161, .002), (1.02, .211, .157, .002), (1.09, .206, .153, .004), (1.19, .208, .154, .006), (1.275, .208, .143, .002), (1.335, .182, .118, -.004), (1.378, .13, .092, -.008), (1.4, .1, .08, -.008)]
 
 
 def wira():
     c = Char('wira', .2)
-    skin, top, trim, bottom = '#eec39a', '#d9562b', '#f1ece0', '#26262c'
-    add_head(c, skin)
+    skin, top, trim, bottom = '#eec39a', '#ee6a24', '#f1ece0', '#29282d'
+    add_head(c, skin, flat=.5)
     pr, ph = profile(MALE), profile(HOODIE)
     c.add(mesh_obj('leher', [sweep([[0, y, pr(y)[2], pr(y)[0] - .002, pr(y)[1] - .002] for y in (1.34, 1.37, 1.4, 1.43, 1.47, 1.5)], 24, 2)]), 'skin', skin, w_torso)
-    shaggy(c, '#241f2c')
+    shaggy(c, '#17141a')
     # hoodie tebal: badan + lengan gembung
     def sleeve(side):
-        rows = [(SY + .034, .03, .034), (SY + .02, .058, .064), (SY - .02, .078, .082), (1.24, .08, .084), (1.16, .076, .08), (EY + .02, .073, .077), (1.0, .076, .079), (.94, .078, .079), (.905, .064, .064), (.885, .046, .045)]
+        rows = [(SY + .022, .024, .032), (SY + .01, .046, .058), (SY - .025, .066, .077), (1.24, .073, .08), (1.16, .071, .075), (EY + .02, .067, .071), (1.0, .069, .072), (.94, .072, .073), (.905, .061, .061), (.885, .046, .045)]
         V, Q = sweep([[side * c.sx, y, max(0, EY - y) * .05, a, b] for y, a, b in rows], 24, 3)
         return rot_arm(V, side, c.sx), Q
-    body = [sweep([[0, y, ph(y)[2], ph(y)[0], ph(y)[1]] for y in np.linspace(.885, 1.4, 18)], 36, 1, pw=2.3), sleeve(1), sleeve(-1)] + traps(c.sx, 1.35)
-    hoodie = c.add(sculpt('hoodie', body, .009, 3600, 4, cloth_folds(c.sx, .008, .0065)), 'top', top, w_top(c.sx, False), relax=4)
+    body = [sweep([[0, y, ph(y)[2], ph(y)[0], ph(y)[1]] for y in np.linspace(.915, 1.4, 18)], 36, 1, pw=2.3), sleeve(1), sleeve(-1)] + traps(c.sx, 1.15)
+    base = cloth_folds(c.sx, .003, .002)
+
+    def drape(P, N):
+        d = base(P, N) - .003
+        x, y = P[:, 0], P[:, 1]
+        trunk = np.abs(x) < .2
+        d += .024 * crease(P, .7, 30) * gauss(y - .985, .055) * trunk                                        # menumpuk di atas karet
+        d += .017 * crease(P @ np.array([[1, .8, 0], [0, 1, 0], [0, 0, 1]]), 2.9, 20) * gauss(y - 1.17, .09) * s01((np.abs(x) - .07) / .08) * trunk   # tarikan ketiak
+        for s in (1, -1):
+            Q = rot_arm(P, s, c.sx, True)
+            m = (np.hypot(Q[:, 0] - s * c.sx, Q[:, 2]) < .11) * (x * s > c.sx * .85)
+            d += m * (.016 * crease(Q, 1.9 + s, 36) * gauss(Q[:, 1] - EY, .075) + .019 * crease(Q, 5 + s, 44) * gauss(Q[:, 1] - .935, .04) + .008 * crease(Q, 3 + s, 26) * gauss(Q[:, 1] - 1.2, .05))
+        return d
+    hoodie = c.add(sculpt('hoodie', body, .0075, 4100, 4, drape, True), 'top', top, w_top(c.sx, False), relax=4)
     # kaus putih di bukaan V
-    c.sheet('kaus', patch(ph, 1.3, 1.402, lambda v: (-.62 * (1 - v) - .01, .62 * (1 - v) + .01), .03, 12, 10), hoodie, .012, 'shirt', '#fbf8f1', w_top(c.sx, False))
-    c.add(mesh_obj('kerah_kaus', [sweep([[.088 * math.sin(q), 1.402 - .012 * math.cos(q), -.008 + .08 * math.cos(q), .017, .017] for q in np.linspace(0, 2 * math.pi, 25)], 10, 1, (0, 1, 0), cap=False)]), 'shirt', '#fbf8f1', only('spine'), .5)
+    c.sheet('kaus', patch(ph, 1.3, 1.412, lambda v: (-.62 * (1 - v) - .01, .62 * (1 - v) + .01), .03, 12, 10), hoodie, .021, 'shirt', '#fbf8f1', w_top(c.sx, False))
+    c.add(mesh_obj('kerah_kaus', [sweep([[.09 * math.sin(q), 1.398 - .012 * math.cos(q), -.004 + .094 * math.cos(q), .021, .027] for q in np.linspace(0, 2 * math.pi, 25)], 10, 1, (0, 1, 0), cap=False)]), 'shirt', '#fbf8f1', only('spine'), .5)
     # tudung besar: bibir berdiri di sekeliling leher, kantung menggantung di punggung
     rim = [[0, 1.292, .15, .014, .014], [-.045, 1.335, .128, .026, .024], [-.1, 1.39, .078, .034, .03], [-.13, 1.44, 0, .038, .032], [-.105, 1.468, -.085, .044, .036], [0, 1.468, -.135, .05, .04]]
     rim = rim + [[-x, y, z, w, h] for x, y, z, w, h in rim[-2::-1]]
@@ -749,12 +804,18 @@ def wira():
 
     def hood_folds(P, N):
         a = np.arctan2(P[:, 0], -P[:, 2])
-        return .005 * np.sin(70 * P[:, 1] + 3 * np.abs(a)) * (P[:, 2] < .05) + .004 * np.sin(9 * a) * gauss(P[:, 1] - 1.33, .06) * (P[:, 2] < 0)
-    c.add(sculpt('tudung', [sweep(rim, 18, 4, ups)] + hang + side, .008, 2400, 6, hood_folds), 'top', top, w_top(c.sx, False), relax=2)
-    dk = dark(top, .14)
+        return .009 * crease(P, 6.2, 26) * s01((.06 - P[:, 2]) / .08) + .004 * np.sin(9 * a) * gauss(P[:, 1] - 1.33, .06) * (P[:, 2] < 0)
+    c.add(sculpt('tudung', [sweep(rim, 18, 4, ups)] + hang + side, .007, 2150, 6, hood_folds, True), 'top', top, w_top(c.sx, False), relax=2)
+    dk = dark(top, .07)
     pk = lambda v: .42 + .4 * s01(v * 1.5)
-    c.sheet('saku', patch(ph, .905, 1.06, lambda v: (-pk(v), pk(v)), .05, 16, 9), hoodie, .009, 'top-', dk, w_torso)
-    c.add(mesh_obj('pinggang', [ribs([[0, y, 0, .176 + a, .128 + a] for y, a in ((.912, -.004), (.905, .008), (.885, .008), (.86, .005), (.848, .001), (.845, -.02))], 44, pw=2.25)]), 'top-', dk, w_torso, .7)
+    c.sheet('saku', patch(ph, .93, 1.085, lambda v: (-pk(v), pk(v)), .05, 16, 9), hoodie, .009, 'top-', dk, w_torso)
+    # jahitan tepi saku
+    for s in (-1, 1):
+        v = np.linspace(0, 1, 9)
+        ob = mesh_obj('jahit', [sweep([[*on(ph, 1.077 - .14 * t, s * (pk(t) - .035), .02), .0022, .0022] for t in v], 5, 2)])
+        hug(ob, hoodie, .0115)
+        c.add(ob, 'top-', dk, w_torso, 0.)
+    c.add(mesh_obj('pinggang', [ribs([[0, y, 0, .176 + a, .128 + a] for y, a in ((.942, -.004), (.935, .008), (.915, .009), (.89, .007), (.876, .002), (.873, -.02))], 44, pw=2.25)]), 'top-', dk, w_torso, .7)
     for s, sd in ((1, 'L'), (-1, 'R')):
         V, Q = ribs([[s * c.sx, y, .01, .042 + a, .041 + a] for y, a in ((.912, -.004), (.906, .005), (.885, .007), (.862, .006), (.85, .002), (.847, -.01))], 18)
         c.add(mesh_obj('manset' + sd, [(rot_arm(V, s, c.sx), Q)]), 'top-', dk, only('fore' + sd), .7)
@@ -767,7 +828,7 @@ def wira():
         t = on(ph, 1.112, s * .33, .012)
         c.add(mesh_obj('ujung', [sweep([[t[0], t[1] + .016, t[2], .0074, .0074], [t[0], t[1] - .012, t[2], .0068, .0068]], 8, 1)]), 'metal', '#cfd0d4', w_torso, 0.)
     baggy(c, bottom)
-    sneakers(c, '#e9b32a')
+    sneakers(c, '#ffc01e')
     add_hands(c, skin, 1.06)
     c.export()
 

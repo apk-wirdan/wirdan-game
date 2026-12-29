@@ -1,13 +1,14 @@
 # Wirdan-Game — Multipemain · Cloudflare Workers + D1 SQLite + R2 (GitHub Auto-Deploy)
 
-Game petualangan 3D bergaya kartun untuk belajar bahasa Inggris (A1–B1). Tokoh utamanya **Wira**, kurir kota kecil.
+Game petualangan 3D bergaya sinematik untuk belajar bahasa Inggris (A1–B1). Tokoh utamanya **Wira**, kurir kota kecil.
 Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang siap di-deploy **100% lewat browser GitHub dan Cloudflare Dashboard** (tanpa PowerShell / CLI).
 
 **Baru di versi ini**
+- **Gaya visual baru "Sinematik"** (bawaan), dirender ulang dengan 12 teknik; lihat [Gaya Sinematik](#gaya-sinematik). Gaya **Kartun** dan **Klasik** tetap ada di Pengaturan ⚙️ → Visual style. Misi, server, dan database tidak berubah.
 - **Karakter lebih realistis:** Wira, Bu Sari, dan Pak Budi memakai model `.glb` buatan Blender (3 file, total ±1,6 MB) yang dimuat **setelah** game tampil. Warga lain memakai rig prosedural yang sambungannya sudah dihaluskan.
 - **Wajah hidup:** berkedip, mulut bergerak saat bicara, dan tersenyum setelah menerima paket.
 - **Kepala oval proporsional untuk semua karakter:** rahang, dagu pendek, hidung, dan bibir yang rata. Bentuknya ada di satu tabel, `src/engine/head.ts` (salin angkanya ke `HEAD` di `buat_karakter.py`).
-- **Wira baru:** hoodie tebal bertudung, celana gobrang tiga perempat, kets tinggi bersol tebal, rambut mengembang, headphone besar, dan ransel bergesper.
+- **Wira baru, mengikuti lembar desain premium:** rambut hitam berlapis per jumput dengan kilap helai, mata besar yang ramah, hoodie oranye dengan lipatan kain, jogger hitam, sneakers kuning bertali hitam, headphone putih, dan ransel arang beritsleting. Kulit, rambut, kain, karet, dan logam punya kilap masing-masing di gaya Sinematik.
 - **Wira bisa joget:** 8 gaya (Goyang Santai, Hip-Hop, Robot, Shuffle, Floss, Disko, Ombak, Nusantara). Tekan **J** atau tombol joget; pemain lain ikut melihatnya.
 - **Bayangan 3 pita + cahaya tepi**, garis tinta karakter terpisah dari bangunan, serta gerak lentur saat melompat, juga pada rambut dan ransel.
 - **Baju warga berganti tiap hari**, sama untuk semua pemain. Pakaian yang menjadi petunjuk misi tidak pernah berubah.
@@ -29,6 +30,8 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 - **Chat bebas** antar pemain dengan filter kata kurang pantas di server.
 - **Panel admin** di `/admin`: biodata, lokasi pemain, misi terakhir, dan log aktivitas.
 
+![Gaya sinematik](docs/gaya-sinematik.jpg)
+
 ![Jalan layang, kendaraan, dan gedung](docs/kendaraan-gedung.jpg)
 
 ![Sea World bawah laut](docs/sea-world.jpg)
@@ -39,7 +42,7 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 
 ![Karakter anime](docs/karakter-anime.jpg)
 
-![Desain Wira](docs/wira-desain.png)
+![Lembar karakter Wira, dirender dari model game](docs/wira-lembar.jpg)
 
 ## Struktur Folder
 - `wrangler.toml` — Konfigurasi Worker, Static Assets (`./dist` hasil build), D1 Binding (`DB`), dan R2 Binding (`BUCKET`)
@@ -51,6 +54,7 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 - `src/` — Kode game (`main.ts`, mesin 3D, mode kartun, karakter anime, lalu lintas `game/traffic.ts`, Taman Ria `world/funfair.ts`, Kebun Binatang `world/zoo.ts`, Taman Bunga & danau `world/garden.ts`, kereta gantung `world/cablecar.ts`, trowongan `world/tunnelMap.ts` (denah) + `world/tunnel.ts` (bangunan) + `world/halls.ts` (tiga aula besar) + `game/underground.ts` (lilin, pintu, kejutan) + `game/ghosts.ts` (hantu), kendaraan pemain `game/driving.ts` + `game/data/vehicles.ts`, jalan layang `world/flyover.ts` + `world/viaduct.ts`, isi gedung `world/officeMap.ts` (denah) + `world/interiors.ts` (bangunan), 60 misi, 95 NPC, HUD)
 - `src/engine/character.ts` + `shapes.ts` (rig prosedural), `models.ts` (pemuat `.glb`), `faces.ts` (wajah), `motion.ts` (gerak lentur), `src/game/wardrobe.ts` (baju harian)
 - `src/assets/models/*.glb` + `dev/blender/buat_karakter.py` — Model tokoh dan skrip Blender pembuatnya
+- `dev/lembar.html` — Lembar karakter Wira dari model game (depan, wajah, samping, belakang, lari): `npm run dev` lalu buka `/dev/lembar.html`. Tambahkan `?bag=bag_brown&hat=hat_cap_yellow` untuk mencoba barang
 - `dev/showcase.html` — Prototipe interaktif karakter (tidak ikut build). Jadikan satu file: `npx vite build -c dev/vite.showcase.ts`
 - `index.html`, `vite.config.ts`, `tsconfig.json` — Halaman utama dan konfigurasi build game
 - `db/schema_dan_seed_d1.sql` — 9 tabel + 2 view SQLite + data 60 misi idiom
@@ -58,6 +62,33 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 - `db/tambah_misi_m45_m48.sql` — Sama, untuk 4 misi rahasia trowongan (m45–m48)
 - `db/tambah_misi_m49_m60.sql` — Sama, untuk 12 misi Sea World (m49–m60)
 - `docs/` — Gambar pratinjau
+
+## Gaya Sinematik
+| # | Teknik | Wujudnya di game | Kode |
+|---|---|---|---|
+| 1 | Skeletal animation | Lapisan gerak di atas klip rangka: bernapas, kepala menoleh ke lawan bicara, kaki menapak di anak tangga | `src/engine/rig.ts` |
+| 2 | Texture mapping | 16 bahan (bata, paving, kayu, kain, rumput, dan lain-lain) dipilih dari warna palet | `src/engine/surfaces.ts` |
+| 3 | Normal mapping | Relief tiap bahan dan kilap mengikuti arah matahari | `src/engine/cine.ts` |
+| 4 | Sky dome | Kubah langit berawan yang bergerak | `src/world/environment.ts` |
+| 5 | Camera projection | Lukisan gunung diproyeksikan ke tiga lapis relief di cakrawala | `src/world/matte.ts` |
+| 6 | Parallax | Paving dan bata punya kedalaman; jendela memperlihatkan ruangan di baliknya | `src/engine/cine.ts` |
+| 7 | Alpha cutout | Daun, bunga, dan rumpun rumput | `src/world/foliage.ts` |
+| 8 | Sprite animation | Percikan air mancur, debu langkah, kupu-kupu, daun gugur (8 bingkai) | `src/world/sprites.ts` |
+| 9 | Light baking | Cahaya langit dan pantulan warna dihitung sekali, disimpan di `cahaya.webp` | `dev/bake.ts` |
+| 10 | Shadow mapping | Bayangan matahari 4096 px (HIGH) atau 1024 px (LOW) | `src/main.ts` |
+| 11 | Planar reflections | Kanal, danau, dan laut memantulkan kota | `src/engine/reflection.ts` |
+| 12 | Depth of field | Latar kabur halus saat bermain, lebih kuat saat berbicara; bisa dimatikan di Pengaturan | `src/engine/cinepass.ts` |
+
+**Grafis LOW** mematikan parallax permukaan dan bayangan sudut (SSAO), serta mengurangi rumput, resolusi tekstur, dan pantulan. Bila masih berat, pilih gaya **Klasik**.
+
+| Yang diubah | Tempatnya |
+|---|---|
+| Bahan untuk warna tertentu, ukuran, relief, kilap | `SURFACES` dan `LOOKS` di `src/engine/surfaces.ts` |
+| Terang matahari, cahaya langit, kabut | blok `if (cineOn)` di `applyQuality`, `src/main.ts` |
+| Terang gambar dan kekuatan kabur | `film.exposure` dan `film.blur` di `drawCine`, `src/main.ts` |
+| Gambar tekstur | `python3 dev/tekstur/buat_tekstur.py` (perlu numpy, scipy, pillow) |
+
+**Setelah mengubah bentuk kota**, hitung ulang cahaya dan letak rumput: `node dev/bake.mjs` (perlu Playwright dan Chromium). Tanpa langkah ini, bangunan baru tetap tampil, tetapi cahaya di sekitarnya masih memakai denah lama.
 
 ## Mengubah Tampilan Karakter
 | Yang diubah | Tempatnya |
@@ -162,7 +193,7 @@ Skema lama (**WASD** = jalan, **E** = bicara, kamera bebas 360° dengan mouse) b
 - **Lampu lalu lintas:** semua perempatan dan pertigaan memakai lampu merah (`src/world/junctions.ts`, giliran nyala di `src/world/signalPlan.ts`). Tiap lengan jalan hijau bergantian; di bundaran, kendaraan yang sudah berputar didahulukan. Letak garis henti dan tiang per arah bisa diatur (`at`, `side`) supaya tidak menutup jembatan. Kendaraan pemain ikut dihitung, tetapi tidak ada denda bila menerobos.
 - **Ikon aplikasi:** `public/icon-*.png` dan `public/manifest.webmanifest` (nama "Wirdan_Game"). Setelah mengganti gambar, naikkan angka `?v=` di manifest dan `index.html` supaya HP mengambil ikon baru.
 - **Penjaga layar:** game memeriksa sendiri apakah dunia 3D tergambar. Bila tidak, grafis aman (Klasik + LOW) dinyalakan; bila tetap kosong, muncul panel berisi versi, kartu grafis, browser, dan pesan error untuk disalin. Kodenya di `src/ui/diag.ts`. Nomor versi tampil di layar judul.
-- **Pengaturan ⚙️ → Visual style:** **Kartun** (garis tinta & warna pastel) atau **Klasik** (lebih ringan untuk HP lama).
+- **Pengaturan ⚙️ → Visual style:** **Sinematik** (bawaan, paling berat), **Kartun** (garis tinta & warna pastel) atau **Klasik** (lebih ringan untuk HP lama).
 
 ## Multipemain
 - **Satu server, misi berbeda:** pemain baru langsung mendapat salah satu dari 11 misi pembuka yang paling sedikit dikerjakan pemain lain yang sedang online. Setelah misi selesai, server memilihkan misi berikutnya dengan cara yang sama. Misi yang sudah setengah jalan tidak diganti, dan pemain tetap bebas memilih misi lain di Checklist. Bila pemain lebih banyak daripada misi yang terbuka, sebagian akan mendapat misi yang sama.
