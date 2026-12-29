@@ -96,7 +96,7 @@ export function buildGarden(ctx: WestCtx): { rides: Ride[]; update: (t: number) 
   b.cyl(LAKE.x, -2.2, LAKE.z, 5.2, 2.2, F.grass, { seg: 16, collide: true, outline: false });
   for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; b.cyl(LAKE.x + Math.cos(a) * 2.2, 0, LAKE.z + Math.sin(a) * 2.2, 0.11, 2.5, F.white, { seg: 6 }); }
   b.cone(LAKE.x, 2.5, LAKE.z, 3.1, 1.6, '#ff8fab', 6);
-  for (let k = 0; k < 18; k++) { const a = (k / 18) * Math.PI * 2; b.sphere(LAKE.x + Math.cos(a) * 4.2, 0.22, LAKE.z + Math.sin(a) * 4.2, 0.28, PETALS[k % PETALS.length], { detail: 0, outline: false }); }
+  for (let k = 0; k < 18; k++) { const a = (k / 18) * Math.PI * 2; b.sphere(LAKE.x + Math.cos(a) * 4.2, 0.22, LAKE.z + Math.sin(a) * 4.2, 0.28, PETALS[k % PETALS.length], { detail: 0, outline: false, leaf: 'flower' }); }
 
   // ================= DERMAGA =================
   const dx0 = LAKE.x + BOAT.rx + 1.25, dx1 = LAKE.x + LAKE.rx + 1.6;
@@ -124,7 +124,7 @@ export function buildGarden(ctx: WestCtx): { rides: Ride[]; update: (t: number) 
   // ================= HAMPARAN BUNGA =================
   const tulip = (x: number, z: number, col: string, h = 0.5) => {
     b.box(x, 0.12, z, 0.05, h, 0.05, F.leaf, { outline: false, castShadow: false });
-    b.sphere(x, 0.18 + h, z, 0.17, col, { detail: 0, sy: 1.25, outline: false, castShadow: false });
+    b.sphere(x, 0.18 + h, z, 0.17, col, { leaf: 'flower', detail: 0, sy: 1.25, outline: false, castShadow: false });
   };
   const bed = (x0: number, x1: number, z0: number, z1: number, cols: string[], label?: string) => {
     b.slab(x0, x1, z0, z1, 0, 0.14, F.soil, { outline: false });
@@ -143,7 +143,7 @@ export function buildGarden(ctx: WestCtx): { rides: Ride[]; update: (t: number) 
   bed(-146, -138, 13.4, 15.8, ['#ffffff', '#ffd166']);
   // gerbang lengkung bunga
   for (const z of [27, 50]) {
-    for (let k = 0; k <= 10; k++) { const a = (k / 10) * Math.PI; b.sphere(-109.5 + Math.cos(a) * 2.4, 0.5 + Math.sin(a) * 2.9, z, 0.42, k % 2 ? F.leaf : PETALS[(k / 2) % PETALS.length], { detail: 0 }); }
+    for (let k = 0; k <= 10; k++) { const a = (k / 10) * Math.PI; b.sphere(-109.5 + Math.cos(a) * 2.4, 0.5 + Math.sin(a) * 2.9, z, 0.42, k % 2 ? F.leaf : PETALS[(k / 2) % PETALS.length], { detail: 0, leaf: k % 2 ? 'bush' : 'flower' }); }
   }
 
   // ================= RUMAH KACA & KINCIR ANGIN =================
@@ -163,7 +163,7 @@ export function buildGarden(ctx: WestCtx): { rides: Ride[]; update: (t: number) 
   // pagar tanaman di utara (celah ke Kebun Binatang) + bangku, lampu, pohon
   for (const [x0, x1] of [[-152, -130], [-122, -100]]) {
     b.slab(x0, x1, Z0 - 0.35, Z0 + 0.35, 0, 1.3, F.leaf, { collide: true });
-    for (let x = x0 + 1; x < x1; x += 2) b.sphere(x, 1.35, Z0, 0.2, PETALS[Math.abs(Math.round(x)) % PETALS.length], { detail: 0, outline: false });
+    for (let x = x0 + 1; x < x1; x += 2) b.sphere(x, 1.35, Z0, 0.2, PETALS[Math.abs(Math.round(x)) % PETALS.length], { detail: 0, outline: false, leaf: 'flower' });
   }
   for (const [x, z, r] of [[-112.4, 45, -Math.PI / 2], [-112.4, 31, -Math.PI / 2], [-131, 56.4, Math.PI], [-122, 56.4, Math.PI], [-136, 21.2, 0], [-120, 21.2, 0]] as number[][]) bench(x, z, r);
   for (const [x, z] of [[-112.3, 34.4], [-112.3, 41.6], [-127, 21.3], [-141, 56.3], [-115, 56.3], [-141, 21.3], [-106.6, 41.8]]) lamp(x, z);

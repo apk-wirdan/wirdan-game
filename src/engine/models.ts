@@ -71,10 +71,12 @@ export function loadModel(id: string): Promise<CharacterModel> {
   return p;
 }
 
+/** bahan menurut nama material (lihat `ink` di character.ts) */
+const KIND: Record<string, number> = { hair: 2, beard: 2, shoes: 3, sole: 3, stripe: 3, groove: 3, glasses: 3, button: 3, badge: 3, metal: 4 };
 const fill = (model: CharacterModel) => (b: CharacterBuilder) => {
   for (const p of model.parts) {
     const face = p.name === 'face_eyes' ? 'eyes' as const : p.name === 'face_mouth' ? 'mouth' as const : undefined;
-    b.skinned(p.geo, face ? null : p.color, p.bones, { outline: p.outline, slot: SLOTS.has(p.name) ? p.name : undefined, face, ink: face || p.name.startsWith('skin') || p.name === 'hair_lite' ? 0 : 1 });
+    b.skinned(p.geo, face ? null : p.color, p.bones, { outline: p.name === 'hair' ? p.outline * 0.35 : p.outline, slot: SLOTS.has(p.name) ? p.name : undefined, face, ink: face || p.name.startsWith('skin') || p.name === 'hair_lite' ? 0 : KIND[p.name] ?? 1 });
   }
 };
 

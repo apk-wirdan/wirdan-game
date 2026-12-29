@@ -3,7 +3,11 @@ import { WorldBuilder, GEO, roofGeo, trs } from '../engine/builder';
 import { curve, sharedMaterials } from '../engine/materials';
 import { palette } from '../engine/palette';
 import { SignAtlas } from './signs';
-import { createWaterMaterial } from './environment';
+import { createWaterMaterial, waters } from './environment';
+import { buildFoliage, Grass } from './foliage';
+import { buildMatte } from './matte';
+import { only } from '../engine/cine';
+import { wallOf, type Surface } from '../engine/surfaces';
 import { buildWildlife } from './wildlife';
 import { buildSchool } from './westside';
 import { buildZoo } from './zoo';
@@ -52,6 +56,8 @@ export interface City {
   tunnel: Tunnel;
   /** akuarium bawah laut di bawah pelabuhan; digambar terpisah dari kota */
   seaworld: SeaWorldParts;
+  /** rumput alpha cutout (gaya Sinematik) */
+  grass: Grass;
 }
 
 /** bundaran tengah kota */
@@ -127,6 +133,7 @@ function distToPath(x: number, z: number): number {
 export function buildCity(): City {
   seed = 1234567;
   const b = new WorldBuilder();
+  b.leaves = [];
   const signs = new SignAtlas();
   const map: MapRect[] = [];
   const spots: Record<string, Spot> = {};
@@ -182,7 +189,7 @@ export function buildCity(): City {
     const stepX = (x1 - x0) / nx, stepZ = (z1 - z0) / nz;
     const pos: number[] = [];
     const nor: number[] = [];
-    const uv: number[] = [];
+    const uv: number[] = [], dirt: number[] = [];
     const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
     const tri = (a: number[], bb: number[], c: number[]) => {
       vA.set(a[0], a[1], a[2]); vB.set(bb[0], bb[1], bb[2]); vC.set(c[0], c[1], c[2]);
@@ -198,7 +205,7 @@ export function buildCity(): City {
       else if (distToPath(cx, cz) < 1.5) col = C.dirt;
       // variasi rumput dilukis di shader (bercak), bukan per ubin
       const [u, v] = palette.uv(col);
-      for (const p of [a, bb, c]) { pos.push(p[0], p[1], p[2]); nor.push(n.x, n.y, n.z); uv.push(u, v); }
+      for (const p of [a, bb, c]) { pos.push(p[0], p[1], p[2]); nor.push(n.x, n.y, n.z); uv.push(u, v); dirt.push(11.5 - Math.min(9, distToPath(p[0], p[2]))); }
     };
     for (let i = 0; i < nx; i++) {
       for (let j = 0; j < nz; j++) {
@@ -212,6 +219,7 @@ export function buildCity(): City {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('aPath', new THREE.Float32BufferAttribute(dirt, 1));
     const terrain = new THREE.Mesh(g, sharedMaterials.world);
     // UV sudah per-face → pakai langsung, tanpa melewati palet ulang
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -311,19 +319,19 @@ export function buildCity(): City {
       let px = x, py = y, pz = z;
       const lean = rr(0, Math.PI * 2);
       for (let k = 0; k < 5; k++) {
-        b.cyl(px, py, pz, 0.22 * s, 1.3 * s, C.trunk, { seg: 6, collide: k < 2 });
+        b.cyl(px, py, pz, 0.22 * s, 1.3 * s, C.trunk, { surf: 'bark', seg: 6, collide: k < 2 });
         py += 1.25 * s;
         px += Math.cos(lean) * 0.18 * k * s;
         pz += Math.sin(lean) * 0.18 * k * s;
       }
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * Math.PI * 2;
-        b.add(GEO.box, k % 2 ? C.leaf1 : C.leaf3, trs(px + Math.cos(a) * 1.3 * s, py - 0.2 * s, pz + Math.sin(a) * 1.3 * s, -a, 2.8 * s, 0.12, 0.7 * s, 0, 0.35), {});
+        b.add(GEO.box, k % 2 ? C.leaf1 : C.leaf3, trs(px + Math.cos(a) * 1.3 * s, py - 0.2 * s, pz + Math.sin(a) * 1.3 * s, -a, 2.8 * s, 0.12, 0.7 * s, 0, 0.35), { leaf: 'palm' });
       }
       b.sphere(px, py, pz, 0.35 * s, '#7a5536', { detail: 0 });
       return;
     }
-    b.cyl(x, y - 0.2, z, 0.25 * s, 2.4 * s, C.trunk, { seg: 6, collide: true });
+    b.cyl(x, y - 0.2, z, 0.25 * s, 2.4 * s, C.trunk, { surf: 'bark', seg: 6, collide: true });
     if (kind === 'pine') {
       b.cone(x, y + 1.4 * s, z, 1.8 * s, 2.6 * s, C.leaf2, 6);
       b.cone(x, y + 2.8 * s, z, 1.3 * s, 2.2 * s, C.leaf1, 6);
@@ -344,7 +352,7 @@ export function buildCity(): City {
     // pot tanaman hias
     b.box(x, 0, z, 1.4, 0.6, 1.4, C.stone, { collide: true });
     b.sphere(x, 0.9, z, 0.6, C.leaf3, { detail: 0 });
-    for (let k = 0; k < 4; k++) b.sphere(x + rr(-0.5, 0.5), 1.2, z + rr(-0.5, 0.5), 0.14, ['#e76f51', '#f4a261', '#e9c46a', '#f2a7c1'][k], { detail: 0, outline: false });
+    for (let k = 0; k < 4; k++) b.sphere(x + rr(-0.5, 0.5), 1.2, z + rr(-0.5, 0.5), 0.14, ['#e76f51', '#f4a261', '#e9c46a', '#f2a7c1'][k], { detail: 0, outline: false, leaf: 'flower' });
   };
   for (const [x, z] of [[0, 5.6], [0, -5.6], [5.6, 0], [-5.6, 0]]) tree(x, z, 0.7);
   for (const [x, z] of [[-24, -7], [22, -7], [22, 7], [-24, 7]]) planter(x, z);
@@ -359,12 +367,12 @@ export function buildCity(): City {
   const building = (o: BOpts) => {
     const ry = faceRot[o.face];
     const base = trs(o.x, o.y ?? 0, o.z, ry);
-    const P = (lx: number, ly: number, lz: number, w: number, h: number, d: number, col: string, opt: { outline?: boolean; collide?: boolean } = {}) =>
+    const P = (lx: number, ly: number, lz: number, w: number, h: number, d: number, col: string, opt: { outline?: boolean; collide?: boolean; surf?: Surface } = {}) =>
       b.add(GEO.box, col, base.clone().multiply(trs(lx, ly + h / 2, lz, 0, w, h, d)), opt);
     const { w, d, h } = o;
     const trim = o.trim ?? C.white;
     if (!o.shell) {
-    P(0, 0, 0, w, h, d, o.color, { collide: true });
+    P(0, 0, 0, w, h, d, o.color, { collide: true, surf: wallOf(o.color, o.tower) });
     // plint + lis atap
     P(0, 0, 0, w + 0.1, 0.5, d + 0.1, C.stoneDark, { outline: false });
     }
@@ -413,7 +421,7 @@ export function buildCity(): City {
       const n = 8;
       for (let k = 0; k < n; k++) {
         const lx = -w / 2 + 0.3 + ((k + 0.5) * (w - 0.6)) / n;
-        b.add(GEO.box, o.awning[k % 2], base.clone().multiply(trs(lx, 3.05, d / 2 + 0.75, 0, (w - 0.6) / n, 0.12, 1.6, -0.35)), { outline: k === 0 || k === n - 1 });
+        b.add(GEO.box, o.awning[k % 2], base.clone().multiply(trs(lx, 3.05, d / 2 + 0.75, 0, (w - 0.6) / n, 0.12, 1.6, -0.35)), { surf: 'fabric', outline: k === 0 || k === n - 1 });
       }
     }
     // papan nama
@@ -439,7 +447,7 @@ export function buildCity(): City {
   building({ x: 24, z: -27.5, w: 34, d: 6, h: 13, color: '#efd9b4', face: 's', door: true, label: 'Apartments' });
   building({ x: -16, z: -28, w: 14, d: 6, h: 11, color: '#c9b6e4', face: 's', label: 'Apartments' });
   building({ x: -42, z: 13, w: 8, d: 8, h: 5, color: '#f4a7b9', face: 'n', sign: 'FLOWER SHOP', signBg: '#a83e6a', awning: ['#f28cb1', '#fff5f8'] });
-  for (let k = 0; k < 5; k++) b.cyl(-45 + k * 1.5, 0, 8.2, 0.3, 0.5, '#b5653f', { seg: 6 }), b.sphere(-45 + k * 1.5, 0.75, 8.2, 0.35, ['#e63946', '#f4a261', '#f2a7c1', '#ffd166', '#c77dff'][k], { detail: 0 });
+  for (let k = 0; k < 5; k++) b.cyl(-45 + k * 1.5, 0, 8.2, 0.3, 0.5, '#b5653f', { seg: 6 }), b.sphere(-45 + k * 1.5, 0.75, 8.2, 0.35, ['#e63946', '#f4a261', '#f2a7c1', '#ffd166', '#c77dff'][k], { detail: 0, leaf: 'flower' });
   building({ x: 16, z: 15, w: 10, d: 8, h: 6, color: '#f3f1ea', face: 'n', sign: 'PHARMACY', signBg: '#2e9e5b' });
   b.box(21.4, 3.2, 11, 0.25, 1.4, 0.4, '#2e9e5b');
   b.box(21.4, 3.65, 11, 0.25, 0.4, 1.4, '#2e9e5b');
@@ -455,7 +463,7 @@ export function buildCity(): City {
       for (const xx of [-30, -22, -14]) {
         const col = cols[i++ % cols.length];
         for (const [dx, dz] of [[-1.6, -1.2], [1.6, -1.2], [-1.6, 1.2], [1.6, 1.2]]) b.cyl(xx + dx, 0, zz + dz, 0.07, 2.3, C.woodDark, { seg: 6, collide: true });
-        b.add(roofGeo, col, trs(xx, 2.3, zz, 0, 3.8, 0.9, 3.0), {});
+        b.add(roofGeo, col, trs(xx, 2.3, zz, 0, 3.8, 0.9, 3.0), { surf: 'fabric' });
         b.box(xx, 0, zz - 0.6, 3.0, 0.9, 1.0, C.wood, { collide: true });
         for (let k = 0; k < 5; k++) b.sphere(xx - 1.2 + k * 0.6, 1.05, zz - 0.6, 0.2, ['#e63946', '#ffb703', '#8ac926', '#fb8500', '#6a4c93'][(k + i) % 5], { detail: 0, outline: false });
       }
@@ -720,7 +728,7 @@ export function buildCity(): City {
     }
     // pohon beringin raksasa
     const bx = -86, bz = -60, by = terrainHeight(bx, bz);
-    b.cyl(bx, by - 0.3, bz, 1.4, 6, C.trunk, { seg: 10, collide: true });
+    b.cyl(bx, by - 0.3, bz, 1.4, 6, C.trunk, { surf: 'bark', seg: 10, collide: true });
     for (let k = 0; k < 7; k++) {
       const a = (k / 7) * Math.PI * 2;
       b.sphere(bx + Math.cos(a) * 4.2, by + 7 + rr(-0.5, 1), bz + Math.sin(a) * 4.2, rr(2.8, 3.6), [C.leaf1, C.leaf2][k % 2], { detail: 0 });
@@ -747,7 +755,7 @@ export function buildCity(): City {
     for (let k = 0; k < 60; k++) {
       const x = rr(-46, -8), z = rr(-60, -53);
       if (Math.abs(x + 28) < 4 || distToPath(x, z) < 2) continue;
-      b.sphere(x, terrainHeight(x, z) + 0.2, z, 0.18, ['#e63946', '#ffd166', '#f2a7c1', '#ffffff', '#c77dff'][k % 5], { detail: 0, outline: false });
+      b.sphere(x, terrainHeight(x, z) + 0.2, z, 0.18, ['#e63946', '#ffd166', '#f2a7c1', '#ffffff', '#c77dff'][k % 5], { detail: 0, outline: false, leaf: 'flower' });
     }
     // pepohonan
     let placed = 0;
@@ -1104,6 +1112,8 @@ export function buildCity(): City {
   for (const [x, z, r] of [[-140, 210, 30], [60, 240, 40], [170, 190, 26]]) mountain(x, -16, z, r, r * 0.9, '#6f9e7c');
   const farBuilt = far.build(sharedMaterials.world, sharedMaterials.outline);
   group.add(farBuilt.group);
+  only.flat.push(farBuilt.group);  // gaya Sinematik memakai matte painting
+  group.add(buildMatte());
   {
     // Laut & kota melengkung tanpa batas. Pegunungan tetap terlihat di cakrawala karena
     // lengkungannya ditahan di jarak 110 m: kelebihan turunnya dikembalikan di sini.
@@ -1189,6 +1199,12 @@ export function buildCity(): City {
   // ---------- GABUNG ----------
   const built = b.build(sharedMaterials.world, sharedMaterials.outline);
   group.add(built.group);
+  const low = built.group.getObjectByName('daun-lowpoly');
+  if (low) only.flat.push(low);
+  group.add(buildFoliage(b.leaves));
+  const grass = new Grass();
+  group.add(grass.group);
+  group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.ShaderMaterial | undefined; if (m?.uniforms?.uShallow) waters.push(o); });
   group.add(signs.build());
   console.info(`[city] ${Math.round(b.tris)} segitiga statis`);
 
@@ -1205,6 +1221,7 @@ export function buildCity(): City {
     showNear: interiors.update,
     tunnel,
     seaworld,
+    grass,
     update: (t) => animated.forEach((f) => f(t)),
   };
 }

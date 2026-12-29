@@ -1009,7 +1009,8 @@ export class Game {
       ${row('hints', 'Indonesian hints on labels · Petunjuk ID', s.hints ? 'ON' : 'OFF')}
       ${row('keys', 'Keyboard · Kontrol', s.keys === 'wasd' ? 'WASD = walk · Jalan' : 'A·S·D·E = camera · Kamera')}
       ${canFullscreen() ? `<button class="ink-btn w-full mt-2 flex justify-between" data-fullscreen><span>Full screen · Layar penuh</span><b>${isFullscreen() ? 'ON' : 'OFF'}</b></button>` : ''}
-      ${row('style', 'Visual style · Gaya visual', s.style === 'comic' ? 'CARTOON · Kartun' : 'CLASSIC · Klasik')}
+      ${row('style', 'Visual style · Gaya visual', { cine: 'CINEMATIC · Sinematik', comic: 'CARTOON · Kartun', classic: 'CLASSIC · Klasik' }[s.style])}
+      ${s.style === 'cine' ? row('dof', 'Depth of field · Latar buram', s.dof ? 'ON' : 'OFF') : ''}
       ${row('quality', 'Graphics · Grafis (shadows)', s.quality === 'high' ? 'HIGH' : 'LOW (mobile)')}
       <div class="mt-4 text-[16px] opacity-80">Voice: ${voice.available ? 'available' : 'not available in this browser'} · Progress is saved automatically.</div>
       <button class="ink-btn mt-3" data-reset style="background:#ffd0cc">Reset progress…</button>`;
@@ -1018,7 +1019,7 @@ export class Game {
       if (b) {
         const k = b.dataset.set as keyof typeof s;
         if (k === 'quality') s.quality = s.quality === 'high' ? 'low' : 'high';
-        else if (k === 'style') s.style = s.style === 'comic' ? 'classic' : 'comic';
+        else if (k === 'style') s.style = s.style === 'cine' ? 'comic' : s.style === 'comic' ? 'classic' : 'cine';
         else if (k === 'keys') s.keys = s.keys === 'wasd' ? 'asde' : 'wasd';
         else (s[k] as boolean) = !s[k];
         audio.sfx('click');

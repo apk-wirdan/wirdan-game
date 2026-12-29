@@ -76,7 +76,7 @@ function drawVehicle(b: VB, kind: Kind, color: string, rider = true): void {
 
 /** kendaraan bergerak: grup terpisah */
 export function makeVehicle(kind: Kind, color: string): THREE.Group {
-  const b = new WorldBuilder();
+  const b = new WorldBuilder('paint');
   drawVehicle(b, kind, color);
   return b.build(sharedMaterials.world, sharedMaterials.outline).group;
 }
@@ -116,7 +116,7 @@ export function gripFor(def: VehicleDef, seat = -1): Grip | null {
 
 /** kendaraan yang dikemudikan pemain (tanpa pengendara; Wira duduk di `def.seat`) */
 export function makePlayerVehicle(def: VehicleDef): THREE.Group {
-  const b = new WorldBuilder(), col = def.color, D = '#2b2a33', M = '#9aa3ab', G = '#7d9fbd', L = '#fff1b8', R = '#e63946';
+  const b = new WorldBuilder('paint'), col = def.color, D = '#2b2a33', M = '#9aa3ab', G = '#7d9fbd', L = '#fff1b8', R = '#e63946';
   const p = (x: number, y: number, z: number, w: number, h: number, d: number, c: string, rx = 0, outline = true) => b.add(GEO.box, c, trs(x, y + h / 2, z, 0, w, h, d, rx), { outline });
   if (def.kind === 'moto') {
     const sport = def.model === 'sport';

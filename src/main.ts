@@ -10,6 +10,13 @@ import { upgradeCharacter } from './engine/models';
 import { BodyMotion } from './engine/motion';
 import { curve, time, showOutlines, setToonStyle } from './engine/materials';
 import { ComicPipeline } from './engine/comic';
+import { CinePipeline } from './engine/cinepass';
+import { PlanarReflection } from './engine/reflection';
+import { applyCine, cine, loadCine } from './engine/cine';
+import { RigLayer } from './engine/rig';
+import { Sprites } from './world/sprites';
+import { waters } from './world/environment';
+import { LAKE } from './world/garden';
 import { audio } from './engine/audio';
 import { voice } from './engine/voice';
 import { Hud, ICON, esc } from './ui/hud';
@@ -94,16 +101,23 @@ async function boot(hotData: unknown) {
 
   const comic = new ComicPipeline(renderer, scene, camera);
   const skyU = (sky.material as THREE.ShaderMaterial).uniforms;
+  const film = new CinePipeline(renderer, scene, camera), mirror = new PlanarReflection(), sprites = new Sprites();
+  scene.add(sprites.mesh);
+  camera.layers.enable(1); // tanda misi
+  let cineOn = false;
   let comicOn = false;
   let cave: Underground | null = null;
   let sea: SeaWorld | null = null;
   /** kelengkungan dunia saat pemain berada di permukaan tanah */
   let baseCurve = curve.uCurvature.value;
   const applyStyle = () => {
-    comicOn = saves.state.settings.style !== 'classic';
+    const st = saves.state.settings;
+    cineOn = st.style === 'cine';
+    comicOn = st.style === 'comic';
+    applyCine(cineOn);
     setToonStyle(comicOn ? 'comic' : 'classic');
-    showOutlines(!comicOn);           // garis tinta diganti pass post-processing
-    clouds.visible = !comicOn;                           // awan dilukis di shader langit
+    showOutlines(!comicOn && !cineOn);           // garis tinta diganti pass post-processing
+    clouds.visible = !comicOn && !cineOn;                           // awan dilukis di shader langit
     skyU.uComic.value = comicOn ? 1 : 0;
     skyU.uTop.value.set(comicOn ? '#5ccfd0' : '#3d9ee0');
     skyU.uHorizon.value.set(comicOn ? '#c2f1e8' : '#bfeaf2');
@@ -118,13 +132,49 @@ async function boot(hotData: unknown) {
     sun.color.set(comicOn ? '#fff3df' : '#fff1d6');
     sun.intensity = comicOn ? 1.9 : 2.6;
     baseCurve = comicOn ? 0.0017 : 0.0011;
+    camera.far = 900;
+    if (cineOn) {
+      const high = st.quality === 'high';
+      void loadCine(!high);
+      void city.grass.load();
+      city.grass.range = high ? 46 : 26;
+      fogColor.setRGB(0.735, 0.815, 0.865, THREE.SRGBColorSpace).multiplyScalar(1.3); // warna kabut = kabut pada matte painting
+      const f = scene.fog as THREE.Fog; f.color.copy(fogColor); f.near = 55; f.far = 520;
+      hemi.color.set('#b9d4f5'); hemi.groundColor.set('#8d7f68'); hemi.intensity = 2.5;
+      sun.color.set('#ffe2b8'); sun.intensity = 4.8;
+      baseCurve = 0.0004;
+      camera.far = 1800;
+      film.dof = st.dof; film.ao = high; film.setTaps(high ? 40 : 18);
+    }
     curve.uCurvature.value = baseCurve;
     resize();
     sea?.rebase();
     if (cave?.under) cave.sync(true);
   };
+  /** air terdekat yang perlu pantulan sungguhan, atau null bila tidak ada */
+  const waterNear = (reach: number): number | null => {
+    const { x, y, z } = curve.uCurveCenter.value;
+    if (cave?.under || (sea?.k ?? 0) > 0) return null;
+    if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.rx + 16) return -0.55;
+    if (Math.hypot(x + 18, z + 74) < 24) return -0.5;
+    const canal = Math.max(0, Math.abs(z + 46) - 4), river = z < -46 ? Math.abs(x + 92) : 99;
+    return Math.min(canal, river, 68 - z, 160 - Math.abs(x), z + 101) < reach + Math.max(0, y - 4) * 3 ? -1.5 : null;
+  };
+  let frameDt = 0.016, talkingNow = false;
+  const drawCine = () => {
+    const high = saves.state.settings.quality === 'high', out = cave?.under ? 0 : 1 - (sea?.k ?? 0);
+    cine.uOutdoor.value = out;
+    cine.uParallax.value = high ? 1 : 0;
+    film.dark = out < 0.5;
+    film.exposure = cave?.under ? 2 : out < 0.5 ? 1.5 : 1.12;
+    if (cave?.under) hemi.intensity = 2.4; // cahaya isian: tanpa ini, di luar jangkauan lilin gelap total
+    film.blur = talkingNow ? 1 : started ? 0.2 : 0.35;
+    film.focus = started ? camera.position.distanceTo(camTarget) : 36;
+    mirror.render(renderer, scene, camera, waterNear(high ? 60 : 26), [...waters, sprites.mesh, city.grass.group], high ? 1 : 2);
+    film.render(frameDt, time.value);
+  };
   const draw = () => {
-    if (comicOn) comic.render(); else renderer.render(scene, camera);
+    if (cineOn) drawCine(); else if (comicOn) comic.render(); else renderer.render(scene, camera);
     if (!remotes.players.size && !rideTag.visible) return;
     renderer.autoClear = false;
     renderer.render(remotes.labels, camera);
@@ -144,11 +194,14 @@ async function boot(hotData: unknown) {
   const applyQuality = () => {
     applyKeys();
     const high = saves.state.settings.quality === 'high';
-    const cartoon = saves.state.settings.style !== 'classic';
-    renderer.setPixelRatio(Math.min(devicePixelRatio, high ? (cartoon ? 1.75 : 2) : (cartoon ? 1 : 1.25)));
+    const cartoon = saves.state.settings.style !== 'classic', film3 = saves.state.settings.style === 'cine';
+    renderer.setPixelRatio(Math.min(devicePixelRatio, high ? (film3 ? 1.5 : cartoon ? 1.75 : 2) : (cartoon ? 1 : 1.25)));
     applyStyle();
-    sun.castShadow = high;
-    sun.shadow.mapSize.setScalar(high ? 2048 : 1024);
+    sun.castShadow = high || film3;
+    sun.shadow.mapSize.setScalar(high ? (film3 ? 4096 : 2048) : 1024);
+    sun.shadow.bias = film3 ? -0.0009 : -0.0004;
+    sun.shadow.radius = film3 ? 2.2 : 1;
+    sun.shadow.intensity = film3 ? 0.94 : 1;
     sun.shadow.map?.dispose();
     sun.shadow.map = null as unknown as THREE.WebGLRenderTarget;
     audio.setMusic(saves.state.settings.music);
@@ -156,9 +209,12 @@ async function boot(hotData: unknown) {
   };
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight, false);
-    comic.setSize(innerWidth, innerHeight, renderer.getPixelRatio());
+    comic.setSize(comicOn ? innerWidth : 1, comicOn ? innerHeight : 1, renderer.getPixelRatio());
+    film.setSize(innerWidth, innerHeight, renderer.getPixelRatio(), cineOn);
+    const px = cineOn ? renderer.getPixelRatio() * (saves.state.settings.quality === 'high' ? 0.55 : 0.34) : 0;
+    mirror.setSize(innerWidth * px, innerHeight * px);
     camera.aspect = innerWidth / innerHeight;
-    camera.fov = innerWidth < innerHeight ? (comicOn ? 80 : 68) : (comicOn ? 66 : 55);
+    camera.fov = innerWidth < innerHeight ? (comicOn ? 80 : cineOn ? 72 : 68) : (comicOn ? 66 : cineOn ? 52 : 55);
     camera.updateProjectionMatrix();
   };
   addEventListener('resize', resize);
@@ -177,6 +233,7 @@ async function boot(hotData: unknown) {
   scene.add(wira.root);
   const anim = new Animator(wira.root);
   const motion = new BodyMotion(wira);
+  const rig = new RigLayer(wira, anim, (x, z, from) => world.groundAt(x, z, from)), eyeAt = new THREE.Vector3();
   anim.play('Idle', 0);
   const body = new CapsuleController(world);
   /** posisi tersimpan, atau alun-alun (sedikit acak agar pemain baru tidak bertumpuk) */
@@ -667,6 +724,8 @@ async function boot(hotData: unknown) {
     if (gpuNote.lost) return; // kartu grafis terputus: jeda sampai pulih
     elapsed += dt;
     time.value = elapsed;
+    frameDt = dt;
+    if (cineOn) city.grass.update();
 
     if (!started) {
       // kamera layar judul berputar pelan
@@ -678,12 +737,15 @@ async function boot(hotData: unknown) {
       city.update(elapsed);
       city.showNear(camera.position.x, camera.position.z);
       traffic.update(dt, camera.position, 99);
+      sky.position.copy(camera.position);
+      sprites.update(dt, elapsed, false);
       draw();
       guard.check(dt, false);
       return;
     }
 
     const talking = game.busy || hud.modalOpen || hud.dialogOpen;
+    talkingNow = talking;
     under.update(dt, elapsed, talking);
     const lock = talking || under.locked;
     input.enabled = !lock;
@@ -908,6 +970,11 @@ async function boot(hotData: unknown) {
     if (onto) rideAlong();
     // gerak lentur & wajah Wira
     motion.update(dt, body.onGround || !!riding || !!onto || driving.active || slideT > 0);
+    if (!riding && !onto && !driving.active) {
+      const who = game.nearNpc;
+      rig.update(dt, elapsed, who && !dance ? eyeAt.set(who.pos.x, who.pos.y + 1.5, who.pos.z) : null, speedNow < 0.4 && !dance, body.onGround && slideT <= 0 && !dance);
+    }
+    sprites.update(dt, elapsed, body.onGround && speedNow > 5 && !under.under && aqua.k <= 0);
     const seatOf = onto && remotes.players.get(onto.id)?.mount;
     if (seatOf) holdOn(wira, seatOf, onto!.seat); else if (driving.mount3d) holdOn(wira, driving.mount3d);
     wira.face.near(true);
@@ -959,12 +1026,14 @@ async function boot(hotData: unknown) {
     if (under.under) curve.uCurvature.value = 0; // langit-langit trowongan tetap lurus
     else curve.uCurvature.value += (bend - curve.uCurvature.value) * Math.min(1, dt * 3);
     aqua.update(dt, elapsed, under.under, bend, talking);
-    sun.position.copy(body.position).add(sunOffset);
-    sun.target.position.copy(body.position);
+    // bayangan dikunci ke petak teksel supaya tepinya tidak berdenyut saat berjalan
+    const cell = (cineOn ? 68 : 0) / sun.shadow.mapSize.x * 8, snap = (v: number) => (cell ? Math.round(v / cell) * cell : v);
+    sun.target.position.set(snap(body.position.x), snap(body.position.y), snap(body.position.z));
+    sun.position.copy(sun.target.position).add(sunOffset);
     sky.position.copy(camera.position);
     clouds.position.set(camera.position.x, 0, camera.position.z);
     clouds.rotation.y = elapsed * 0.004;
-    if (!under.under) clouds.visible = !comicOn && !aqua.deep;
+    if (!under.under) clouds.visible = !comicOn && !cineOn && !aqua.deep;
     if (!under.under && !aqua.deep) { city.update(elapsed); city.showNear(body.position.x, body.position.z); }
 
     saveTimer += dt;
@@ -996,7 +1065,7 @@ async function boot(hotData: unknown) {
     hud.toast('Graphics are back, now in light mode. <span class="opacity-70">Gambar pulih; grafis diubah ke LOW. Bisa diatur lagi di ⚙️.</span>', 6000);
   };
   // hook kecil untuk pengujian otomatis / debugging dari konsol
-  (window as unknown as Record<string, unknown>).__wirdan = { wira, guard, comic, net, remotes, city, world, body, driving, npcs, game, player, saves, traffic, cave: under, sea: aqua, camPos: camera.position, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
+  (window as unknown as Record<string, unknown>).__wirdan = { wira, renderer, film, cine, applyQuality, guard, comic, net, remotes, city, world, body, driving, npcs, game, player, saves, traffic, cave: under, sea: aqua, camPos: camera.position, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
   addEventListener('pagehide', () => { if (started) { game.save(); void saves.flush(true); } });
   void ICON;
 }

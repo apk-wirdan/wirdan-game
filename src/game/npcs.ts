@@ -3,6 +3,7 @@ import { buildCharacter, Animator, type BuiltCharacter } from '../engine/charact
 import { faceStyleFor } from '../engine/faces';
 import { MODEL_URL, upgradeCharacter } from '../engine/models';
 import { BodyMotion } from '../engine/motion';
+import { RigLayer } from '../engine/rig';
 import { curve } from '../engine/materials';
 import type { PhysicsWorld } from '../engine/physics';
 import type { City } from '../world/city';
@@ -40,6 +41,8 @@ export class NpcActor {
   pos = new THREE.Vector3();
   baseRy: number;
   motion: BodyMotion;
+  private rig: RigLayer;
+  private eye = new THREE.Vector3();
   /** diisi main.ts: apakah kalimat yang tampil sedang diucapkan warga ini */
   static speaking: () => boolean = () => false;
   marker: THREE.Sprite;
@@ -65,10 +68,12 @@ export class NpcActor {
     this.baseRy = this.yaw = ry;
     this.ch.root.rotation.y = ry;
     this.anim = new Animator(this.ch.root);
+    this.rig = new RigLayer(this.ch, this.anim);
     this.anim.play(this.idleClip, 0);
     this.anim.mixer.setTime(Math.random() * 3);
     this.marker = new THREE.Sprite(mats.main);
     this.marker.scale.set(0.6, 0.6, 0.6);
+    this.marker.layers.set(1); // digambar setelah depth of field supaya tetap tajam
     this.marker.visible = false;
     this.marker.userData.mats = mats;
   }
@@ -92,7 +97,12 @@ export class NpcActor {
 
   update(dt: number, t: number, player: THREE.Vector3): void {
     const d = this.pos.distanceTo(player);
-    if (d < 30) { this.anim.update(dt); this.motion.update(dt, true); }
+    if (d < 30) {
+      this.anim.update(dt);
+      this.motion.update(dt, true);
+      // mata & kepala mengikuti pemain yang lewat
+      this.rig.update(dt, t, d < 7 && this.def.pose !== 'taichi' ? this.eye.set(player.x, player.y + 1.2, player.z) : null, this.def.pose !== 'taichi', false);
+    }
     // wajah tajam + kedipan hanya untuk yang dekat; jarak lepas lebih jauh supaya tidak bolak-balik
     this.near = d < (this.near ? 14 : 11);
     this.ch.face.near(this.near);

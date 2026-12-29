@@ -256,7 +256,7 @@ export const skirtWeights: WeightFn = (x, y) => {
 export const hairWeights: WeightFn = (_x, y, z) => mix('head', 'hair', smooth01((1.7 - y) / 0.32) * smooth01((0.1 - z) / 0.16));
 
 interface Acc { pos: number[]; nor: number[]; onr: number[]; uv: number[]; ink: number[]; si: number[]; sw: number[]; idx: number[] }
-interface PartOpts { outline?: number; slot?: string; face?: 'eyes' | 'mouth'; weight?: WeightFn; /** 0 = tanpa garis tinta di dalam bagian ini */ ink?: number }
+interface PartOpts { outline?: number; slot?: string; face?: 'eyes' | 'mouth'; weight?: WeightFn; /** bahan: 0 kulit (tanpa garis tinta), 1 kain, 2 rambut, 3 karet & plastik, 4 logam */ ink?: number }
 
 export class CharacterBuilder {
   private a: Acc = { pos: [], nor: [], onr: [], uv: [], ink: [], si: [], sw: [], idx: [] };
@@ -271,7 +271,7 @@ export class CharacterBuilder {
   pre: THREE.Matrix4 | null = null;
 
   /** `skin` = warna kulit; bagian berwarna ini tidak diberi garis tinta dalam */
-  constructor(extras = false, private skin = '') {
+  constructor(extras = false, private skin = '', private hair = '') {
     this.boneNames = [...BONES, ...Object.keys(SOFT), ...(extras ? Object.keys(EXTRA) : [])];
     this.boneNames.forEach((n, i) => (this.boneIndex[n] = i));
   }
@@ -288,7 +288,7 @@ export class CharacterBuilder {
     const guv = g.getAttribute('uv');
     const base = this.a.pos.length / 3;
     const [u, v] = color ? palette.uv(color) : [0, 0];
-    const ink = opts.ink ?? (opts.face || color === this.skin ? 0 : 1);
+    const ink = opts.ink ?? (opts.face || color === this.skin ? 0 : color === this.hair ? 2 : 1);
     if (opts.face && this.faceStart < 0) this.faceStart = base;
     for (let i = 0; i < pos.count; i++) {
       this.a.pos.push(pos.getX(i), pos.getY(i), pos.getZ(i));
@@ -353,7 +353,7 @@ function addHat(b: CharacterBuilder, type: HatType, color: string, bone: string,
   const o = { slot };
   switch (type) {
     case 'cap':
-      b.part(G.halfSphere, color, M(0, 1.665, -0.005, 0.226, 0.215, 0.23), bone, o);
+      b.part(G.halfSphere, color, M(0, 1.64, -0.005, 0.226, 0.24, 0.23), bone, o);
       b.part(brim(0.13), color, M(0, 1.678, 0, 1, 1, 1, 0.06), bone, o);
       b.part(G.sphereLo, color, M(0, 1.88, -0.005, 0.018, 0.012, 0.018), bone, { ...o, outline: 0 });
       break;
@@ -699,37 +699,40 @@ function addExtras(b: CharacterBuilder, look: Look, pr: Profile, extras: boolean
   const at = (y: number, phi: number, off = loose): V3 => { const p = onProfile(pr, y, phi, off); return [p.x, p.y, p.z]; };
   const addBag = (type: 'messenger' | 'backpack' | 'laptop', color: string, bone: string, slot?: string) => {
     if (type === 'backpack') {
-      // ransel: badan, tutup atas bergesper dua, saku ritsleting berlabel, saku samping, tali lebar
-      const z = -pr(1.15).h - loose - 0.066, y = thick ? 1.09 : 1.145, dk = '#24252b', metal = '#b9bcc4';
-      const box = (w: number, h: number, d: number, py: number, pz: number, px = 0) => b.part(softBox(w, h, d), color, M(px, py, pz), bone, { slot });
-      const bit = (c: string, w: number, h: number, d: number, px: number, py: number, pz: number) => b.part(G.box, c, M(px, py, pz, w, h, d), bone, { outline: 0 });
-      box(0.28, 0.37, 0.15, y, z);
-      box(0.285, 0.15, 0.17, y + 0.125, z - 0.008); // tutup
-      box(0.21, 0.135, 0.05, y - 0.085, z - 0.08); // saku depan
-      for (const e of [-1, 1]) {
-        box(0.04, 0.15, 0.1, y - 0.08, z, e * 0.145);
-        bit(dk, 0.024, 0.16, 0.006, e * 0.07, y + 0.05, z - 0.096); // tali tutup
-        bit(metal, 0.034, 0.024, 0.01, e * 0.07, y + 0.022, z - 0.1);
-        bit(dk, 0.02, 0.012, 0.012, e * 0.07, y + 0.022, z - 0.102);
-      }
-      bit(dk, 0.16, 0.007, 0.006, 0, y - 0.05, z - 0.106); // ritsleting
-      bit(metal, 0.008, 0.022, 0.008, 0.07, y - 0.06, z - 0.107);
-      bit('#c9b79a', 0.034, 0.022, 0.005, 0.055, y - 0.118, z - 0.106); // label
-      b.part(new THREE.TorusGeometry(0.028, 0.008, 6, 12, Math.PI), dk, M(0, y + 0.195, z + 0.03), bone, { outline: 0 });
+      // ransel membulat: badan, saku depan, ritsleting melengkung, pegangan, saku samping, label, tali lebar empuk
+      const cz = -pr(1.15).h - loose - 0.05, dy = thick ? 0 : 0.05, dk = '#1c1b1e', metal = '#b9bcc4', P = 2.9;
+      const R: [number, number, number][] = [[0.862, 0.09, 0.036], [0.872, 0.122, 0.055], [0.9, 0.142, 0.068], [0.97, 0.152, 0.077], [1.08, 0.155, 0.08], [1.18, 0.149, 0.076], [1.25, 0.134, 0.067], [1.3, 0.106, 0.053], [1.328, 0.07, 0.035], [1.338, 0.02, 0.012]];
+      const row = (y: number) => { let i = 0; while (i < R.length - 2 && y > R[i + 1][0]) i++; const t = Math.min(1, Math.max(0, (y - R[i][0]) / (R[i + 1][0] - R[i][0]))); return [R[i][1] + (R[i + 1][1] - R[i][1]) * t, R[i][2] + (R[i + 1][2] - R[i][2]) * t]; };
+      /** titik di permukaan ransel; a = 0 tepat di belakang */
+      const on = (y: number, a: number, off = 0): V3 => { const [w, h] = row(y), s = Math.sin(a), c = Math.cos(a); return [Math.sign(s) * Math.abs(s) ** (2 / P) * (w + off), y + dy, cz - Math.sign(c) * Math.abs(c) ** (2 / P) * (h + off)]; };
+      const tube = (pts: V3[], w: number, h: number, c: string, o: PartOpts = {}) => b.part(sweep(pts.map((p) => ({ p, w, h })), { seg: 6, sub: 3, pow: 2.6, up: (i) => { const p = pts[Math.min(pts.length - 1, Math.round(i))]; return [p[0] * 2.2, (p[1] - dy - 1.1) * 0.6, p[2] - cz]; } }), c, null, bone, { outline: 0, ...o });
+      b.part(sweep(R.map(([y, w, h]) => ({ p: [0, y + dy, cz] as V3, w, h })), { seg: 36, sub: 3, pow: P }), color, null, bone, { slot });
+      // saku depan menonjol
+      b.part(sweep(([[0.884, 0.08, 0.02], [0.896, 0.108, 0.034], [0.95, 0.12, 0.04], [1.03, 0.122, 0.04], [1.075, 0.114, 0.034], [1.092, 0.09, 0.02]] as const).map(([y, w, h]) => ({ p: [0, y + dy, cz - 0.058] as V3, w, h })), { seg: 28, sub: 3, pow: 3.2 }), color, null, bone, { slot, outline: 0.6 });
+      const arch: V3[] = [];
+      for (let k = 0; k <= 16; k++) { const t = -1 + k / 8, e = Math.abs(t); arch.push(e > 0.5 ? on(1.0 + (1 - e) * 0.42, Math.sign(t) * 0.98, 0.002) : on(1.21 + 0.075 * Math.cos(t * Math.PI), Math.sign(t) * (0.98 * Math.sin(e * Math.PI)), 0.002)); }
+      tube(arch, 0.0052, 0.0034, dk, { ink: 3 });
+      tube([[-0.092, 1.05 + dy, cz - 0.0955], [-0.045, 1.052 + dy, cz - 0.099], [0.045, 1.052 + dy, cz - 0.099], [0.092, 1.05 + dy, cz - 0.0955]], 0.0045, 0.003, dk, { ink: 3 });
+      b.part(G.box, metal, M(0.075, 1.037 + dy, cz - 0.1, 0.007, 0.026, 0.005), bone, { outline: 0, ink: 4 });
+      b.part(G.box, '#c9b79a', M(0.066, 0.925 + dy, cz - 0.0985, 0.036, 0.018, 0.004, 0.04), bone, { outline: 0, ink: 3 });
+      // jahitan panel samping
+      for (const e of [-1, 1]) tube([0.89, 0.97, 1.08, 1.18, 1.26].map((y) => on(y, e * 1.42, 0.001)), 0.003, 0.0022, dk);
+      for (const e of [-1, 1]) b.part(sweep([[0.88, 0.012, 0.03], [0.9, 0.02, 0.045], [0.98, 0.023, 0.05], [1.03, 0.02, 0.048], [1.036, 0.012, 0.04]].map(([y, w, h]) => ({ p: [e * 0.148, y + dy, cz] as V3, w, h })), { seg: 16, sub: 2, pow: 2.6 }), color, null, bone, { slot, outline: 0.6 });
+      tube([[-0.03, 1.318 + dy, cz + 0.018], [-0.026, 1.355 + dy, cz + 0.012], [0, 1.366 + dy, cz + 0.01], [0.026, 1.355 + dy, cz + 0.012], [0.03, 1.318 + dy, cz + 0.018]], 0.0085, 0.005, dk);
       for (const e of [-1, 1]) {
         const top: V3[] = thick ? [[e * 0.168, 1.378, 0.075], [e * 0.186, 1.404, -0.01], [e * 0.172, 1.36, -0.115]] : [[e * 0.108, 1.374, 0.05], [e * 0.112, 1.398, -0.01], [e * 0.105, 1.36, -0.085]];
-        const pts: V3[] = [at(1.1, e * 1.12), at(1.18, e * 0.84), at(1.29, e * 0.78), ...top, at(1.24, e * 2.5)];
-        b.part(sweep(pts.map((q) => ({ p: q, w: 0.027, h: 0.0105 })), { seg: 8, sub: 3, pow: 3, up: (i) => { const q = pts[Math.min(pts.length - 1, Math.floor(i))]; return q[1] > 1.37 ? [0, 1, 0] : [q[0] * 0.5, 0, Math.sign(q[2]) || 1]; } }), color, null, bone, { slot });
-        strap([at(0.99, e * 2.4, loose + 0.008), at(1.0, e * 1.7, loose + 0.008), at(1.04, e * 1.3, loose + 0.006), at(1.12, e * 1.08)], 0.011, bone, dk); // tali bawah
-        const g = at(1.105, e * 1.1, loose + 0.01), yaw = Math.atan2(g[0], g[2] * 1.4);
-        b.part(G.box, metal, M(g[0], g[1], g[2], 0.05, 0.034, 0.012, 0, yaw, 0), bone, { outline: 0 });
-        b.part(G.box, dk, M(g[0] * 1.02, g[1], g[2] * 1.02, 0.03, 0.014, 0.014, 0, yaw, 0), bone, { outline: 0 });
-        strap([at(1.09, e * 1.02, loose + 0.008), at(1.04, e * 1.0, loose + 0.012), at(0.985, e * 1.0, loose + 0.01)], 0.011, bone, dk); // ujung tali menjuntai
+        const pts: V3[] = [at(1.04, e * 1.2), at(1.12, e * 1.0), at(1.2, e * 0.86), at(1.29, e * 0.8), ...top, at(1.24, e * 2.5)];
+        const up = (i: number): V3 => { const q = pts[Math.min(pts.length - 1, Math.floor(i))]; return q[1] > 1.37 ? [0, 1, 0] : [q[0] * 0.5, 0, Math.sign(q[2]) || 1]; };
+        b.part(sweep(pts.map((q, i) => ({ p: q, w: i === 0 ? 0.02 : 0.033, h: 0.0125 })), { seg: 12, sub: 4, pow: 3, up }), color, null, bone, { slot });
+        b.part(sweep(pts.slice(1).map((q) => ({ p: [q[0] * 1.022, q[1] + (q[1] > 1.37 ? 0.004 : 0), q[2] * 1.022] as V3, w: 0.012, h: 0.0125 })), { seg: 8, sub: 4, pow: 3, up: (i) => up(i + 1) }), dk, null, bone, { outline: 0 }); // pita di tengah tali
+        strap([at(0.95, e * 2.4, loose + 0.006), at(0.965, e * 1.8, loose + 0.006), at(1.0, e * 1.4, loose + 0.006), at(1.05, e * 1.19)], 0.011, bone, dk); // tali bawah
+        const g = at(1.045, e * 1.2, loose + 0.012), yaw = Math.atan2(g[0], g[2] * 1.4);
+        b.part(softBox(0.046, 0.026, 0.012), dk, M(g[0], g[1], g[2], 1, 1, 1, 0, yaw, 0), bone, { outline: 0, ink: 3 });
       }
     } else {
-      const big = type === 'messenger', bx = -(pr(0.9).w + 0.055);
-      strap([[0.1, 1.392, -0.01], [0.085, 1.35, 0.078], at(1.24, 0.3), at(1.12, -0.3), at(1.02, -0.85), [bx + 0.03, 0.98, 0.05]], 0.017, bone);
-      strap([[0.1, 1.392, -0.01], [0.08, 1.35, -0.09], at(1.24, 2.85), at(1.12, 3.45), at(1.02, 4.0), [bx + 0.03, 0.98, -0.05]], 0.017, bone);
+      const big = type === 'messenger', bx = -(pr(0.9).w + (thick ? 0.075 : 0.055)), low = loose + (thick ? 0.02 : 0); // di atas lipatan hoodie
+      strap([[0.1, 1.392, -0.01], [0.085, 1.35, 0.078], at(1.24, 0.3), at(1.12, -0.3, low), at(1.03, -0.85, low), [bx + 0.012, 0.98, 0.05]], 0.017, bone);
+      strap([[0.1, 1.392, -0.01], [0.08, 1.35, -0.09], at(1.24, 2.85), at(1.12, 3.45, low), at(1.03, 4.0, low), [bx + 0.012, 0.98, -0.05]], 0.017, bone);
       b.part(softBox(0.3, big ? 0.23 : 0.24, big ? 0.095 : 0.06), color, M(bx, 0.885, 0.01, 1, 1, 1, 0, Math.PI / 2, 0), bone, { slot });
       if (big) { b.part(softBox(0.31, 0.14, 0.03), color, M(bx - 0.045, 0.935, 0.01, 1, 1, 1, 0, Math.PI / 2, 0), bone, { slot }); b.part(G.box, '#c9c3b5', M(bx - 0.062, 0.875, 0.01, 0.008, 0.026, 0.03), bone, { outline: 0 }); }
     }
@@ -744,25 +747,25 @@ function addExtras(b: CharacterBuilder, look: Look, pr: Profile, extras: boolean
   b.pre = null;
   if (look.headphones) {
     // headphone besar: pita lebar berbantalan, batang geser logam, garpu engsel, cangkup bercincin
-    const hb = extras ? 'phones' : 'head', c = look.headphones, metal = '#aeb3bd', pad = '#43434b', glow = '#4cc9d8';
+    const hb = extras ? 'phones' : 'head', c = look.headphones, metal = '#b98f7c', pad = '#1f1e22', lit = '#fbf8f2';
     const arc = (rx: number, ry: number, a0: number, n = 14): V3[] => Array.from({ length: n + 1 }, (_, i) => { const a = -a0 + (2 * a0 * i) / n; return [Math.sin(a) * rx, 1.64 + Math.cos(a) * ry, -0.012]; });
-    const band = (pts: V3[], w: number, h: number, col: string, ink = 1) => b.part(sweep(pts.map((q, i) => { const k = Math.sin((Math.PI * (i + 1.5)) / (pts.length + 2)); return { p: q, w: w * (0.72 + 0.28 * k), h }; }), { seg: 10, sub: 2, pow: 3, up: (i) => { const q = pts[Math.min(pts.length - 1, Math.round(i))]; return [q[0], q[1] - 1.64, 0]; } }), col, null, hb, { outline: ink });
+    const band = (pts: V3[], w: number, h: number, col: string, ink = 1) => b.part(sweep(pts.map((q, i) => { const k = Math.sin((Math.PI * (i + 1.5)) / (pts.length + 2)); return { p: q, w: w * (0.72 + 0.28 * k), h }; }), { seg: 10, sub: 2, pow: 3, up: (i) => { const q = pts[Math.min(pts.length - 1, Math.round(i))]; return [q[0], q[1] - 1.64, 0]; } }), col, null, hb, { outline: ink, ink: ink ? 3 : 1 });
     band(arc(0.232, 0.277, 1.42), 0.04, 0.011, c);
     band(arc(0.222, 0.265, 0.85, 10), 0.03, 0.01, pad, 0);
     for (const s of [-1, 1]) {
       const cy = 1.585, cz = -0.008;
       // cangkang geser di ujung pita, batang logam, garpu yang menjepit cangkup
-      b.part(softBox(0.026, 0.075, 0.066), c, M(s * 0.232, 1.69, -0.012, 1, 1, 1, 0, 0, s * 0.08), hb);
-      b.part(G.box, metal, M(s * 0.236, 1.658, -0.012, 0.01, 0.06, 0.034), hb, { outline: 0 });
+      b.part(softBox(0.026, 0.075, 0.066), c, M(s * 0.232, 1.69, -0.012, 1, 1, 1, 0, 0, s * 0.08), hb, { ink: 3 });
+      b.part(G.box, metal, M(s * 0.236, 1.658, -0.012, 0.01, 0.06, 0.034), hb, { outline: 0, ink: 4 });
       const fork: V3[] = [[s * 0.242, cy - 0.01, cz + 0.104], [s * 0.244, cy + 0.045, cz + 0.092], [s * 0.244, cy + 0.088, cz + 0.045], [s * 0.244, cy + 0.098, cz], [s * 0.244, cy + 0.088, cz - 0.045], [s * 0.244, cy + 0.045, cz - 0.092], [s * 0.242, cy - 0.01, cz - 0.104]];
-      b.part(sweep(fork.map((p) => ({ p, w: 0.011, h: 0.0085 })), { seg: 8, sub: 3, pow: 3, up: [s, 0, 0] }), c, null, hb, { outline: 0.7 });
-      const disc = (rows: [number, number][], col: string, o: PartOpts = {}) => b.part(sweep(rows.map(([x, r]) => ({ p: [s * x, cy, cz] as V3, w: r * 0.93, h: r })), { seg: 26, sub: 1, up: [0, 1, 0] }), col, null, hb, o);
-      disc([[0.172, 0.06], [0.174, 0.084], [0.183, 0.096], [0.2, 0.097], [0.21, 0.09], [0.211, 0.05]], pad, { outline: 0.7 });
+      b.part(sweep(fork.map((p) => ({ p, w: 0.011, h: 0.0085 })), { seg: 8, sub: 3, pow: 3, up: [s, 0, 0] }), c, null, hb, { outline: 0.7, ink: 3 });
+      const disc = (rows: [number, number][], col: string, o: PartOpts = {}) => b.part(sweep(rows.map(([x, r]) => ({ p: [s * x, cy, cz] as V3, w: r * 0.93, h: r })), { seg: 36, sub: 2, up: [0, 1, 0] }), col, null, hb, { ink: 3, ...o });
+      disc([[0.158, 0.06], [0.16, 0.088], [0.172, 0.104], [0.194, 0.107], [0.21, 0.1], [0.213, 0.05]], pad, { outline: 0.7 }); // bantalan telinga tebal
       disc([[0.206, 0.06], [0.207, 0.097], [0.216, 0.103], [0.238, 0.102], [0.253, 0.092], [0.261, 0.074], [0.262, 0.03]], c);
-      disc([[0.259, 0.03], [0.26, 0.071], [0.264, 0.071], [0.264, 0.064], [0.262, 0.03]], metal, { outline: 0 });
-      disc([[0.26, 0.02], [0.261, 0.062], [0.267, 0.058], [0.27, 0.04], [0.271, 0.004]], lighten(c, 0.5), { outline: 0 });
-      b.part(new THREE.TorusGeometry(0.099, 0.0035, 5, 28), glow, M(s * 0.222, cy, cz, 0.93, 1.03, 1, 0, Math.PI / 2, 0), hb, { outline: 0 });
-      b.part(G.sphereLo, glow, M(s * 0.262, cy - 0.052, cz + 0.05, 0.006, 0.006, 0.006), hb, { outline: 0 });
+      disc([[0.259, 0.03], [0.26, 0.071], [0.264, 0.071], [0.264, 0.066], [0.262, 0.03]], metal, { outline: 0, ink: 4 });
+      disc([[0.26, 0.02], [0.261, 0.062], [0.267, 0.058], [0.27, 0.04], [0.271, 0.004]], lit, { outline: 0 });
+      b.part(new THREE.TorusGeometry(0.099, 0.0028, 6, 40), metal, M(s * 0.222, cy, cz, 0.93, 1.03, 1, 0, Math.PI / 2, 0), hb, { outline: 0, ink: 4 });
+      b.part(G.sphereLo, metal, M(s * 0.271, cy, cz, 0.003, 0.011, 0.011), hb, { outline: 0, ink: 4 });
     }
   }
   if (extras) {
@@ -858,7 +861,7 @@ export function bodyProfile(look: Look): Profile {
 
 /** geometri + slot + wajah untuk satu tampilan. `body` menggantikan tubuh prosedural (model .glb). */
 export function buildParts(look: Look, extras: boolean, body?: (b: CharacterBuilder) => void): { b: CharacterBuilder; sx: number } {
-  const b = new CharacterBuilder(extras, look.skin), pr = bodyProfile(look), sx = shoulderX(look);
+  const b = new CharacterBuilder(extras, look.skin, look.hair), pr = bodyProfile(look), sx = shoulderX(look);
   if (body) body(b); else addBody(b, look, pr, sx);
   addExtras(b, look, pr, extras, !!body); // topi NPC sudah termasuk di model .glb-nya
   return { b, sx };
@@ -930,7 +933,7 @@ export function attachBody(ch: BuiltCharacter, extras: boolean, body: (b: Charac
   const turn: Record<string, THREE.Quaternion> = {};
   for (const [bone, end] of [['armL', 'foreL'], ['foreL', 'handL'], ['armR', 'foreR'], ['foreR', 'handR']])
     // jaket tebal: lengan menggantung sedikit lebih jauh dari badan
-    turn[bone] = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3((ch.look.topStyle === 'hoodie' ? -0.1 : 0) * (bone.endsWith('L') ? 1 : -1), -1, 0).normalize(), joints[end].clone().sub(joints[bone]).normalize());
+    turn[bone] = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3((ch.look.topStyle === 'hoodie' ? -0.07 : 0) * (bone.endsWith('L') ? 1 : -1), -1, 0).normalize(), joints[end].clone().sub(joints[bone]).normalize());
   for (const [n, p] of [['armL', 'spine'], ['foreL', 'armL'], ['armR', 'spine'], ['foreR', 'armR'], ['thighL', 'hips'], ['shinL', 'thighL'], ['thighR', 'hips'], ['shinR', 'thighR']])
     bones[n].position.copy(joints[n]).sub(joints[p]).applyQuaternion((turn[p] ?? I).clone().invert());
   b.boneNames.forEach((n, i) => { if (joints[n]) sk.boneInverses[i].compose(joints[n], turn[n] ?? I, one).invert(); });
@@ -1074,5 +1077,8 @@ export class Animator {
     if (a) a.timeScale = s;
   }
 
-  update(dt: number): void { this.mixer.update(dt); }
+  /** dipanggil sebelum klip dihitung (RigLayer mengembalikan putaran asli) */
+  before: (() => void) | null = null;
+
+  update(dt: number): void { this.before?.(); this.mixer.update(dt); }
 }

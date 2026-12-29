@@ -17,7 +17,7 @@ export const FACE_K = 0.42;
 /** garis potong mata | mulut (ruang unit kepala) */
 export const FACE_SPLIT = -0.545;
 /** resolusi satu bingkai wajah jarak dekat (dulu 192) */
-export const TILE = 384;
+export const TILE = 512;
 const GRID = 2; // 2 × 2 bingkai per lembar
 const POOL = 10; // lembar tajam yang disimpan bersamaan
 const FAR_TILE = 128, FAR_PER = 11; // 121 wajah jauh
@@ -57,7 +57,7 @@ function drawFace(g: CanvasRenderingContext2D, left: number, top: number, size: 
   g.lineCap = g.lineJoin = 'round';
 
   // rona pipi: lebih merah saat tersenyum
-  const blush = (happy ? 0.62 : f.kid ? 0.42 : f.feminine ? 0.32 : 0.16) * (f.old ? 0.6 : 1);
+  const blush = (happy ? 0.62 : f.kid ? 0.42 : f.feminine ? 0.32 : f.calm ? 0.26 : 0.16) * (f.old ? 0.6 : 1);
   for (const s of [-1, 1]) {
     const cx = X(s * 0.5), cy = Y(-0.32);
     g.save();
@@ -83,8 +83,8 @@ function drawFace(g: CanvasRenderingContext2D, left: number, top: number, size: 
   }
 
   // ---------- mata ----------
-  const eyeW = (f.kid ? 0.42 : f.old ? 0.32 : f.feminine ? 0.39 : 0.355) * K;
-  const eyeH = (f.kid ? 0.35 : f.old ? 0.16 : f.feminine ? 0.255 : f.calm ? 0.215 : 0.2) * K;
+  const eyeW = (f.kid ? 0.42 : f.old ? 0.32 : f.feminine ? 0.39 : f.calm ? 0.405 : 0.355) * K;
+  const eyeH = (f.kid ? 0.35 : f.old ? 0.16 : f.feminine ? 0.255 : f.calm ? 0.27 : 0.2) * K;
   const open = frame === EYES.open ? 1 : frame === EYES.half ? 0.42 : 0;
   const iris = new THREE.Color(f.iris);
   const lashW = (f.old ? 0.03 : f.feminine ? 0.05 : 0.042) * K;
@@ -107,7 +107,7 @@ function drawFace(g: CanvasRenderingContext2D, left: number, top: number, size: 
       g.fillStyle = '#fbf8f4';
       g.fill();
       g.clip();
-      const ix = -w * 0.02, iy = h * 0.03, rx = Math.min(w * 0.33, h * 0.5), ry = h * 0.5;
+      const ix = -w * 0.02, iy = h * 0.03, rx = Math.min(w * 0.33, h * (f.calm ? 0.47 : 0.5)), ry = h * (f.calm ? 0.53 : 0.5);
       const ir = g.createLinearGradient(0, iy - ry, 0, iy + ry);
       ir.addColorStop(0, mul(iris, 0.12));
       ir.addColorStop(0.45, mul(iris, 0.75));
@@ -172,7 +172,7 @@ function drawFace(g: CanvasRenderingContext2D, left: number, top: number, size: 
     }
     // alis meruncing
     const by = -h * 0.5 - (f.kid ? 0.13 : f.feminine ? 0.14 : 0.105) * K - (happy ? 0.03 * K : 0) + (1 - open) * (happy ? 0 : 0.012 * K);
-    const bt = (f.feminine ? 0.024 : f.old ? 0.04 : 0.036) * K;
+    const bt = (f.feminine ? 0.024 : f.old ? 0.04 : f.calm ? 0.043 : 0.036) * K;
     g.fillStyle = f.brow;
     g.beginPath();
     g.moveTo(inX + w * 0.04, by + bt);
@@ -185,7 +185,7 @@ function drawFace(g: CanvasRenderingContext2D, left: number, top: number, size: 
 
   // ---------- hidung ---------- (bentuknya menonjol; di sini bayangan sisi & bawahnya)
   g.fillStyle = shade;
-  g.globalAlpha = f.calm ? 0.5 : 0.42;
+  g.globalAlpha = f.calm ? 0.16 : 0.42;
   g.beginPath();
   g.moveTo(X(0.03), Y(-0.216));
   g.quadraticCurveTo(X(0.09), Y(-0.342), X(0.165), Y(-0.410));
@@ -194,20 +194,29 @@ function drawFace(g: CanvasRenderingContext2D, left: number, top: number, size: 
   g.quadraticCurveTo(X(0.01), Y(-0.450), X(0.045), Y(-0.405));
   g.quadraticCurveTo(X(0.06), Y(-0.324), X(0.03), Y(-0.216));
   g.fill();
-  g.globalAlpha = 1;
+  g.globalAlpha = f.calm ? 0.45 : 1;
   g.strokeStyle = line;
   g.lineWidth = 0.02 * K;
   g.beginPath(); g.moveTo(X(-0.075), Y(-0.459)); g.quadraticCurveTo(X(-0.02), Y(-0.482), X(0.05), Y(-0.464)); g.stroke();
   g.beginPath(); g.moveTo(X(0.115), Y(-0.455)); g.quadraticCurveTo(X(0.165), Y(-0.446), X(0.155), Y(-0.396)); g.stroke();
 
+  g.globalAlpha = 1;
   // ---------- mulut ----------
   const lip = f.feminine ? '#b4474c' : mul(skin, 0.5, 0.24, 0.22);
   const my = -0.64, mw = (f.kid ? 0.16 : 0.2) * (frame === MOUTH.smile ? 1.35 : 1);
   g.strokeStyle = mul(skin, 0.3, 0.13, 0.13);
   g.lineWidth = 0.019 * K;
   if (frame === MOUTH.rest) {
-    const sag = f.calm ? 0.012 : 0.03;
-    g.beginPath(); g.moveTo(X(-mw), Y(my + 0.008)); g.bezierCurveTo(X(-mw * 0.4), Y(my - sag), X(mw * 0.4), Y(my - sag), X(mw), Y(my + 0.008)); g.stroke();
+    const sag = f.calm ? 0.026 : 0.03;
+    g.beginPath(); g.moveTo(X(-mw), Y(my + (f.calm ? 0.016 : 0.008))); g.bezierCurveTo(X(-mw * 0.4), Y(my - sag), X(mw * 0.4), Y(my - sag), X(mw), Y(my + (f.calm ? 0.016 : 0.008))); g.stroke();
+    if (f.calm) {
+      // bibir lembut: atas tipis, bawah lebih penuh dengan sedikit kilau
+      g.fillStyle = '#c9605a'; g.globalAlpha = 0.42;
+      g.beginPath(); g.moveTo(X(-mw * 0.9), Y(my)); g.quadraticCurveTo(X(-mw * 0.35), Y(my + 0.05), X(0), Y(my + 0.026)); g.quadraticCurveTo(X(mw * 0.35), Y(my + 0.05), X(mw * 0.9), Y(my)); g.quadraticCurveTo(X(mw * 0.4), Y(my - 0.085), X(0), Y(my - 0.082)); g.quadraticCurveTo(X(-mw * 0.4), Y(my - 0.085), X(-mw * 0.9), Y(my)); g.fill();
+      g.fillStyle = '#ffffff'; g.globalAlpha = 0.16;
+      g.beginPath(); g.ellipse(X(0.01), Y(my - 0.045), mw * 0.4 * K, 0.012 * K, 0, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 1;
+    }
     if (f.feminine) {
       g.fillStyle = lip; g.globalAlpha = 0.45;
       g.beginPath(); g.ellipse(X(0), Y(my - 0.035), mw * 0.62 * K, 0.026 * K, 0, 0, Math.PI * 2); g.fill();

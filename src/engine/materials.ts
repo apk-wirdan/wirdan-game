@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { palette } from './palette';
+import { cine, CINE_FRAG_HEAD, CINE_LIGHT, CINE_MAP, CINE_NORMAL, CINE_OUT, CINE_VERT_HEAD } from './cine';
 
 /**
  * Uniform bersama untuk efek "Dunia Melengkung" (curved world).
@@ -34,21 +35,23 @@ varying float vNy;
 `;
 
 /** Bercak rumput & tanah gaya lukisan (world-space), hanya pada permukaan hijau. */
-const PATCH_FRAG_HEAD = /* glsl */ `
-varying vec3 vCw;
-varying float vNy;
+const NOISE = /* glsl */ `
 float wHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
 float wNoise( vec2 p ) {
   vec2 i = floor( p ), f = fract( p );
   f = f * f * ( 3.0 - 2.0 * f );
   return mix( mix( wHash( i ), wHash( i + vec2( 1, 0 ) ), f.x ), mix( wHash( i + vec2( 0, 1 ) ), wHash( i + vec2( 1, 1 ) ), f.x ), f.y );
 }
+`;
+const PATCH_FRAG_HEAD = /* glsl */ `
+varying vec3 vCw;
+varying float vNy;
 float wFbm( vec2 p ) { return wNoise( p ) * 0.55 + wNoise( p * 2.3 + 7.1 ) * 0.3 + wNoise( p * 5.1 + 3.3 ) * 0.15; }
 `;
 
 const PATCH_FRAG = /* glsl */ `
 #include <map_fragment>
-{
+if ( uCine < 0.5 ) {
   vec3 a = diffuseColor.rgb;
   // hanya warna rumput (#8cc27e dalam linear ~ 0.262,0.539,0.209)
   float green = step( distance( a, vec3( 0.262, 0.539, 0.209 ) ), 0.03 );
@@ -86,6 +89,15 @@ vec4 cwPos = modelMatrix * mvPosition;
   vCw = cwPos.xyz;
   vNy = normalize( mat3( modelMatrix ) * objectNormal ).y;
 #endif
+#ifdef CINE
+  vWP = cwPos.xyz;
+  vOP = position;
+  vON = objectNormal;
+  vPath = aPath;
+  #ifdef CINE_CHAR
+    vSkin = ink;
+  #endif
+#endif
 #ifdef WIRDAN_OUTLINE
   vec3 oN = outlineNormal;
   #ifdef USE_SKINNING
@@ -112,7 +124,7 @@ gl_Position = projectionMatrix * mvPosition;
  * lebih kuat di sisi yang menghadap matahari dan di bagian atas.
  */
 const RIM_FRAG = /* glsl */ `
-{
+if ( uCine < 0.5 ) {
   vec3 rimN = normalize( normal );
   float rimF = 1.0 - abs( dot( rimN, normalize( vViewPosition ) ) );
   float rimL = 0.5;
@@ -135,7 +147,9 @@ vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
 
 /** Pasang shader dunia melengkung (dan opsional outline inverted hull) ke material bawaan. */
 export function patchCurved<T extends THREE.Material>(mat: T, isOutline = false, patches = false, rim = false, line = outlineParams): T {
+  const toon = (mat as unknown as THREE.MeshToonMaterial).isMeshToonMaterial && !isOutline;
   mat.onBeforeCompile = (shader) => {
+    if (toon) shader.defines = { ...(shader.defines ?? {}), CINE: '', ...(mat.userData.leaf ? { CINE_LEAF: '' } : (mat as unknown as THREE.MeshToonMaterial).map ? { CINE_SURF: '' } : {}), ...(rim ? { CINE_CHAR: '' } : {}) };
     if (rim) shader.fragmentShader = shader.fragmentShader
       .replace('#include <gradientmap_pars_fragment>', COLOR_RAMP)
       .replace('#include <opaque_fragment>', RIM_FRAG);
@@ -145,9 +159,20 @@ export function patchCurved<T extends THREE.Material>(mat: T, isOutline = false,
         .replace('#include <common>', '#include <common>\n' + PATCH_FRAG_HEAD)
         .replace('#include <map_fragment>', PATCH_FRAG);
     }
+    if (toon) {
+      Object.assign(shader.uniforms, cine);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + NOISE + CINE_FRAG_HEAD)
+        .replace(patches ? '#include <color_fragment>' : '#include <map_fragment>', (patches ? '' : '#include <map_fragment>\n') + CINE_MAP + (patches ? '#include <color_fragment>' : ''))
+        .replace('#include <normal_fragment_maps>', CINE_NORMAL)
+        .replace('#include <lights_toon_pars_fragment>', CINE_LIGHT(THREE.ShaderChunk.lights_toon_pars_fragment).replace('varying vec3 vViewPosition;', ''))
+        .replace(rim ? RIM_FRAG : '#include <opaque_fragment>', CINE_OUT + (rim ? RIM_FRAG : '#include <opaque_fragment>'));
+      // dibutuhkan lebih awal daripada letak aslinya (parallax)
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vViewPosition;');
+    }
     shader.uniforms.uCurvature = curve.uCurvature;
     shader.uniforms.uCurveCenter = curve.uCurveCenter;
-    let head = CURVE_HEAD;
+    let head = CURVE_HEAD + (toon ? CINE_VERT_HEAD : '');
     if (isOutline) {
       shader.uniforms.uOutlineWidth = line.uOutlineWidth;
       shader.uniforms.uOutlineNear = line.uOutlineNear;
@@ -158,7 +183,7 @@ export function patchCurved<T extends THREE.Material>(mat: T, isOutline = false,
       .replace('#include <common>', '#include <common>\n' + head)
       .replace('#include <project_vertex>', CURVED_PROJECT);
   };
-  mat.customProgramCacheKey = () => (isOutline ? 'wirdan-outline' : (patches ? 'wirdan-curved-patches' : 'wirdan-curved') + (rim ? '-rim' : ''));
+  mat.customProgramCacheKey = () => (isOutline ? 'wirdan-outline' : (patches ? 'wirdan-curved-patches' : 'wirdan-curved') + (rim ? '-rim' : '') + (toon ? '-cine' + ((mat as unknown as THREE.MeshToonMaterial).map ? '-m' : '') + (mat.userData.leaf ? 'leaf' : '') : ''));
   return mat;
 }
 

@@ -17,7 +17,7 @@ export interface Item {
 }
 
 export const ITEMS: Item[] = [
-  { id: 'jacket_hoodie', slot: 'jacket', name: 'Orange Hoodie', color: '#d9562b', trim: '#f1ece0', price: 0 },
+  { id: 'jacket_hoodie', slot: 'jacket', name: 'Orange Hoodie', color: '#ee6a24', trim: '#f1ece0', price: 0 },
   { id: 'jacket_mustard', slot: 'jacket', name: 'Mustard Hoodie', color: '#e9a23b', trim: '#fdf0d5', price: 100 },
   { id: 'jacket_blue', slot: 'jacket', name: 'Sky Blue Jacket', color: '#4ea8de', trim: '#ffffff', price: 180 },
   { id: 'jacket_green', slot: 'jacket', name: 'Forest Jacket', color: '#2d6a4f', trim: '#d8f3dc', price: 180 },
@@ -84,7 +84,7 @@ export const ITEMS: Item[] = [
   { id: 'hat_cat', slot: 'hat', name: 'Cat Ears', color: '#1d1a22', variant: 'cat', price: 300 },
   { id: 'hat_halo', slot: 'hat', name: 'Halo', color: '#ffd60a', variant: 'halo', price: 250 },
   { id: 'hat_crown', slot: 'hat', name: 'Golden Crown', color: '#ffc300', variant: 'crown', price: 400 },
-  { id: 'bag_black', slot: 'bag', name: 'Black Backpack', color: '#2f3136', variant: 'backpack', price: 0 },
+  { id: 'bag_black', slot: 'bag', name: 'Black Backpack', color: '#353134', variant: 'backpack', price: 0 },
   { id: 'bag_brown', slot: 'bag', name: 'Messenger Bag', color: '#8a5a3c', variant: 'messenger', price: 100 },
   { id: 'bag_green', slot: 'bag', name: 'Green Messenger', color: '#40916c', variant: 'messenger', price: 150 },
   { id: 'bag_orange', slot: 'bag', name: 'Orange Messenger', color: '#f4a261', variant: 'messenger', price: 150 },
@@ -99,7 +99,7 @@ export const ITEMS: Item[] = [
   { id: 'bag_cape_red', slot: 'bag', name: 'Hero Cape', color: '#d62828', variant: 'cape', price: 350 },
   { id: 'bag_cape_royal', slot: 'bag', name: 'Royal Cape', color: '#a4133c', variant: 'cape', price: 350 },
   { id: 'bag_wings', slot: 'bag', name: 'Angel Wings', color: '#ffffff', variant: 'wings', price: 400 },
-  { id: 'shoes_hightop', slot: 'shoes', name: 'Yellow High-tops', color: '#e9b824', price: 0 },
+  { id: 'shoes_hightop', slot: 'shoes', name: 'Yellow High-tops', color: '#ffc01e', price: 0 },
   { id: 'shoes_sky', slot: 'shoes', name: 'Sky High-tops', color: '#90e0ef', price: 0, starter: true },
   { id: 'shoes_night', slot: 'shoes', name: 'Night High-tops', color: '#3d3d4a', price: 0, starter: true },
   { id: 'shoes_white', slot: 'shoes', name: 'White High-tops', color: '#f1ece0', price: 100 },

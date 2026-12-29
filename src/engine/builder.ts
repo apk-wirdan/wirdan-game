@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { palette } from './palette';
 import { computeOutlineNormals } from './materials';
+import { isLeaf, type Surface } from './surfaces';
 
 export interface PartOptions {
   /** ikut garis tepi (default true) */
@@ -11,7 +12,15 @@ export interface PartOptions {
   visible?: boolean;
   /** memberi bayangan (default true) */
   castShadow?: boolean;
+  /** jenis permukaan untuk texture/normal mapping (bawaan: ditebak dari warnanya) */
+  surf?: Surface;
+  /** diganti kartu daun / bunga (alpha cutout) pada gaya Sinematik; false = biarkan padat */
+  leaf?: LeafKind | false;
 }
+
+export type LeafKind = 'round' | 'pine' | 'palm' | 'bush' | 'flower';
+/** tajuk daun: matriks bola/kerucut satuan + warna */
+export interface Leaf { kind: LeafKind; m: THREE.Matrix4; color: string }
 
 interface Bucket {
   pos: number[];
@@ -49,6 +58,11 @@ export function trs(
 export class WorldBuilder {
   private outlined = newBucket();
   private plain = newBucket();
+  /** daun low-poly: hanya tampil pada gaya Kartun & Klasik */
+  private low = newBucket();
+  /** isi dengan [] untuk mengumpulkan tajuk daun yang akan dibuat ulang sebagai alpha cutout */
+  leaves: Leaf[] | null = null;
+  constructor(private surf?: Surface) {}
   private colPos: number[] = [];
   private colIdx: number[] = [];
   tris = 0;
@@ -62,9 +76,13 @@ export class WorldBuilder {
       if (!geo.getAttribute('outlineNormal')) computeOutlineNormals(geo, 1);
       const nor = geo.getAttribute('normal') as THREE.BufferAttribute;
       const onr = geo.getAttribute('outlineNormal') as THREE.BufferAttribute;
-      const b = outline ? this.outlined : this.plain;
+      let kind = opts.leaf;
+      if (this.leaves && kind === undefined && isLeaf(color)) kind = geo === GEO.ico0 || geo === GEO.ico1 ? (matrix.getMaxScaleOnAxis() > 0.9 ? 'round' : 'bush') : geo === GEO.cone6 || geo === GEO.cone8 ? 'pine' : undefined;
+      const leafy = this.leaves && kind;
+      if (leafy) this.leaves!.push({ kind: kind as LeafKind, m: matrix.clone(), color });
+      const b = leafy ? this.low : outline ? this.outlined : this.plain;
       const base = b.pos.length / 3;
-      const [u, v] = palette.uv(color);
+      const [u, v] = palette.uv(color, opts.surf ?? (geo === roofGeo ? 'tile' : this.surf));
       _nm.getNormalMatrix(matrix);
       for (let i = 0; i < count; i++) {
         _p.fromBufferAttribute(pos, i).applyMatrix4(matrix);
@@ -161,6 +179,14 @@ export class WorldBuilder {
       detail.castShadow = true;
       detail.frustumCulled = false;
       group.add(detail);
+    }
+    if (this.low.pos.length) {
+      const g = mk(this.low), low = new THREE.Group(), leaf = new THREE.Mesh(g, material), line = new THREE.Mesh(g, outlineMaterial);
+      leaf.castShadow = leaf.receiveShadow = true;
+      leaf.frustumCulled = line.frustumCulled = false;
+      low.name = 'daun-lowpoly';
+      low.add(leaf, line);
+      group.add(low);
     }
     const collider = new THREE.BufferGeometry();
     collider.setAttribute('position', new THREE.Float32BufferAttribute(this.colPos, 3));
