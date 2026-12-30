@@ -4,6 +4,8 @@ Game petualangan 3D bergaya sinematik untuk belajar bahasa Inggris (A1–B1). To
 Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang siap di-deploy **100% lewat browser GitHub dan Cloudflare Dashboard** (tanpa PowerShell / CLI).
 
 **Baru di versi ini**
+- **Bentuk mobil & motor baru:** skutik, motor sport, roadster, jip, mobil kota, taksi, dan angkot dibentuk ulang dengan bodi berlekuk, velg, lampu, interior, dan mesin. Bagian bergeraknya terpisah dan benar-benar bergerak; lihat [Kendaraan & Perabot](#kendaraan--perabot).
+- **Perabot high-poly:** sofa, kursi, meja, rak buku, ranjang, meja kafe berpayung, dan bangku taman. Letak dan tabrakannya tidak berubah.
 - **Pegunungan Salju (baru):** arena besar di sebelah barat **Sekolah**, **Kebun Binatang**, dan **Taman Bunga**, masuk lewat tiga gerbang biru *SNOWY MOUNTAINS*. Gunung setinggi ±100 m, hutan pinus bersalju, sungai lebar, danau luas dengan pulau di tengahnya, dua jembatan melengkung, dan desa dengan 14 bangunan. Ada **ski** 420 m, **gondola** ke puncak, **perahu kecil** ke pulau, binatang buas, 13 warga baru, dan 18 misi (m61–m78). Lihat [Pegunungan Salju](#pegunungan-salju).
 - **Peta bisa digeser dan diperbesar:** seret untuk menggeser, cubit / roda tetikus / tombol ＋ － untuk memperbesar, ◎ kembali ke posisimu, ⛶ melihat seluruh peta.
 - **Database:** strukturnya tetap. Cukup jalankan `db/tambah_misi_m61_m78.sql` di Console D1 supaya nama misi baru tampil di laporan admin.
@@ -35,6 +37,8 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 - **Panel admin** di `/admin`: biodata, lokasi pemain, misi terakhir, dan log aktivitas.
 
 ![Gaya sinematik](docs/gaya-sinematik.jpg)
+
+![Kendaraan PBR dan perabot high-poly](docs/kendaraan-perabot.jpg)
 
 ![Jalan layang, kendaraan, dan gedung](docs/kendaraan-gedung.jpg)
 
@@ -69,6 +73,19 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 - `db/tambah_misi_m49_m60.sql` — Sama, untuk 12 misi Sea World (m49–m60)
 - `db/tambah_misi_m61_m78.sql` — Sama, untuk 18 misi Pegunungan Salju (m61–m78)
 - `docs/` — Gambar pratinjau
+
+## Kendaraan & Perabot
+
+| Teknik | Berkas |
+| --- | --- |
+| PBR kendaraan (logam, kekasaran, pernis, pantulan langit) dan **Fresnel rim** | `src/engine/pbr.ts`: tabel `FINISH`, kekuatan cahaya tepi `pbr.uRim` |
+| Bentuk bodi, pipa, roda, dan simpul bergerak | `src/world/vehicleShapes.ts` |
+| Model tiap kendaraan dan geraknya (`animateVehicle`) | `src/world/vehicles.ts` |
+| Perabot **high-poly** | `src/world/furniture.ts` |
+| Pergantian versi halus / ringkas menurut jarak | `src/world/lod.ts` |
+| **ACES** tone mapping | Sinematik: seluruh gambar, di `src/engine/cinepass.ts`. Kartun, Klasik, dan gambar di Lemari: hanya pada kendaraan, di `src/engine/pbr.ts` |
+
+Bagian yang bergerak: roda (sesuai jarak tempuh), roda depan & setang / setir, garpu depan dan lengan ayun, bodi yang memantul dan mengangguk saat gas/rem, pintu saat naik dan turun, standar motor, jarum spidometer, lampu rem, dan sein. Diuji di `worker/test/rig.test.ts`.
 
 ## Pegunungan Salju
 

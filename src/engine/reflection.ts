@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { cine } from './cine';
 import { curve } from './materials';
+import { pbr } from './pbr';
 
 /**
  * PLANAR REFLECTIONS untuk laut, kanal, sungai, kolam, dan danau.
@@ -36,9 +37,9 @@ export class PlanarReflection {
     cine.uReflectY.value = y;
     const was = hide.map((o) => o.visible), k = curve.uCurvature.value, auto = r.shadowMap.autoUpdate, par = cine.uParallax.value;
     for (const o of hide) o.visible = false;
-    curve.uCurvature.value = -k; cine.uClipY.value = y - 0.04; cine.uParallax.value = 0; r.shadowMap.autoUpdate = false;
+    curve.uCurvature.value = -k; pbr.uAces.value = 0; cine.uClipY.value = y - 0.04; cine.uParallax.value = 0; r.shadowMap.autoUpdate = false;
     try { r.setRenderTarget(this.rt); r.clear(); r.render(scene, c); } finally {
-      r.setRenderTarget(null); curve.uCurvature.value = k; cine.uClipY.value = -1e9; cine.uParallax.value = par; r.shadowMap.autoUpdate = auto;
+      r.setRenderTarget(null); curve.uCurvature.value = k; pbr.uAces.value = 1; cine.uClipY.value = -1e9; cine.uParallax.value = par; r.shadowMap.autoUpdate = auto;
       hide.forEach((o, i) => { o.visible = was[i]; });
     }
   }

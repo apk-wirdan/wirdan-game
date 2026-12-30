@@ -8,8 +8,9 @@ import { curve } from '../engine/materials';
 import type { MoveRow, Outfit, PublicPlayer } from '../net/protocol';
 import { DEFAULT_EQUIP, ITEM_BY_ID, type ItemSlot } from './data/items';
 import { hold } from '../engine/grip';
-import { disposeVehicle, gripFor, makePlayerVehicle } from '../world/vehicles';
+import { animateVehicle, chassis, disposeVehicle, gripFor, makePlayerVehicle } from '../world/vehicles';
 import { VEHICLE_BY_ID, type VehicleDef } from './data/vehicles';
+import { makeSkis } from '../world/snow';
 import { WIRA_LOOK, dressWira, setPart } from './outfit';
 
 /** posisi ditampilkan sedikit di belakang waktu nyata agar gerakan antar paket mulus */
@@ -56,20 +57,19 @@ function dispose(s: THREE.Sprite | null): void { s?.material.map?.dispose(); s?.
 export interface Mount { def: VehicleDef; group: THREE.Group }
 /** pose penumpang: di motor memegang pengemudi, di mobil duduk biasa */
 export const riderPose = (def: VehicleDef) => (def.kind === 'moto' ? 'Drive' : 'Sit');
+const seatM = new THREE.Matrix4();
 /** pasang tangan ke setang / setir (`seat` < 0) atau ke pinggang pengemudi; panggil setelah animasi */
 export function holdOn(ch: BuiltCharacter, { def, group }: Mount, seat = -1): void {
-  const g = gripFor(def, seat);
+  const g = gripFor(def, seat, group);
   if (!g) return;
-  group.updateMatrix();
-  hold(ch, group.matrix, g);
+  hold(ch, chassis(group, seatM), g);
 }
 /** dudukkan karakter di jok penumpang nomor `seat` */
 export function sitOn({ def, group }: Mount, seat: number, root: THREE.Object3D): void {
   const s = def.back[seat] ?? def.back[0];
-  group.updateMatrix();
   root.rotation.order = 'YXZ';
   root.rotation.copy(group.rotation);
-  root.position.set(s.x, s.y, s.z).applyMatrix4(group.matrix);
+  root.position.set(s.x, s.y, s.z).applyMatrix4(chassis(group, seatM));
 }
 
 export class RemotePlayer {
@@ -87,10 +87,15 @@ export class RemotePlayer {
   /** kendaraan pemain ini: hanya gambar, tidak bisa dinaiki orang lain */
   private ride: { def: VehicleDef; group: THREE.Group } | null = null;
 
+  /** papan ski, dibuat saat pertama kali ia meluncur */
+  private skis: THREE.Group | null = null;
+
   /** menumpang di kendaraan pemain ini */
   on: string | null;
   seat: number;
   speed = 0;
+  /** laju kendaraan yang dihaluskan, untuk putaran roda */
+  private pace = 0;
 
   constructor(private scene: THREE.Scene, private labels: THREE.Scene, public info: PublicPlayer) {
     this.mission = info.mission;
@@ -154,12 +159,19 @@ export class RemotePlayer {
     this.ch.root.rotation.set(0, this.yaw = p.r + turn * k, 0);
     this.speed = q.at > p.at && !far && k < 1 ? (Math.hypot(q.x - p.x, q.z - p.z) / (q.at - p.at)) * 1000 : 0;
     if (this.ride) {
-      const { def: { seat: s }, group } = this.ride, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+      const { def, group } = this.ride, s = def.seat, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
       group.position.copy(this.pos);
       // miring mengikuti tanjakan, dihitung dari dua posisi terakhir
       const run = Math.hypot(q.x - p.x, q.z - p.z), slope = run > 0.3 && !far ? Math.atan2(q.y - p.y, run) * (Math.sin(this.yaw) * (q.x - p.x) + Math.cos(this.yaw) * (q.z - p.z) < 0 ? -1 : 1) : 0;
       group.rotation.set(THREE.MathUtils.lerp(group.rotation.x, -THREE.MathUtils.clamp(slope, -0.5, 0.5), Math.min(1, dt * 8)), this.yaw, 0);
       this.ch.root.position.add(this.tmp.set(s.x * cos + s.z * sin, s.y, s.z * cos - s.x * sin));
+      if (d < 60) {
+        // laju & sudut roda depan ditaksir dari dua posisi terakhir
+        const v = this.speed * (Math.sin(this.yaw) * (q.x - p.x) + Math.cos(this.yaw) * (q.z - p.z) < 0 ? -1 : 1), rate = this.speed > 0.4 ? (turn / (q.at - p.at)) * 1000 : 0;
+        this.pace = THREE.MathUtils.damp(this.pace, v, 9, dt);
+        const steer = Math.abs(this.pace) > 0.4 ? Math.atan((rate / this.pace) * def.half * 1.3) : 0;
+        animateVehicle(group, dt, { speed: this.pace, steer, brake: Math.abs(v) < Math.abs(this.pace) - 0.6 || Math.abs(this.pace) < 0.1, turn: Math.abs(steer) > 0.12 ? Math.sign(steer) : 0 });
+      }
     }
     if (carrier) {
       sitOn(carrier, this.seat, this.ch.root);
@@ -167,6 +179,9 @@ export class RemotePlayer {
       this.yaw = this.ch.root.rotation.y;
     }
     if (d < 45) { this.anim.play(carrier ? riderPose(carrier.def) : k >= 1 ? q.a : p.a === 'Idle' ? q.a : p.a); this.anim.update(dt); this.motion.update(dt, this.anim.current !== 'Jump'); }
+    const ski = this.anim.current === 'Ski';
+    if (ski && !this.skis) this.ch.root.add(this.skis = makeSkis());
+    if (this.skis) this.skis.visible = ski;
     if (d < 30) {
       if (carrier) holdOn(this.ch, carrier, this.seat);
       else if (this.ride && this.anim.current === 'Drive') holdOn(this.ch, this.ride);

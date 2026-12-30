@@ -137,7 +137,7 @@ class Path {
 
 // ---------- model kendaraan (low-poly, palet kota) ----------
 import type { DriverInfo } from './driving';
-import { makeVehicle, type Kind } from '../world/vehicles';
+import { animateVehicle, makeVehicle, type Kind } from '../world/vehicles';
 
 // ---------- balon teks klakson ----------
 function bubbleTexture(lines: string[], bg: string): THREE.CanvasTexture {
@@ -178,6 +178,9 @@ class Vehicle {
   speed = 0;
   slope = 0;
   honkT = 0.6;
+  /** arah hadap bingkai lalu, untuk menghitung sudut roda depan */
+  yaw = NaN;
+  steer = 0;
   /** lama menunggu penyeberang di zebra cross */
   yieldT = 0;
   bubbleT = 0;
@@ -200,6 +203,8 @@ class Vehicle {
 
 export class Traffic {
   readonly group = new THREE.Group();
+  /** jarak (m) kendaraan digambar lengkap dengan bagian bergerak; lebih jauh memakai model ringkas */
+  detail = 42;
   /** dibaca oleh alat uji */
   vehicles: Vehicle[] = [];
   private tmpP = new THREE.Vector3();
@@ -248,7 +253,7 @@ export class Traffic {
       const kinds = plan[li];
       kinds.forEach((kind, k) => {
         const color = kind === 'taxi' ? '#ffd166' : kind === 'angkot' ? (li % 2 ? '#2a9d8f' : '#4361ee') : colors[(id * 3 + li) % colors.length];
-        const g = makeVehicle(kind, color);
+        const g = makeVehicle(kind, color, id);
         const bubble = new THREE.Sprite(mats[0]);
         bubble.scale.set(2.8, 1.1, 1);
         bubble.visible = false;
@@ -391,14 +396,27 @@ export class Traffic {
       if (v.yieldT > 9) v.blockedByPlayer = true;
       if (stop < 40) target = Math.min(target, stop < 0.35 ? 0 : Math.sqrt(9 * (stop - 0.3)));
       const acc = target > v.speed ? 3.5 : 14;
+      const braking = target < v.speed - 0.15 || v.speed < 0.2;
       v.speed += Math.max(-acc * dt, Math.min(acc * dt, target - v.speed));
       v.s += v.speed * dt;
       v.slope = v.path.at(v.s, v.pos, v.dir);
       v.group.position.copy(v.pos);
       v.group.visible = v.pos.distanceToSquared(player) < 130 * 130; // yang jauh tertutup kabut: tidak perlu digambar
-      v.group.rotation.y = Math.atan2(v.dir.x, v.dir.z);
+      const yaw = Math.atan2(v.dir.x, v.dir.z), far = v.pos.distanceToSquared(player) > this.detail * this.detail;
+      v.group.rotation.y = yaw;
       v.group.rotation.x = -v.slope;
       v.group.rotation.z = v.kind === 'moto' ? -Math.min(0.25, Math.max(-0.25, (1 - f.dot(this.tmpD)) * 3)) * Math.sign(f.x * this.tmpD.z - f.z * this.tmpD.x) : 0;
+
+      // roda, setang, suspensi, lampu rem & sein (hanya yang dekat; yang jauh memakai model ringkas)
+      v.group.children[0].visible = !far; v.group.children[1].visible = far;
+      if (v.group.visible && !far) {
+        const turn = Number.isNaN(v.yaw) ? 0 : Math.atan2(Math.sin(yaw - v.yaw), Math.cos(yaw - v.yaw));
+        if (v.speed > 0.3) v.steer = THREE.MathUtils.damp(v.steer, Math.atan((turn / dt / v.speed) * v.half[1] * 1.3), 6, dt);
+        v.path.at(v.s + 9, this.q, this.qd);
+        const bend = f.z * this.qd.x - f.x * this.qd.z;
+        animateVehicle(v.group, dt, { speed: v.speed, steer: v.steer, brake: braking, turn: Math.abs(bend) > 0.35 ? Math.sign(bend) : 0 });
+      }
+      v.yaw = yaw;
 
       // klakson marah saat dihalangi pemain
       if (v.blockedByPlayer && v.speed < 1.5) {

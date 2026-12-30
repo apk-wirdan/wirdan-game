@@ -249,7 +249,7 @@ export class ComicPipeline {
     if (obj.userData.noComicEdge || mat.userData.comicHidden || !mat.visible || mat === sharedMaterials.outline || mat === sharedMaterials.characterOutline) return this.hidden;
     if (!(obj as THREE.Mesh).isMesh) return this.hidden;
     if (mat.userData.character) return this.geoCharacter;
-    if ((mat as THREE.Material & { map?: THREE.Texture | null }).map === palette.texture) {
+    if (mat.userData.paletteId || (mat as THREE.Material & { map?: THREE.Texture | null }).map === palette.texture) {
       const side = mat.side;
       if (side !== THREE.FrontSide) {
         const key = -1 - side;

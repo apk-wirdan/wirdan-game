@@ -33,6 +33,11 @@ import { levelName } from './world/officeMap';
 import { Underground } from './game/underground';
 import { NO_RIDE, SeaWorld } from './game/seaworld';
 import { SEA_Y } from './world/seaMap';
+import { Predators } from './game/predators';
+import { SkiRun } from './game/ski';
+import { makeSkis } from './world/snow';
+import { SNOW_WATER, lakeDist, riverDist2, snowHeight } from './world/snowMap';
+import { setMatteShift } from './world/matte';
 import type { Ride, RideRun } from './world/funfair';
 import { NetClient } from './net/client';
 import { logout } from './net/account';
@@ -157,8 +162,9 @@ async function boot(hotData: unknown) {
     if (cave?.under || (sea?.k ?? 0) > 0) return null;
     if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.rx + 16) return -0.55;
     if (Math.hypot(x + 18, z + 74) < 24) return -0.5;
-    const canal = Math.max(0, Math.abs(z + 46) - 4), river = z < -46 ? Math.abs(x + 92) : 99;
-    return Math.min(canal, river, 68 - z, 160 - Math.abs(x), z + 101) < reach + Math.max(0, y - 4) * 3 ? -1.5 : null;
+    if (x < -156) return Math.min(lakeDist(x, z), riverDist2(x, z)) < reach + Math.max(0, y - 4) * 3 ? SNOW_WATER : null;
+    const canal = Math.max(0, Math.abs(z + 46) - 4), river = z < -46 ? Math.abs(x + 92) : 99, west = z < -100 || z > 68 ? 160 + x : 99;
+    return Math.min(canal, river, 68 - z, 160 - x, z + 101, Math.max(0, west)) < reach + Math.max(0, y - 4) * 3 ? -1.5 : null;
   };
   let frameDt = 0.016, talkingNow = false;
   const drawCine = () => {
@@ -253,7 +259,7 @@ async function boot(hotData: unknown) {
   let carrying = 0;
   const setBone = (name: string, on: boolean) => wira.bones[name]?.scale.setScalar(on ? 1 : 0.0001);
   const roads = city.map.filter((r) => r.kind === 'road' || r.kind === 'water');
-  const driving = new Driving(scene, world, body, (x, z) => Math.hypot(x, z) < 17 || NO_RIDE(x, z)
+  const driving = new Driving(scene, world, body, (x, z) => Math.hypot(x, z) < 17 || x < -148 || NO_RIDE(x, z)
     || roads.some((r) => x > r.x0 - 1.8 && x < r.x1 + 1.8 && z > r.z0 - 1.8 && z < r.z1 + 1.8)
     || CROSSINGS.some((c) => onCrossing(c, x, z, 4, 2.5))
     || Object.values(npcs).some((n) => Math.hypot(n.pos.x - x, n.pos.z - z) < 3));
@@ -296,7 +302,8 @@ async function boot(hotData: unknown) {
     speedNow = 0;
   };
   const toggleVehicle = () => {
-    if (riding || under.locked || giveTimer > 0) return;
+    if (riding || skiing || under.locked || giveTimer > 0) return;
+    if (body.position.x < -152) { audio.sfx('wrong'); hud.toast('No vehicles in the snow! <span class="opacity-70">Di Pegunungan Salju hanya berjalan kaki, naik gondola, perahu, atau ski.</span>', 3500); return; }
     if (onto) { hud.toast(`Kamu penumpang ${esc(onto.name)}. <span class="opacity-70">Hanya pemilik yang bisa mengemudi. Turun dulu untuk memakai kendaraanmu.</span>`, 3500); return; }
     if (driving.active) { if (Math.abs(driving.speed) > 4) { hud.toast('Slow down first! <span class="opacity-70">Pelankan dulu sebelum turun.</span>'); return; } getOff(); audio.sfx('click'); return; }
     const why = driving.mount(facing);
@@ -310,6 +317,22 @@ async function boot(hotData: unknown) {
     hud.toast(`${driving.def!.kind === 'moto' ? '🛵' : '🚗'} <b>${driving.def!.name}</b> <span class="opacity-70">${how}. Jalan di lajur kiri, ya! Tekan 👥${input.isTouch ? '' : ' (H)'} untuk mengajak pemain di dekatmu.</span>`, 7000);
   };
   let riding: { ride: Ride; run: RideRun } | null = null;
+  /** sedang meluncur dengan papan ski */
+  let skiing: SkiRun | null = null;
+  const skis = makeSkis();
+  skis.visible = false;
+  wira.root.add(skis);
+  const stopSki = () => {
+    if (!skiing) return;
+    body.position.set(skiing.pos.x, snowHeight(skiing.pos.x, skiing.pos.z) + body.radius + 0.05, skiing.pos.z);
+    body.velocity.set(0, 0, 0);
+    body.lastSafe.copy(body.position);
+    skiing.dispose();
+    skiing = null;
+    skis.visible = false;
+    speedNow = 0;
+    wira.root.rotation.set(0, facing, 0);
+  };
   const player: PlayerApi = {
     position: body.position,
     give() { giveTimer = 1.15; wira.face.smile(1.8); anim.play('Interact', 0.15, true); },
@@ -413,13 +436,13 @@ async function boot(hotData: unknown) {
       case 'outfit': remotes.players.get(m.id)?.dress(m.outfit); break;
       case 'mission': { const p = remotes.players.get(m.id); if (p) p.mission = m.mission; break; }
       case 'invite': {
-        if (isMuted(m.id) || driving.active || onto || riding || under.under || aqua.k > 0) break;
+        if (isMuted(m.id) || driving.active || onto || riding || skiing || under.under || aqua.k > 0) break;
         const v = VEHICLE_BY_ID[m.ride];
         if (!v) break;
         audio.sfx('voice');
         hud.setInvite(`${v.kind === 'moto' ? '🛵' : '🚗'} <b>${esc(m.name)}</b> invites you for a ride!<br><span class="opacity-70">Mengajakmu menumpang ${esc(v.nameId)}.</span>`, INVITE_MS, (yes) => {
           if (!yes) return;
-          if (riding || under.under || driving.active || game.busy) { hud.toast('Selesaikan dulu kegiatanmu, lalu minta diajak lagi.', 3000); return; }
+          if (riding || skiing || under.under || driving.active || game.busy) { hud.toast('Selesaikan dulu kegiatanmu, lalu minta diajak lagi.', 3000); return; }
           net.board(m.id);
         });
         break;
@@ -432,7 +455,7 @@ async function boot(hotData: unknown) {
         if (p) { p.on = m.on; p.seat = m.seat; }
         if (m.id === net.id) {
           const owner = m.on ? remotes.players.get(m.on) : null;
-          if (owner && (riding || under.under || driving.active)) { net.alight(); break; }
+          if (owner && (riding || skiing || under.under || driving.active)) { net.alight(); break; }
           if (owner) {
             hud.setInvite(null);
             onto = { id: owner.info.id, name: owner.info.name, seat: m.seat };
@@ -516,10 +539,14 @@ async function boot(hotData: unknown) {
   const aqua = sea;
   game.tankAct = { photo: () => aqua.flash(), feed: (id) => aqua.feed(id) };
 
+  const beasts = new Predators(scene, hud, body, document.getElementById('hud')!);
+  beasts.onScared = (id) => void game.onActivity(id);
+  beasts.onFaint = () => { audio.sfx('gate', 0.5); camTarget.copy(body.position); };
+
   // ---------- joget ----------
   let dance: string | null = null, lastDance = DANCES[DANCES.length - 1].id, danceMenu = false;
   const drawDance = () => hud.setDance(danceMenu, DANCES, dance);
-  const canDance = () => !riding && !driving.active && !onto && !game.busy && !hud.modalOpen && !hud.dialogOpen && !under.locked && body.onGround;
+  const canDance = () => !riding && !skiing && !driving.active && !onto && !game.busy && !hud.modalOpen && !hud.dialogOpen && !under.locked && body.onGround;
   const setDance = (id: string | null) => {
     if (id && !canDance()) { hud.toast('Berdiri dulu di tanah, baru joget! 🕺', 1800); return; }
     if (id && !dance) facing = camYaw; // menghadap kamera
@@ -571,7 +598,7 @@ async function boot(hotData: unknown) {
     if (k === 'h') invite();
     if (k === 'y') hud.answer?.(true);
     if (k === 'x') hud.answer?.(false);
-    if (k === 'v' && !riding && !driving.active && !onto) toggleFrontView();
+    if (k === 'v' && !riding && !skiing && !driving.active && !onto) toggleFrontView();
     if (k === 't' && account) setTimeout(() => chat.focus()); // setelah huruf 't' selesai diproses
   };
 
@@ -643,6 +670,7 @@ async function boot(hotData: unknown) {
     if (b.dataset.start === 'new' && saves.state.started) {
       if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'Ketuk sekali lagi untuk menghapus progres'; return; }
       getOff(true);
+      stopSki();
       saves.use(newSave());
       player.applyLook();
       placePlayer();
@@ -719,6 +747,8 @@ async function boot(hotData: unknown) {
     hud.setRideChip(Math.atan2(x * -fz + z * fx, x * fx + z * fz), `${p.def.kind === 'moto' ? '🛵 Motormu' : '🚗 Mobilmu'} · ${Math.round(d)} m`);
   };
 
+  /** kemiringan salju ke arah hadap, untuk memiringkan papan ski */
+  const skiSlope = (x: number, z: number, yaw: number) => { const s = Math.sin(yaw), c = Math.cos(yaw); return Math.atan2(snowHeight(x - s * 0.9, z - c * 0.9) - snowHeight(x + s * 0.9, z + c * 0.9), 1.8); };
   const frame = () => {
     const dt = Math.min(clock.getDelta(), 0.05);
     if (gpuNote.lost) return; // kartu grafis terputus: jeda sampai pulih
@@ -735,7 +765,7 @@ async function boot(hotData: unknown) {
       curve.uCurveCenter.value.set(0, 0, 0);
       for (const n of Object.values(npcs)) n.update(dt, elapsed, camera.position);
       city.update(elapsed);
-      city.showNear(camera.position.x, camera.position.z);
+      city.showNear(camera.position.x, body.feetY, camera.position.z);
       traffic.update(dt, camera.position, 99);
       sky.position.copy(camera.position);
       sprites.update(dt, elapsed, false);
@@ -764,6 +794,10 @@ async function boot(hotData: unknown) {
     input.zoom = 0;
 
     if (driving.active && (under.locked || under.under || (body.feetY < -0.35 && aqua.inside))) getOff(true); // di trowongan hanya berjalan kaki
+    if (driving.active && body.position.x < -152.8) { getOff(true); hud.toast('Your vehicle waits outside. <span class="opacity-70">Di salju hanya berjalan kaki; kendaraanmu menunggu di kota.</span>', 4500); }
+    if (onto && body.position.x < -153) leaveSeat(true);
+    beasts.update(dt, elapsed, !driving.active && !onto && !riding && !skiing, talking);
+    setMatteShift(started ? Math.min(0, body.position.x + 150) : 0);
     driving.parked(dt, facing);
     let mag = 0;
     hud.get('btn-invite').style.display = driving.active ? '' : 'none';
@@ -800,6 +834,33 @@ async function boot(hotData: unknown) {
         const d = Math.atan2(Math.sin(facing + Math.PI - camYaw), Math.cos(facing + Math.PI - camYaw));
         camYaw += d * Math.min(1, dt * 2.5);
       }
+    } else if (skiing) {
+      // meluncur: joystick / panah = belok, merunduk, dan rem
+      const run = skiing, act = input.consumeAct(), done = lock ? null : run.update(dt, input.moveX, -input.moveZ, input.consumeJump());
+      facing = run.yaw;
+      wira.root.position.copy(run.pos);
+      const ahead = skiSlope(run.pos.x, run.pos.z, facing);
+      wira.root.rotation.set(run.flying ? -0.12 : ahead, facing, run.lean, 'YXZ');
+      body.position.set(run.pos.x, run.pos.y + body.radius, run.pos.z);
+      body.velocity.set(0, 0, 0);
+      anim.play('Ski', 0.2);
+      anim.update(dt);
+      setBone('parcel_back', carrying > 0);
+      setBone('parcel_front', false);
+      hud.setPrompt(input.isTouch ? '✋' : talkKey(), 'Stop skiing · Berhenti');
+      if (performance.now() - input.lastCamInput > 1200) {
+        const d = Math.atan2(Math.sin(facing + Math.PI - camYaw), Math.cos(facing + Math.PI - camYaw));
+        camYaw += d * Math.min(1, dt * 3);
+        camPitch = THREE.MathUtils.damp(camPitch, 0.3, 2, dt);
+      }
+      if (done) {
+        stopSki();
+        hud.toast(`🏁 <b>Finish! ${done.time.toFixed(1)} s · ${done.gates}/${done.total} gates</b> <span class="opacity-70">Kamu sampai di bawah. Naik gondola untuk meluncur lagi!</span>`, 5500);
+        audio.sfx('complete');
+        const slalom = game.wantsActivity('slalom');
+        if (slalom && done.gates < 10) hud.toast('You need at least 10 gates. Try again! <span class="opacity-70">Lewati minimal 10 gawang bendera.</span>', 5000);
+        void game.onActivity(slalom && done.gates >= 10 ? 'slalom' : 'ski');
+      } else if (act && !lock) stopSki();
     } else if (riding) {
       // sedang naik wahana: posisi mengikuti kursi, pose duduk
       const seat = riding.run.seat(elapsed);
@@ -837,6 +898,7 @@ async function boot(hotData: unknown) {
       speedNow = THREE.MathUtils.damp(speedNow, mag * speed, 10, dt);
       move.copy(desired).multiplyScalar(speedNow);
       if (giveTimer > 0) move.set(0, 0, 0);
+      move.add(beasts.push); // terdorong cakaran binatang buas
       if (input.consumeJump() && body.jump()) audio.sfx('jump');
       // perosotan: meluncur otomatis ke bawah
       const sl = city.funfair.slide;
@@ -903,12 +965,14 @@ async function boot(hotData: unknown) {
       const lift = !near && !nearRide && !below ? city.lifts.find((l) => Math.hypot(l.x - body.position.x, l.z - body.position.z) < 1.5 && body.feetY < l.office.H * l.office.levels + 2) : undefined;
       const rideWait = nearRide?.wait?.() ?? 0;
       const mine = !near && !nearRide && !below ? driving.within : null;
+      const beast = !near && !nearRide && !below && !mine ? beasts.target : null;
       const actKey = input.isTouch ? '✋' : talkKey();
       if (near && !lock) hud.setPrompt(actKey, `Talk to ${near.def.name}`);
       else if (tank && !lock) hud.setPrompt(actKey, game.tankPrompt(tank.id));
       else if (nearRide && !lock) hud.setPrompt(actKey, rideWait > 0 ? `${nearRide.name}: next in ${rideWait}s · ${rideWait} detik lagi` : `Ride the ${nearRide.name} · Naik ${nearRide.nameId}`);
       else if (lift && !lock) hud.setPrompt(actKey, 'Take the lift · Naik lift');
       else if (mine && !lock) hud.setPrompt(actKey, `Drive · Naik ${mine.nameId}`);
+      else if (beast && !lock) hud.setPrompt(actKey, beasts.label(beast));
       else hud.setPrompt(null, '');
       if (input.consumeAct() && !lock) {
         if (near) {
@@ -935,10 +999,22 @@ async function boot(hotData: unknown) {
           toggleVehicle();
         } else if (nearRide && rideWait > 0) {
           hud.toast(`⏳ The next ${nearRide.name} arrives in ${rideWait} seconds. <span class="opacity-70">Tunggu sebentar, ya!</span>`, 2500);
+        } else if (nearRide?.id === 'ski') {
+          skiing = new SkiRun(document.getElementById('hud')!);
+          skis.visible = true;
+          frontView = false;
+          facing = skiing.yaw;
+          camYaw = facing + Math.PI;
+          input.lastCamInput = 0;
+          audio.sfx('ride');
+          hud.toast(`⛷️ <b>Let's ski!</b> <span class="opacity-70">${input.isTouch ? 'Joystick samping = belok, atas = merunduk (cepat), bawah = rem' : 'Kiri/kanan = belok, atas = merunduk (cepat), bawah = rem, Spasi = lompat'}. Lewati gawang bendera!</span>`, 6000);
         } else if (nearRide) {
           riding = { ride: nearRide, run: nearRide.start(elapsed) };
           audio.sfx('ride');
-          hud.toast(`${{ boat: '🦢', cablecar: '🚡' }[nearRide.id] ?? '🎡'} <b>${nearRide.name}</b> = ${nearRide.nameId}. Enjoy the ride! <span class="opacity-70">(${talkKey()} = get off · turun)</span>`, 4500);
+          hud.toast(`${{ boat: '🦢', cablecar: '🚡', snowgondola: '🚠', snowboat: '🚣' }[nearRide.id] ?? '🎡'} <b>${nearRide.name}</b> = ${nearRide.nameId}. Enjoy the ride! <span class="opacity-70">(${talkKey()} = get off · turun)</span>`, 4500);
+        } else if (beast) {
+          facing = Math.atan2(beast.pos.x - body.position.x, beast.pos.z - body.position.z);
+          beasts.throwAt(beast);
         }
       }
     }
@@ -956,6 +1032,7 @@ async function boot(hotData: unknown) {
     if (!Number.isFinite(curve.uCurvature.value)) curve.uCurvature.value = baseCurve;
     if (!under.under && !aqua.deep) {
       const px = body.position.x, pz = body.position.z;
+      traffic.detail = saves.state.settings.quality === 'high' ? 42 : 24;
       playHonks(traffic.update(dt, body.position, body.feetY, driving.info ?? hostInfo()));
       if (driving.active && Math.hypot(body.position.x - px, body.position.z - pz) > 0.01) driving.bump();
     }
@@ -969,8 +1046,8 @@ async function boot(hotData: unknown) {
     remotes.update(dt, body.position);
     if (onto) rideAlong();
     // gerak lentur & wajah Wira
-    motion.update(dt, body.onGround || !!riding || !!onto || driving.active || slideT > 0);
-    if (!riding && !onto && !driving.active) {
+    motion.update(dt, body.onGround || !!riding || !!skiing || !!onto || driving.active || slideT > 0);
+    if (!riding && !skiing && !onto && !driving.active) {
       const who = game.nearNpc;
       rig.update(dt, elapsed, who && !dance ? eyeAt.set(who.pos.x, who.pos.y + 1.5, who.pos.z) : null, speedNow < 0.4 && !dance, body.onGround && slideT <= 0 && !dance);
     }
@@ -993,7 +1070,7 @@ async function boot(hotData: unknown) {
       while (d < -Math.PI) d += Math.PI * 2;
       camYaw += d * dt * 0.8;
     }
-    const moving = mag > 0.05 && !riding && !driving.active;
+    const moving = mag > 0.05 && !riding && !skiing && !driving.active;
     if (moving) frontView = false;
     if (frontView) {
       // tampilan depan: kamera berputar ke hadapan Wira (wajah & pakaian terlihat)
@@ -1034,7 +1111,7 @@ async function boot(hotData: unknown) {
     clouds.position.set(camera.position.x, 0, camera.position.z);
     clouds.rotation.y = elapsed * 0.004;
     if (!under.under) clouds.visible = !comicOn && !cineOn && !aqua.deep;
-    if (!under.under && !aqua.deep) { city.update(elapsed); city.showNear(body.position.x, body.position.z); }
+    if (!under.under && !aqua.deep) { city.update(elapsed); city.showNear(body.position.x, body.feetY, body.position.z); }
 
     saveTimer += dt;
     if (saveTimer > 10) { saveTimer = 0; game.save(); }
@@ -1065,7 +1142,7 @@ async function boot(hotData: unknown) {
     hud.toast('Graphics are back, now in light mode. <span class="opacity-70">Gambar pulih; grafis diubah ke LOW. Bisa diatur lagi di ⚙️.</span>', 6000);
   };
   // hook kecil untuk pengujian otomatis / debugging dari konsol
-  (window as unknown as Record<string, unknown>).__wirdan = { wira, renderer, film, cine, applyQuality, guard, comic, net, remotes, city, world, body, driving, npcs, game, player, saves, traffic, cave: under, sea: aqua, camPos: camera.position, riding: () => riding?.ride.id ?? null, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
+  (window as unknown as Record<string, unknown>).__wirdan = { wira, renderer, film, cine, applyQuality, guard, comic, net, remotes, city, world, body, driving, npcs, game, player, saves, traffic, cave: under, sea: aqua, camPos: camera.position, riding: () => riding?.ride.id ?? null, beasts, ski: () => skiing, camera: () => ({ yaw: camYaw }), setCam: (y: number, p: number, d: number) => { camYaw = y; camPitch = p; camDist = d; facing = y + Math.PI; } };
   addEventListener('pagehide', () => { if (started) { game.save(); void saves.flush(true); } });
   void ICON;
 }

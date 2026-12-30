@@ -1,4 +1,6 @@
 import type * as THREE from 'three';
+import { addLod } from './lod';
+import * as F from './furniture';
 import { GEO, WorldBuilder, trs, type PartOptions } from '../engine/builder';
 import { sharedMaterials } from '../engine/materials';
 import type { WestCtx } from './westside';
@@ -26,7 +28,17 @@ export function buildInteriors(ctx: WestCtx, colors: Record<OfficeId, string>): 
       addCollider: (geo, m) => ctx.b.addCollider(geo, m),
     };
     shell(ctx, o, colors[o.id], detail);
-    furnish(ctx, o, detail);
+    // perabot tiap lantai: versi ringkas untuk dilihat dari luar, versi high-poly saat pemain di lantai itu
+    for (let k = 0; k <= o.levels; k++) {
+      const floor = (hi: boolean) => {
+        const f = new WorldBuilder();
+        furnish(ctx, o, { add: (geo, color, m, opts = {}) => { f.add(geo, color, m, { ...opts, collide: false }); if (opts.collide && !hi) ctx.b.addCollider(geo, m); }, addCollider: (geo, m) => { if (!hi) ctx.b.addCollider(geo, m); } }, k, hi);
+        return f.build(sharedMaterials.world, sharedMaterials.outline).group;
+      };
+      const lo = floor(false);
+      ctx.group.add(lo);
+      addLod({ x: o.x, z: o.z, near: 20, far: NEAR, y: [k * o.H - 1.6, (k + 1) * o.H - 0.6], hi: () => floor(true), parent: ctx.group, lo });
+    }
     const group = wb.build(sharedMaterials.world, sharedMaterials.outline).group;
     group.name = `isi-${o.id}`;
     ctx.group.add(group);
@@ -132,42 +144,46 @@ function shell(ctx: WestCtx, o: Office, color: string, detail: Detail): void {
   }
 }
 
-function furnish(ctx: WestCtx, o: Office, b: Detail): void {
-  const { signs } = ctx, base = baseOf(o);
+/** perabot lantai `only`; `hi` = versi high-poly (tanpa tabrakan & papan nama, keduanya dari versi ringkas) */
+function furnish(ctx: WestCtx, o: Office, out: Detail, only: number, hi: boolean): void {
+  const base = baseOf(o), none: Detail = { add: () => {}, addCollider: () => {} }, on = (k: number) => (k === only ? out : none);
+  const fine = (k: number, x: number, z: number, ry: number, draw: (m: F.Maker) => void): boolean => { if (hi && k === only) draw(new F.Maker(out.add, base.clone().multiply(trs(x, k * o.H + 0.03, z, ry)))); return hi; };
   /** perabot di lantai `k` pada (lx, lz) lokal, diputar `ry` */
   const at = (k: number, lx: number, lz: number, ry = 0) => {
     const m = base.clone().multiply(trs(lx, k * o.H + 0.03, lz, ry));
     return (x: number, y: number, z: number, w: number, h: number, d: number, col: string, collide = false, outline = true) =>
-      b.add(GEO.box, col, m.clone().multiply(trs(x, y + h / 2, z, 0, w, h, d)), { collide, outline });
+      on(k).add(GEO.box, col, m.clone().multiply(trs(x, y + h / 2, z, 0, w, h, d)), { collide, outline });
   };
   const round = (k: number, lx: number, lz: number, y: number, r: number, h: number, col: string, collide = false) =>
-    b.add(GEO.cyl10, col, base.clone().multiply(trs(lx, k * o.H + 0.03 + y + h / 2, lz, 0, r, h, r)), { collide });
-  const chair = (k: number, x: number, z: number, ry: number, col: string) => { const p = at(k, x, z, ry); p(0, 0.4, 0, 0.45, 0.08, 0.45, col); p(0, 0.5, -0.2, 0.45, 0.5, 0.06, col); p(0, 0, 0, 0.1, 0.4, 0.1, C.dark, false, false); };
+    on(k).add(hi ? GEO.cyl16 : GEO.cyl10, col, base.clone().multiply(trs(lx, k * o.H + 0.03 + y + h / 2, lz, 0, r, h, r)), { collide });
+  const chair = (k: number, x: number, z: number, ry: number, col: string) => { if (fine(k, x, z, ry, (m) => F.chair(m, col))) return; const p = at(k, x, z, ry); p(0, 0.4, 0, 0.45, 0.08, 0.45, col); p(0, 0.5, -0.2, 0.45, 0.5, 0.06, col); p(0, 0, 0, 0.1, 0.4, 0.1, C.dark, false, false); };
   const desk = (k: number, x: number, z: number, ry = 0, col = C.wood) => {
+    if (fine(k, x, z, ry, (m) => F.desk(m, col, C.screen))) return;
     const p = at(k, x, z, ry);
     p(0, 0.7, 0, 1.6, 0.07, 0.75, col); p(-0.72, 0, 0, 0.08, 0.7, 0.7, C.dark, false, false); p(0.72, 0, 0, 0.08, 0.7, 0.7, C.dark, false, false);
     p(0, 0.95, -0.15, 0.75, 0.45, 0.05, C.dark); p(0, 0.98, -0.12, 0.68, 0.38, 0.03, C.screen, false, false); p(0, 0.77, -0.15, 0.1, 0.2, 0.1, C.dark, false, false);
     p(0, 0.78, 0.15, 0.5, 0.03, 0.16, C.white, false, false);
-    b.addCollider(GEO.box, base.clone().multiply(trs(x, k * o.H + 0.6, z, ry, 1.6, 1.2, 0.75)));
+    on(k).addCollider(GEO.box, base.clone().multiply(trs(x, k * o.H + 0.6, z, ry, 1.6, 1.2, 0.75)));
   };
-  const deskSeat = (k: number, x: number, z: number, ry = 0) => { desk(k, x, z, ry); chair(k, x + Math.sin(ry) * 0.75, z + Math.cos(ry) * 0.75, ry + Math.PI, '#e76f51'); };
+  const deskSeat = (k: number, x: number, z: number, ry = 0) => { desk(k, x, z, ry); if (fine(k, x + Math.sin(ry) * 0.75, z + Math.cos(ry) * 0.75, ry + Math.PI, (m) => F.officeChair(m, '#e76f51'))) return; chair(k, x + Math.sin(ry) * 0.75, z + Math.cos(ry) * 0.75, ry + Math.PI, '#e76f51'); };
   const table = (k: number, x: number, z: number, col: string, seats = 3) => {
-    round(k, x, z, 0, 0.06, 0.7, C.dark); round(k, x, z, 0.7, 0.55, 0.06, C.white, true);
+    if (!fine(k, x, z, 0, (m) => F.roundTable(m, 0.55, 0.76, C.white))) { round(k, x, z, 0, 0.06, 0.7, C.dark); round(k, x, z, 0.7, 0.55, 0.06, C.white, true); }
     for (let i = 0; i < seats; i++) { const a = (i / seats) * Math.PI * 2 + 0.6; chair(k, x + Math.sin(a) * 0.95, z + Math.cos(a) * 0.95, a + Math.PI, col); }
   };
-  const plant = (k: number, x: number, z: number) => { round(k, x, z, 0, 0.25, 0.45, '#b5653f', true); b.add(GEO.ico0, C.leaf, base.clone().multiply(trs(x, k * o.H + 0.95, z, 0, 0.5, 0.65, 0.5)), {}); };
-  const sofa = (k: number, x: number, z: number, ry: number, col: string) => { const p = at(k, x, z, ry); p(0, 0, 0, 1.9, 0.42, 0.75, col, true); p(0, 0.42, -0.3, 1.9, 0.45, 0.18, col); for (const s of [-1, 1]) p(s * 0.88, 0.42, 0, 0.16, 0.2, 0.75, col); };
-  const counter = (k: number, x: number, z: number, ry: number, len: number, col: string) => { const p = at(k, x, z, ry); p(0, 0, 0, len, 1.0, 0.6, col, true); p(0, 1.0, 0, len + 0.1, 0.08, 0.7, C.white); };
+  const plant = (k: number, x: number, z: number) => { if (fine(k, x, z, x + z, (m) => F.plant(m))) return; round(k, x, z, 0, 0.25, 0.45, '#b5653f', true); on(k).add(GEO.ico0, C.leaf, base.clone().multiply(trs(x, k * o.H + 0.95, z, 0, 0.5, 0.65, 0.5)), {}); };
+  const sofa = (k: number, x: number, z: number, ry: number, col: string) => { if (fine(k, x, z, ry, (m) => F.sofa(m, col))) return; const p = at(k, x, z, ry); p(0, 0, 0, 1.9, 0.42, 0.75, col, true); p(0, 0.42, -0.3, 1.9, 0.45, 0.18, col); for (const s of [-1, 1]) p(s * 0.88, 0.42, 0, 0.16, 0.2, 0.75, col); };
+  const counter = (k: number, x: number, z: number, ry: number, len: number, col: string) => { if (fine(k, x, z, ry, (m) => F.counter(m, len, col))) return; const p = at(k, x, z, ry); p(0, 0, 0, len, 1.0, 0.6, col, true); p(0, 1.0, 0, len + 0.1, 0.08, 0.7, C.white); };
   const shelf = (k: number, x: number, z: number, ry: number, len = 1.8) => {
+    if (fine(k, x, z, ry, (m) => F.shelf(m, len))) return;
     const p = at(k, x, z, ry);
     p(0, 0, -0.12, len, 2.0, 0.08, C.wood); for (const y of [0, 0.65, 1.3, 1.95]) p(0, y, 0.05, len, 0.06, 0.4, C.wood);
     for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) p(-len / 2 + 0.2 + (i * (len - 0.4)) / 5, 0.08 + r * 0.65, 0.05, 0.14, 0.4, 0.26, ['#e63946', '#457b9d', '#e9c46a', '#2a9d8f', '#6d597a'][(i + r * 2) % 5], false, false);
-    b.addCollider(GEO.box, base.clone().multiply(trs(x, k * o.H + 1, z, ry, len, 2, 0.45)));
+    on(k).addCollider(GEO.box, base.clone().multiply(trs(x, k * o.H + 1, z, ry, len, 2, 0.45)));
   };
   const rug = (k: number, x: number, z: number, w: number, d: number, col: string) => at(k, x, z)(0, 0, 0, w, 0.015, d, col, false, false);
-  const sign = (k: number, text: string, x: number, y: number, z: number, ry: number, w: number, bg: string) => signs.add(text, base.clone().multiply(trs(x, k * o.H + y, z, ry)), w, bg);
-  const board = (k: number, x: number, z: number, ry: number) => { const p = at(k, x, z, ry); p(0, 0.8, 0, 2.2, 1.2, 0.06, C.white, true); p(0, 0.72, 0.05, 2.2, 0.06, 0.12, C.metal, false, false); for (const s of [-0.9, 0.9]) p(s, 0, 0, 0.06, 0.8, 0.4, C.metal, false, false); p(-0.4, 1.5, 0.04, 0.9, 0.05, 0.01, '#e63946', false, false); p(0.1, 1.3, 0.04, 1.5, 0.05, 0.01, '#457b9d', false, false); p(-0.2, 1.1, 0.04, 1.1, 0.05, 0.01, '#2a9d8f', false, false); };
-  const umbrella = (k: number, x: number, z: number, col: string) => { round(k, x, z, 0.7, 0.05, 1.7, C.dark); b.add(GEO.cone8, col, base.clone().multiply(trs(x, k * o.H + 2.6, z, 0, 1.5, 0.55, 1.5)), {}); };
+  const sign = (k: number, text: string, x: number, y: number, z: number, ry: number, w: number, bg: string) => { if (!hi && k === only) ctx.signs.add(text, base.clone().multiply(trs(x, k * o.H + y, z, ry)), w, bg); };
+  const board = (k: number, x: number, z: number, ry: number) => { if (fine(k, x, z, ry, (m) => F.board(m))) return; const p = at(k, x, z, ry); p(0, 0.8, 0, 2.2, 1.2, 0.06, C.white, true); p(0, 0.72, 0.05, 2.2, 0.06, 0.12, C.metal, false, false); for (const s of [-0.9, 0.9]) p(s, 0, 0, 0.06, 0.8, 0.4, C.metal, false, false); p(-0.4, 1.5, 0.04, 0.9, 0.05, 0.01, '#e63946', false, false); p(0.1, 1.3, 0.04, 1.5, 0.05, 0.01, '#457b9d', false, false); p(-0.2, 1.1, 0.04, 1.1, 0.05, 0.01, '#2a9d8f', false, false); };
+  const umbrella = (k: number, x: number, z: number, col: string) => { if (fine(k, x, z, 0, (m) => F.parasol(m, 2.3, 1.5, 0.55, col))) return; round(k, x, z, 0.7, 0.05, 1.7, C.dark); on(k).add(GEO.cone8, col, base.clone().multiply(trs(x, k * o.H + 2.6, z, 0, 1.5, 0.55, 1.5)), {}); };
   /** nomor lantai di dinding kiri, dekat tangga */
   const hw = o.w / 2;
   for (let k = 0; k < o.levels; k++) if (o.levels > 1) sign(k, `LANTAI ${k + 1}`, -hw + WALL + 0.05, 3.1, 0.4, Math.PI / 2, 2, '#1d3557');
@@ -177,7 +193,7 @@ function furnish(ctx: WestCtx, o: Office, b: Detail): void {
       rug(0, 0, 1.6, 2, 3.4, '#c1440e');
       counter(0, 2.5, 0.8, Math.PI / 2, 2.8, '#6b4226');
       shelf(0, 4.4, 0.8, -Math.PI / 2, 2.4);
-      at(0, 2.5, 1.6)(0, 1.08, 0, 0.5, 0.45, 0.5, C.metal); // mesin kopi
+      if (!fine(0, 2.5, 1.6, Math.PI / 2, (m) => F.espresso(m.sub(0, 1.08, 0)))) at(0, 2.5, 1.6)(0, 1.08, 0, 0.5, 0.45, 0.5, C.metal); // mesin kopi
       table(0, -3.1, 1.8, '#2a9d8f'); table(0, -3.1, -0.9, '#e76f51', 2);
       plant(0, 4.2, 3.2); plant(0, -4.3, 3.3);
       sign(0, 'MENU KOPI', 4.68, 3.1, 0.8, -Math.PI / 2, 2.4, '#3b2418');
@@ -190,7 +206,7 @@ function furnish(ctx: WestCtx, o: Office, b: Detail): void {
       sofa(0, 4, 5.6, Math.PI, '#e9b824'); sofa(0, -4, 5.6, Math.PI, '#e9b824'); plant(0, 6.1, 5.8); plant(0, -6.1, 5.8);
       for (let k = 1; k < 6; k++) {
         if (k === 4) { // ruang server
-          for (const x of [-5, -3.2, -1.4]) for (const z of [1.2, 4]) { const p = at(k, x, z); p(0, 0, 0, 0.8, 2.1, 1.6, C.dark, true); for (let i = 0; i < 6; i++) p(0.41, 0.25 + i * 0.3, 0, 0.02, 0.08, 1.3, i % 2 ? '#52b788' : C.screen, false, false); }
+          for (const x of [-5, -3.2, -1.4]) for (const z of [1.2, 4]) { if (fine(k, x, z, 0, (m) => F.serverRack(m, C.screen))) continue; const p = at(k, x, z); p(0, 0, 0, 0.8, 2.1, 1.6, C.dark, true); for (let i = 0; i < 6; i++) p(0.41, 0.25 + i * 0.3, 0, 0.02, 0.08, 1.3, i % 2 ? '#52b788' : C.screen, false, false); }
           sign(k, 'SERVER ROOM', 0, 3.2, 6.68, Math.PI, 3, '#14213d');
           continue;
         }
@@ -200,7 +216,7 @@ function furnish(ctx: WestCtx, o: Office, b: Detail): void {
         board(k, 5, 4.6, -Math.PI / 2);
       }
       rug(6, 0, 2, 7, 4.5, '#6d597a'); // lantai teratas: ruang rapat
-      at(6, -0.8, 2)(0, 0.68, 0, 4, 0.1, 1.5, C.wood, true); at(6, -0.8, 2)(0, 0, 0, 2.4, 0.68, 0.4, C.dark);
+      if (!fine(6, -0.8, 2, 0, (m) => F.longTable(m, 4, 1.5, 0.78))) { at(6, -0.8, 2)(0, 0.68, 0, 4, 0.1, 1.5, C.wood, true); at(6, -0.8, 2)(0, 0, 0, 2.4, 0.68, 0.4, C.dark); }
       for (const x of [-2.2, -0.8, 0.6]) { chair(6, x, 3.2, Math.PI, '#e76f51'); chair(6, x, 0.8, 0, '#e76f51'); }
       board(6, -5.6, 2.2, Math.PI / 2); plant(6, 6.1, 5.8);
       for (const x of [-4.4, 1.6]) sofa(7, x, 5.8, Math.PI, '#2a9d8f'); // taman atap
@@ -217,7 +233,7 @@ function furnish(ctx: WestCtx, o: Office, b: Detail): void {
       { // ruang brankas
         const p = at(2, 4.9, 3.6, -Math.PI / 2);
         p(0, 0, -0.6, 3.2, 2.9, 1.6, C.metal, true); p(0, 0.25, 0.25, 2.2, 2.3, 0.14, '#6b7280');
-        b.add(GEO.cyl16, '#e9b824', base.clone().multiply(trs(4.9 - 0.36, 2 * o.H + 1.45, 3.6, 0, 0.45, 0.12, 0.45, 0, Math.PI / 2)), {});
+        on(2).add(GEO.cyl16, '#e9b824', base.clone().multiply(trs(4.9 - 0.36, 2 * o.H + 1.45, 3.6, 0, 0.45, 0.12, 0.45, 0, Math.PI / 2)), {});
         for (let i = 0; i < 6; i++) at(2, -5.6 + (i % 3) * 0.75, 4.6 - Math.floor(i / 3) * 0.55)(0, 0, 0, 0.6, 0.3, 0.35, '#f4c430', true);
         sign(2, 'VAULT · BRANKAS', 0, 3.2, 5.68, Math.PI, 3, '#264653');
         desk(2, -2.4, 0.3);
@@ -230,6 +246,7 @@ function furnish(ctx: WestCtx, o: Office, b: Detail): void {
       counter(0, -3, 0.9, 0, 2.6, '#6b2d1a'); sign(0, 'RECEPTION', -3, 0.6, 1.22, 0, 1.6, '#7a1c1c');
       sofa(0, -3.2, 4.1, Math.PI, '#9d0208'); plant(0, 4.2, 4.2); plant(0, 4.2, 3);
       for (let k = 1; k < 4; k++) for (const [x, col] of [[-3.1, '#457b9d'], [1.2, '#e9c46a']] as [number, string][]) {
+        fine(k, x + 1.15, 4.2, 0, (m) => F.nightstand(m)); if (fine(k, x, 3.4, 0, (m) => F.bed(m, col))) continue;
         const p = at(k, x, 3.4); p(0, 0, 0, 1.6, 0.45, 2.1, C.wood, true); p(0, 0.45, 0, 1.5, 0.18, 2.0, C.white); p(0, 0.62, -0.35, 1.54, 0.06, 1.3, col); p(0, 0.63, 0.75, 1.1, 0.14, 0.4, C.white); p(0, 0, 1.08, 1.7, 1.2, 0.1, C.wood);
         at(k, x + 1.15, 4.2)(0, 0, 0, 0.45, 0.5, 0.45, C.wood, true); round(k, x + 1.15, 4.2, 0.5, 0.16, 0.35, '#fff1b8');
       }
@@ -238,7 +255,7 @@ function furnish(ctx: WestCtx, o: Office, b: Detail): void {
       break;
     case 'cowork':
       rug(0, 0, 2, 2.4, 4.6, '#1b4965');
-      at(0, -3.6, 1.6)(0, 0.68, 0, 3, 0.08, 1.2, C.wood, true); at(0, -3.6, 1.6)(0, 0, 0, 1.8, 0.68, 0.3, C.dark);
+      if (!fine(0, -3.6, 1.6, 0, (m) => F.longTable(m, 3, 1.2, 0.76))) { at(0, -3.6, 1.6)(0, 0.68, 0, 3, 0.08, 1.2, C.wood, true); at(0, -3.6, 1.6)(0, 0, 0, 1.8, 0.68, 0.3, C.dark); }
       for (const x of [-4.6, -3.6, -2.6]) { chair(0, x, 2.6, Math.PI, '#52b788'); chair(0, x, 0.6, 0, '#52b788'); }
       sofa(0, 4, 4, Math.PI, '#f4a261'); shelf(0, 5.5, 1, -Math.PI / 2, 2.2); plant(0, -5.3, 4.2);
       board(1, 0, 4.4, Math.PI);

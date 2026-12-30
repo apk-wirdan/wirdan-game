@@ -3,7 +3,7 @@ import { audio } from '../engine/audio';
 import type { CapsuleController, PhysicsWorld } from '../engine/physics';
 import { officeAt } from '../world/officeMap';
 import { layerAt } from '../world/zones';
-import { disposeVehicle, makePlayerVehicle } from '../world/vehicles';
+import { animateVehicle, chassis, disposeVehicle, makePlayerVehicle, openDoor } from '../world/vehicles';
 import { VEHICLE_BY_ID, type VehicleDef } from './data/vehicles';
 import { saves } from './state';
 
@@ -24,6 +24,9 @@ export class Driving {
   private group: THREE.Group | null = null;
   private built = '';
   private lean = 0;
+  private seatM = new THREE.Matrix4();
+  /** lama setang dibelokkan ke satu sisi; sein menyala setelah sebentar */
+  private turnT = 0;
   private dir = new THREE.Vector3();
   private o = new THREE.Vector3();
   private before = new THREE.Vector3();
@@ -142,6 +145,7 @@ export class Driving {
     this.speed = this.pitch = this.lean = 0;
     this.resize(def.radius, def.kind === 'moto' ? 1.0 : 0.6);
     this.place();
+    openDoor(this.group!, -1);
     return null;
   }
 
@@ -156,6 +160,7 @@ export class Driving {
     body.velocity.set(0, 0, 0);
     if (store) { this.stands = false; if (this.group) this.group.visible = false; return; }
     this.pose(def);
+    if (this.group) openDoor(this.group, -1, 0.8);
     this.stepAside(def);
   }
 
@@ -178,6 +183,7 @@ export class Driving {
   /** tiap frame saat tidak mengemudi: sembunyikan dari trowongan, dan carikan tempat bila masih menunggu */
   parked(dt: number, yaw: number): void {
     if (this.def || !this.group) return;
+    if (this.group.visible) animateVehicle(this.group, dt, { speed: 0, steer: this.built.startsWith('moto') ? 0.35 : 0, on: false });
     this.group.visible = this.stands && layerAt(this.body.position.y) === 'city';
     if (!this.waiting || (this.waitT += dt) < 1) return;
     this.waitT = 0;
@@ -224,6 +230,9 @@ export class Driving {
     const slope = Math.abs(a) < 1.2 && Math.abs(c) < 1.2 ? Math.atan2(a - c, def.half * 1.3) : 0;
     this.pitch = THREE.MathUtils.damp(this.pitch, slope, 12, dt);
     this.place();
+    const side = -Math.sign(steer);
+    this.turnT = Math.abs(steer) > 0.35 && Math.abs(this.speed) > 0.5 ? (this.turnT * side > 0 ? this.turnT : 0) + side * dt : 0;
+    animateVehicle(this.group!, dt, { speed: this.speed, steer: (-steer * 0.5) / (1 + Math.abs(this.speed) * 0.07), brake: braking || (throttle === 0 && Math.abs(this.speed) < 0.3), turn: Math.abs(this.turnT) > 0.25 ? Math.sign(this.turnT) : 0 });
   }
 
   /** ditabrak / terdorong kendaraan lain */
@@ -240,9 +249,9 @@ export class Driving {
   /** dudukkan Wira di jok */
   seat(root: THREE.Object3D): void {
     const s = this.def!.seat, g = this.group!;
-    g.updateMatrix();
+    chassis(g, this.seatM);
     root.rotation.order = 'YXZ';
     root.rotation.copy(g.rotation);
-    root.position.set(s.x, s.y, s.z).applyMatrix4(g.matrix);
+    root.position.set(s.x, s.y, s.z).applyMatrix4(this.seatM);
   }
 }

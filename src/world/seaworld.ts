@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { WorldBuilder, GEO, trs } from '../engine/builder';
 import { palette } from '../engine/palette';
 import { gradientMap, patchCurved, sharedMaterials, time } from '../engine/materials';
+import { hallBench, Maker } from './furniture';
+import { rounded } from './vehicleShapes';
 import { SignAtlas } from './signs';
 import type { WestCtx } from './westside';
 import { FISH } from '../game/data/fish';
@@ -250,8 +252,8 @@ export function buildSeaWorld(ctx: WestCtx): SeaWorldParts {
 
   // ================= PERABOT TIAP RUANGAN =================
   for (const [x, z, w, d] of DESKS) solid(x - w / 2, x + w / 2, z - d / 2, z + d / 2, Y, Y + 1.2);
-  const desk = (b: WorldBuilder, [x, z, w, d]: number[], col: string, top: string) => { b.box(x, Y, z, w, 0.95, d, col, {}); b.box(x, Y + 0.95, z, w + 0.2, 0.09, d + 0.2, top, {}); };
-  const bench = (b: WorldBuilder, x: number, z: number) => { b.box(x, Y + 0.38, z, 3, 0.12, 0.8, C.wood, {}); for (const s of [-1, 1]) b.box(x + s * 1.1, Y, z, 0.2, 0.38, 0.6, C.frame, {}); solid(x - 1.5, x + 1.5, z - 0.4, z + 0.4, Y, Y + 0.5); };
+  const desk = (b: WorldBuilder, [x, z, w, d]: number[], col: string, top: string) => { b.add(rounded(w, 0.95, d, 0.06, 3), col, trs(x, Y + 0.475, z)); b.add(rounded(w + 0.2, 0.09, d + 0.2, 0.04, 3), top, trs(x, Y + 0.995, z)); };
+  const bench = (b: WorldBuilder, x: number, z: number) => { hallBench(new Maker((g, c, m, o) => b.add(g, c, m, o), trs(x, Y, z)), 3, 0.8, '#2f9bb8', C.frame); solid(x - 1.5, x + 1.5, z - 0.4, z + 0.4, Y, Y + 0.5); };
   /** lukisan paus/ikan sederhana di dinding */
   const L = rooms.lobby.b;
   desk(L, DESKS[0], '#1f7fa6', '#f3f7f7');

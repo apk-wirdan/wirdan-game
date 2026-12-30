@@ -13,11 +13,15 @@ import { buildSchool } from './westside';
 import { buildZoo } from './zoo';
 import { buildGarden } from './garden';
 import { buildCableCar } from './cablecar';
+import { buildSnow } from './snow';
+import { SNOW, inSnow, snowHeight } from './snowMap';
 import { buildFlyover, FLY } from './flyover';
 import { buildSignals } from './junctions';
 import { buildCrossings } from './crossingArt';
 import { EAST, WEST, buildViaducts, underEast } from './viaduct';
 import { buildInteriors, type Lift } from './interiors';
+import { outdoor, placeOutdoor, updateLod } from './lod';
+import { Maker, parasol, parkBench, roundTable } from './furniture';
 import { buildSeaWorld, type SeaWorldParts } from './seaworld';
 import { SEA_HOLES } from './seaMap';
 import { buildTunnel, buildTunnelGates, type Tunnel } from './tunnel';
@@ -51,7 +55,7 @@ export interface City {
   /** lift di dalam gedung bertingkat */
   lifts: Lift[];
   /** gambar perabot hanya di gedung yang dekat dengan (x, z) */
-  showNear: (x: number, z: number) => void;
+  showNear: (x: number, y: number, z: number) => void;
   /** trowongan bawah tanah; grupnya terpisah dari kota karena hanya salah satu yang digambar */
   tunnel: Tunnel;
   /** akuarium bawah laut di bawah pelabuhan; digambar terpisah dari kota */
@@ -62,7 +66,7 @@ export interface City {
 
 /** bundaran tengah kota */
 export const ROUNDABOUT = { inner: 7.8, outer: 14, lane: 10.7 };
-const groundH = (x: number, z: number) => (Math.hypot(x, z) < ROUNDABOUT.inner - 0.2 ? 0.2 : terrainHeight(x, z));
+const groundH = (x: number, z: number) => (x < -152 && inSnow(x, z) ? snowHeight(x, z) : Math.hypot(x, z) < ROUNDABOUT.inner - 0.2 ? 0.2 : terrainHeight(x, z));
 
 // ---------- palet warna kota ----------
 const C = {
@@ -177,7 +181,7 @@ export function buildCity(): City {
   rect(-96, -50, 100, -42, '#5fb0cc', 'water');
   // dinding dermaga + dasar laut
   b.slab(-100, 100, 67.6, 68.1, -5, 0.15, C.stone, { collide: true });
-  b.slab(-160, 160, 68, 200, -7, -5, '#c9b98a', { outline: false });
+  b.slab(-150, 160, 68, 200, -7, -5, '#c9b98a', { outline: false });
   rect(-100, 68, 100, 110, '#5fb0cc', 'water');
 
   // ---- heightfield bukit ----
@@ -297,12 +301,12 @@ export function buildCity(): City {
   }
   const bench = (x: number, z: number, ry: number, id?: string, color = C.wood) => {
     const m = trs(x, groundH(x, z), z, ry);
-    const part = (lx: number, ly: number, lz: number, w: number, h: number, d: number, col: string, collide = false) =>
-      b.add(GEO.box, col, m.clone().multiply(trs(lx, ly + h / 2, lz, 0, w, h, d)), { collide });
-    part(0, 0.42, 0, 1.8, 0.08, 0.5, color, true);
-    part(0, 0.55, -0.24, 1.8, 0.4, 0.07, color);
-    part(-0.75, 0, 0, 0.1, 0.42, 0.45, C.black);
-    part(0.75, 0, 0, 0.1, 0.42, 0.45, C.black);
+    const part = (lx: number, ly: number, lz: number, w: number, h: number, d: number) => m.clone().multiply(trs(lx, ly + h / 2, lz, 0, w, h, d));
+    b.addCollider(GEO.box, part(0, 0.42, 0, 1.8, 0.08, 0.5));
+    outdoor(x, z, (add) => {
+      add(GEO.box, color, part(0, 0.42, 0, 1.8, 0.08, 0.5)); add(GEO.box, color, part(0, 0.55, -0.24, 1.8, 0.4, 0.07));
+      for (const s of [-0.75, 0.75]) add(GEO.box, C.black, part(s, 0, 0, 0.1, 0.42, 0.45));
+    }, (add) => parkBench(new Maker(add, m), color));
     if (id) benches[id] = { x, z, ry };
   };
   // bangku di pulau bundaran (menghadap ke air mancur)
@@ -778,9 +782,9 @@ export function buildCity(): City {
   // ---------- DISTRIK KAFE & KANTOR ----------
   building({ x: 62, z: -9.3, w: 10, d: 8, h: 5, color: '#8a5a44', face: 'w', sign: 'KOPI CORNER', signBg: '#3b2418', awning: ['#e9c46a', '#8a5a44'], trim: '#f1e3c8', shell: true });
   for (const [x, z, col] of [[54.5, -11, '#e76f51'], [54.5, -6, '#2a9d8f'], [54.5, -15.6, '#e9c46a']] as [number, number, string][]) {
-    b.cyl(x, 0, z, 0.6, 0.75, C.white, { seg: 10, collide: true });
-    b.cyl(x, 0.75, z, 0.05, 1.6, C.black, { seg: 6 });
-    b.cone(x, 2.2, z, 1.6, 0.6, col, 8);
+    b.addCollider(GEO.cyl10, trs(x, 0.375, z, 0, 0.6, 0.75, 0.6));
+    outdoor(x, z, (add) => { add(GEO.cyl10, C.white, trs(x, 0.375, z, 0, 0.6, 0.75, 0.6)); add(GEO.cyl6, C.black, trs(x, 1.55, z, 0, 0.05, 1.6, 0.05)); add(GEO.cone8, col, trs(x, 2.5, z, 0, 1.6, 0.6, 1.6)); },
+      (add) => { const k = new Maker(add, trs(x, 0, z)); roundTable(k, 0.6, 0.76, C.white); parasol(k, 2.2, 1.6, 0.6, col, 0.76); });
   }
   building({ x: 82, z: -12, w: 14, d: 14, h: 28, color: '#5a7fb5', face: 'w', sign: 'TECH HUB', signBg: '#14213d', tower: true, shell: true });
   building({ x: 68, z: 18, w: 14, d: 12, h: 12, color: '#d9d3c7', face: 'w', sign: 'CITY BANK', signBg: '#264653', columns: true, shell: true });
@@ -1038,7 +1042,8 @@ export function buildCity(): City {
   const ctx = { b, group, signs, spots, rect, road, building, stairs, tree, lamp, bench: (x: number, z: number, ry: number) => bench(x, z, ry) };
   buildSchool(ctx);
   const zoo = buildZoo(ctx), garden = buildGarden(ctx), cable = buildCableCar(ctx);
-  animated.push(zoo.update, garden.update, cable.update);
+  const snow = buildSnow(ctx); // Pegunungan Salju, di balik gerbang barat
+  animated.push(zoo.update, garden.update, cable.update, snow.update);
   buildFlyover(ctx);
   buildViaducts(ctx);
   buildSignals(ctx);
@@ -1055,7 +1060,6 @@ export function buildCity(): City {
     if (z > -52 && z < -40) continue;
     // celah ke Sekolah (z -84…-76) dan ke Kebun Binatang & Taman Bunga (Main Street & Sea Road)
     if (!(z > -88 && z < -72) && !(z > -12 && z < 10) && !(z > 28 && z < 48) && z < 47 && riverDist(-97.5, z) > 2.5) tree(-97.5, z + rr(-1, 1), rr(0.9, 1.3), z < -50 ? 'pine' : 'round');
-    if (z > -96 && z < 66) tree(-156, z + rr(-1, 1), rr(1, 1.4), rnd() > 0.5 ? 'pine' : 'round');
     if (z > -40 && z < 47 && !(z > -12 && z < 10) && !(z > 28 && z < 48)) tree(97.5, z + rr(-1, 1), rr(0.9, 1.3));
   }
   for (let x = -90; x < 100; x += 8) if (x > 4) { const s = rr(1, 1.4); if (x < 75) tree(x, -99.7, s * 0.4, 'pine'); else tree(x, -97.5, s, 'pine'); } // di tepi Hall Road pohonnya kecil
@@ -1064,7 +1068,10 @@ export function buildCity(): City {
   for (const [z0, z1] of [[-136, -84], [-76, -4], [8.6, 28.4], [42, 104]]) wall(-101, (z0 + z1) / 2, 2, z1 - z0);
   // di kolong jalan layang: pagar rendah saja, supaya kendaraan di atasnya bisa lewat
   for (const [z0, z1] of [[-4, 3.6], [34.2, 42]]) b.addCollider(GEO.box, trs(-101, 1.5, (z0 + z1) / 2, 0, 1, 3, z1 - z0));
-  wall(-153, -16, 2, 240);    // tepi barat Sekolah, Kebun Binatang & Taman Bunga
+  // tepi luar Pegunungan Salju; ke Sekolah, Kebun Binatang & Taman Bunga lewat tiga gerbang
+  const cliff = (x: number, z: number, w: number, d: number) => b.addCollider(GEO.box, trs(x, 50, z, 0, w, 130, d));
+  cliff(SNOW.x0 + 5, -12, 2, 300); cliff(-306, SNOW.z0 + 5, 312, 2); cliff(-306, SNOW.z1 - 5, 312, 2);
+  cliff(-155, -129, 2, 58); cliff(-155, 102, 2, 68);
   wall(-139.8, -43, 24.4, 2); // batas sekolah–kebun binatang (gerbang di tengah)
   wall(-112.2, -43, 24.4, 2);
   wall(-126, -101, 54, 2);    // tepi utara sekolah
@@ -1081,14 +1088,14 @@ export function buildCity(): City {
   wall(0, -101, 204, 2);
   wall(0, 101, 204, 2);
   // tanggul di luar tembok barat & timur: tempat pohon tepi berpijak
-  for (const [x0, x1] of [[-160, -152.6], [152.6, 160]]) b.slab(x0, x1, -101, 68.1, -6, -0.02, C.grass, { outline: false });
-  for (const [x0, x1] of [[-160.5, -160], [160, 160.5]]) b.slab(x0, x1, -101, 68.1, -6, 0.3, C.stone);
+  for (const [x0, x1] of [[152.6, 160]]) b.slab(x0, x1, -101, 68.1, -6, -0.02, C.grass, { outline: false });
+  for (const [x0, x1] of [[160, 160.5]]) b.slab(x0, x1, -101, 68.1, -6, 0.3, C.stone);
   // tembok laut: bagian bawah batu, bagian atas lis putih
   const seaWall = (x0: number, x1: number, z0: number, z1: number, y = 0) => {
     b.slab(x0, x1, z0, z1, y - 6, y + 1.25, C.stone, { collide: true });
     b.slab(x0 - 0.08, x1 + 0.08, z0 - 0.08, z1 + 0.08, y + 1.25, y + 1.4, C.white);
   };
-  seaWall(-152.6, -152, -100.6, 68.1);                 // barat: Sekolah, Kebun Binatang, Taman Bunga
+  for (const [z0, z1] of [[-100.6, -79.7], [-74.3, -1.2], [4.2, 55.8], [61.2, 68.1]]) seaWall(-152.6, -152, z0, z1); // barat: berlubang di tiga gerbang Pegunungan Salju
   seaWall(152, 152.6, -100.6, -42.4);             // timur Taman Ria (kampung sudah bertembok)
   seaWall(-152, -100, -100.6, -100);                   // utara Sekolah
   for (let x = -84; x < 0; x += 4) seaWall(x, x + 4, -100.6, -100, Math.max(terrainHeight(x, -100), terrainHeight(x + 4, -100))); // utara Taman Bukit
@@ -1107,6 +1114,7 @@ export function buildCity(): City {
   for (let k = 0; k < 14; k++) {
     const a = -Math.PI * 0.95 + (k / 13) * Math.PI * 0.9;
     const d = rr(200, 250);
+    if (Math.cos(a) * d < -95) { rr(0, 1); rr(0, 1); rnd(); continue; } // di sana kini ada Pegunungan Salju
     mountain(Math.cos(a) * d, -14, Math.sin(a) * d - 20, rr(28, 48), rr(30, 55), k % 2 ? '#6f9e7c' : '#5d8c6e');
   }
   for (const [x, z, r] of [[-140, 210, 30], [60, 240, 40], [170, 190, 26]]) mountain(x, -16, z, r, r * 0.9, '#6f9e7c');
@@ -1173,13 +1181,15 @@ export function buildCity(): City {
     return out;
   };
   const LAND = { x0: -160.2, x1: 160.2, z0: -100.3, z1: 67.8 };
-  const sx = steps([-600, -300, LAND.x0, LAND.x1, 300, 600]), sz = steps([-600, -300, LAND.z0, LAND.z1, 300, 600]);
+  /** daratan bersalju: laut berhenti di bawah lerengnya */
+  const WHITE = { x0: SNOW.x0 + 4, x1: -156, z0: SNOW.z0 + 4, z1: SNOW.z1 - 4 };
+  const sx = steps([-900, -600, WHITE.x0, -300, LAND.x0, WHITE.x1, LAND.x1, 300, 600]), sz = steps([-600, -300, WHITE.z0, LAND.z0, LAND.z1, WHITE.z1, 300, 600]);
   const seaPos: number[] = [], seaIdx: number[] = [];
   for (const z of sz) for (const x of sx) seaPos.push(x, 0, z);
   for (let j = 0; j < sz.length - 1; j++) {
     for (let i = 0; i < sx.length - 1; i++) {
       const cx = (sx[i] + sx[i + 1]) / 2, cz = (sz[j] + sz[j + 1]) / 2;
-      if (cx > LAND.x0 && cx < LAND.x1 && cz > LAND.z0 && cz < LAND.z1) continue;
+      if (cx > LAND.x0 && cx < LAND.x1 && cz > LAND.z0 && cz < LAND.z1 || cx > WHITE.x0 && cx < WHITE.x1 && cz > WHITE.z0 && cz < WHITE.z1) continue;
       const a = j * sx.length + i, c = a + sx.length;
       seaIdx.push(a, c, a + 1, a + 1, c, c + 1);
     }
@@ -1199,6 +1209,7 @@ export function buildCity(): City {
   // ---------- GABUNG ----------
   const built = b.build(sharedMaterials.world, sharedMaterials.outline);
   group.add(built.group);
+  placeOutdoor(group);
   const low = built.group.getObjectByName('daun-lowpoly');
   if (low) only.flat.push(low);
   group.add(buildFoliage(b.leaves));
@@ -1214,11 +1225,11 @@ export function buildCity(): City {
     spots,
     map,
     heightAt: groundH,
-    rides: [...funfair.rides, ...garden.rides, ...cable.rides],
+    rides: [...funfair.rides, ...garden.rides, ...cable.rides, ...snow.rides],
     funfair: { slide: funfair.slide, trampoline: funfair.trampoline, spots: funfair.spots },
     benches,
     lifts: interiors.lifts,
-    showNear: interiors.update,
+    showNear: updateLod,
     tunnel,
     seaworld,
     grass,

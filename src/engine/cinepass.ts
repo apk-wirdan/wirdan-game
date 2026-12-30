@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pbr } from './pbr';
 
 /**
  * Pasca-proses gaya Sinematik:
@@ -145,6 +146,7 @@ export class CinePipeline {
     const e = camera.projectionMatrix.elements; u.uTan.value.set(1 / e[0], 1 / e[5]);
     const mask = camera.layers.mask;
     camera.layers.set(0);                                  // tanda misi digambar terakhir, tanpa buram
+    pbr.uAces.value = 0;                                   // target HDR: ACES dikerjakan sekali di pass akhir
     r.setRenderTarget(this.color); r.render(this.scene, camera);
     if (this.ao) this.pass(this.mAO, this.aoRT);
     this.pass(this.mHalf, this.half); this.pass(this.mBokeh, this.bokeh);
@@ -155,6 +157,6 @@ export class CinePipeline {
     camera.layers.set(1);
     const bg = this.scene.background, auto = r.shadowMap.autoUpdate;
     this.scene.background = null; r.autoClear = false; r.shadowMap.autoUpdate = false;
-    try { r.render(this.scene, camera); } finally { this.scene.background = bg; r.autoClear = true; r.shadowMap.autoUpdate = auto; camera.layers.mask = mask; }
+    try { r.render(this.scene, camera); } finally { this.scene.background = bg; r.autoClear = true; r.shadowMap.autoUpdate = auto; camera.layers.mask = mask; pbr.uAces.value = 1; }
   }
 }
