@@ -57,7 +57,7 @@ export type ServerMessage =
   | { t: 'history'; chat: ChatMessage[] }
   | { t: 'notice'; kind: 'filtered' | 'slow' | 'reported' | 'report_failed' | 'board_failed' };
 
-export const ANIMS = ['Idle', 'Walk', 'Run', 'Jump', 'Interact', 'Sit', 'Talk', 'Drive',
+export const ANIMS = ['Idle', 'Walk', 'Run', 'Jump', 'Interact', 'Sit', 'Talk', 'Drive', 'Ski',
   // joget (urutan & nama sama dengan DANCES di engine/dance.ts)
   'Goyang', 'HipHop', 'Robot', 'Shuffle', 'Floss', 'Disko', 'Ombak', 'Nusantara'];
 /** alasan laporan yang bisa dipilih pemain */
@@ -65,7 +65,7 @@ export const REPORT_REASONS = { chat: 'Chat kasar atau tidak pantas', ganggu: 'M
 export type ReportReason = keyof typeof REPORT_REASONS;
 export const MAX_CHAT = 160;
 /** batas ketinggian pemain: trowongan bawah tanah … puncak kereta gantung */
-export const Y_RANGE = [-46, 60] as const;
+export const Y_RANGE = [-46, 130] as const;
 
 /** jarak pemain yang bisa diajak menumpang, jarak naik setelah menerima, dan umur ajakan */
 export const INVITE_RANGE = 12, BOARD_RANGE = 25, INVITE_MS = 25_000;

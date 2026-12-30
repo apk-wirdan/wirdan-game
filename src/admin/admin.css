@@ -15,7 +15,7 @@ header div { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .panel > .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 @media (max-width: 900px) { .cols { grid-template-columns: minmax(0, 1fr); } }
-canvas { width: 100%; aspect-ratio: 308 / 206; display: block; border: 2px solid var(--ink); border-radius: 4px; background: #5fb0cc; }
+canvas { width: 100%; aspect-ratio: 616 / 298; display: block; border: 2px solid var(--ink); border-radius: 4px; background: #5fb0cc; }
 .scroll { overflow: auto; max-height: 460px; }
 table { border-collapse: collapse; width: 100%; font-size: 15px; }
 th { position: sticky; top: 0; background: var(--paper); text-align: left; color: var(--soft); font-weight: 600; font-size: 14px; white-space: nowrap; }

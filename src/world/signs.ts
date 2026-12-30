@@ -3,10 +3,10 @@ import { patchCurved } from '../engine/materials';
 
 /**
  * Atlas papan nama: semua tulisan toko (BAKERY, LIBRARY, ...) digambar
- * ke satu kanvas 2048x3072 (96 papan berbeda; papan bertulisan sama berbagi satu gambar) → satu tekstur, satu material, satu draw call.
+ * ke satu kanvas 2048x4096 (128 papan berbeda; papan bertulisan sama berbagi satu gambar) → satu tekstur, satu material, satu draw call.
  */
 const W = 2048;
-const H = 3072;
+const H = 4096;
 const SLOT_W = 512;
 const SLOT_H = 128;
 const COLS = W / SLOT_W;

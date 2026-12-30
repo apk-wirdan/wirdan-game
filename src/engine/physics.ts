@@ -18,7 +18,7 @@ export class PhysicsWorld {
   }
 
   /** tinggi tanah di (x,z) — dipakai untuk menaruh NPC/objek */
-  groundAt(x: number, z: number, from = 40): number {
+  groundAt(x: number, z: number, from = 130): number {
     const ray = new THREE.Ray(new THREE.Vector3(x, from, z), new THREE.Vector3(0, -1, 0));
     const hit = this.bvh.raycastFirst(ray, THREE.DoubleSide);
     return hit ? hit.point.y : 0;

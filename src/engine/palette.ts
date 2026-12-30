@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { surfaceOf, type Surface, SURFACES } from './surfaces';
 
 /**
- * Color Palette Atlas (512x512 px, 32x32 sel @ 16px = 1024 warna).
+ * Color Palette Atlas (512x512 px, 64x64 sel @ 8px = 4096 warna).
  * Semua bangunan, properti, dan karakter memakai SATU tekstur ini;
  * warna dipilih dengan menggeser UV ke tengah sel warna — sama seperti
  * alur kerja di Blender (UV ke palet), sehingga cukup 1 material.
  */
 const SIZE = 512;
-const CELL = 16;
+const CELL = 8;
 const PER_ROW = SIZE / CELL;
 
 class PaletteAtlas {

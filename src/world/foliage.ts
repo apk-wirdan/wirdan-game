@@ -29,6 +29,18 @@ class Cards {
   }
 }
 
+/** menerawang bila sangat dekat dengan kamera, supaya pemain tetap terlihat di hutan yang rapat */
+export function nearFade<T extends THREE.Material>(mat: T): T {
+  const base = mat.onBeforeCompile, key = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (sh, r) => {
+    base.call(mat, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', /* glsl */ `#include <clipping_planes_fragment>
+      { float nd = length( vViewPosition ); if ( nd < 7.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) > smoothstep( 3.0, 7.0, nd ) ) discard; }`);
+  };
+  mat.customProgramCacheKey = () => key.call(mat) + '-near';
+  return mat;
+}
+
 let map: THREE.Texture | null = null;
 function leafMaterial(grass: boolean): THREE.MeshToonMaterial {
   map ??= picture(TEX.leaf);
@@ -54,7 +66,7 @@ function leafMaterial(grass: boolean): THREE.MeshToonMaterial {
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-export function buildFoliage(leaves: Leaf[]): THREE.Group {
+export function buildFoliage(leaves: Leaf[], fade = false): THREE.Group {
   const group = new THREE.Group(), r = rng(4711), cards = new Cards(), core = new WorldBuilder('grass');
   group.name = 'daun-cutout';
   const c = new THREE.Color(), p = V(0, 0, 0), q = new THREE.Quaternion(), s = V(0, 0, 0), up = V(0, 1, 0);
@@ -102,10 +114,11 @@ export function buildFoliage(leaves: Leaf[]): THREE.Group {
       }
     }
   }
-  const mesh = cards.mesh(leafMaterial(false));
+  const mesh = cards.mesh(fade ? nearFade(leafMaterial(false)) : leafMaterial(false));
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   const inner = core.build(sharedMaterials.world, sharedMaterials.outline).group;
+  if (fade) inner.visible = false; // inti gelap akan menutupi pandangan
   inner.children.forEach((o) => { if ((o as THREE.Mesh).material === sharedMaterials.outline) o.visible = false; });
   group.add(mesh, inner);
   only.cine.push(group);

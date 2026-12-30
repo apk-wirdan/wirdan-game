@@ -1026,6 +1026,11 @@ export const CLIPS: Record<string, THREE.AnimationClip> = (() => {
     Interact: clip('Interact', [{ t: 0, p: idleA }, { t: 0.35, p: give }, { t: 0.8, p: give }, { t: 1.15, p: idleA }]),
     Sit: clip('Sit', [{ t: 0, p: sitP(0), hy: 0.52, hz: 0.05 }, { t: 1.6, p: sitP(0.05), hy: 0.52, hz: 0.05 }, { t: 3.2, p: sitP(0), hy: 0.52, hz: 0.05 }]),
     Drive: clip('Drive', [0, 1.6, 3.2].map((t, i) => ({ t, hy: 0.52, hz: 0.05, p: { ...sitP(i % 2 ? 0.1 : 0.07), armL: [-0.95, 0, -0.04], armR: [-0.95, 0, 0.04], foreL: [-0.45, 0, 0], foreR: [-0.45, 0, 0] } as Pose }))),
+    // meluncur: lutut menekuk, badan condong, tangan memegang tongkat ski di samping
+    Ski: clip('Ski', [0, 0.7, 1.4].map((t, i) => ({ t, hy: i % 2 ? 0.76 : 0.785, hz: -0.12, p: full({
+      spine: [i % 2 ? 0.62 : 0.55, 0, 0], head: [-0.42, 0, 0], thighL: [-0.78, 0, 0.09], thighR: [-0.78, 0, -0.09], shinL: [0.8, 0, -0.03], shinR: [0.8, 0, 0.03],
+      armL: [-0.75, 0, 0.42], armR: [-0.75, 0, -0.42], foreL: [-0.95, 0, 0], foreR: [-0.95, 0, 0],
+    }) }))),
     TaiChi: clip('TaiChi', [
       { t: 0, p: tai([-0.3, 0, 0.3], -0.3, 0.2), hy: 0.83 },
       { t: 1.5, p: tai([-1.3, 0, 0.15], -0.5, 0.3), hy: 0.8 },

@@ -12,6 +12,8 @@ import { saves, levelInfo, type MissionProgress } from './state';
 import { ZONES, zoneAt, type City } from '../world/city';
 import type { NpcActor } from './npcs';
 import { drawMap, drawSeaMap, drawTunnelMap } from '../ui/map';
+import { LAIRS, snowWay } from '../world/snowMap';
+import { cityMapView } from '../ui/mapView';
 import { isUnder, layerAt, type Layer } from '../world/zones';
 import { FISH } from './data/fish';
 import { TANK_BY_ID, TILE as SEA_TILE, TX as SEA_TX, inSeaWorld, seaField, seaTileOf, seaTileX, seaTileZ, seaWalkable, wayDown, wayUp } from '../world/seaMap';
@@ -742,9 +744,13 @@ export class Game {
           const inside = isUnder(this.player.position.y), g = inside && this.s.caveFrom === 'east' ? GATES.west : inside ? GATES.east : GATES.west;
           return inside ? { x: g.foot.x, z: g.foot.z, label: g.label.replace('gate', 'exit'), under: true } : { x: g.x, z: g.z, label: g.label };
         }
+        if (st.ride.startsWith('scare')) { // wilayah binatang terdekat
+          const at = this.player.position, l = LAIRS.filter((q) => `scare${q.kind}` === st.ride).sort((a, c) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(c.x - at.x, c.z - at.z))[0];
+          return l && { x: l.x, z: l.z, label: { wolf: 'Wolves · Serigala', bear: 'Bear · Beruang', tiger: 'White tigers · Harimau putih' }[l.kind] };
+        }
         // kereta gantung punya dua stasiun: tunjukkan yang terdekat
         const here = this.player.position;
-        const near = this.city.rides.filter((r) => r.id === st.ride).map((r) => ({ x: r.spot.x, z: r.spot.z, label: r.name }))
+        const near = this.city.rides.filter((r) => r.id === (st.ride === 'slalom' ? 'ski' : st.ride)).map((r) => ({ x: r.spot.x, z: r.spot.z, label: r.name }))
           .sort((a, c) => Math.hypot(a.x - here.x, a.z - here.z) - Math.hypot(c.x - here.x, c.z - here.z))[0];
         const sp = near ?? this.city.funfair.spots[st.ride];
         return sp ? { x: sp.x, z: sp.z, label: sp.label } : null;
@@ -774,6 +780,11 @@ export class Game {
     if (tgt.sea && pos.y < -12 && Math.abs(pos.x) < 80) {
       const w = this.seaWayTo(tgt, pos);
       if (w) { dx = w.x - pos.x; dz = w.z - pos.z; dist = Math.max(dist, w.dist); }
+    }
+    // Pegunungan Salju: lewat gerbang, jembatan, gondola, atau perahu
+    if (!tgt.under && !tgt.sea && !isUnder(pos.y) && !inSeaWorld(pos.x, pos.y, pos.z)) {
+      const w = snowWay(pos.x, pos.z, tgt.x, tgt.z);
+      if (w && Math.hypot(w.x - pos.x, w.z - pos.z) > 1.5) { dx = w.x - pos.x; dz = w.z - pos.z; }
     }
     // tujuan di lantai lain gedung yang sama: beri tahu naik atau turun
     const up = tgt.y === undefined || tgt.sea || dist > 16 ? 0 : tgt.y - this.player.feetY();
@@ -979,7 +990,7 @@ export class Game {
   openMap(): void {
     const layer = layerAt(this.player.position.y), under = layer === 'tunnel', sea = layer === 'sea';
     const others = this.others().filter((o) => layerAt(o.y) === layer);
-    this.hud.modal(`<div class="flex justify-between items-start gap-2"><div><h2>${under ? 'Tunnel Map' : sea ? 'Sea World Map' : 'City Map'}</h2><div class="opacity-70 text-[16px]">${under ? 'Peta trowongan · hanya bagian yang sudah kamu lewati yang tergambar' : sea ? 'Peta akuarium bawah laut · masuk dari barat, keluar di timur' : 'Peta kota'} · ▲ = kamu · ★ = tracked job · ● = pemain lain${under || !this.player.parkedAt() ? '' : ' · 🚗 = kendaraanmu'}</div></div><button class="ink-btn" data-close>Close ✕</button></div>
+    this.hud.modal(`<div class="flex justify-between items-start gap-2"><div><h2>${under ? 'Tunnel Map' : sea ? 'Sea World Map' : 'City Map'}</h2><div class="opacity-70 text-[16px]">${under ? 'Peta trowongan · hanya bagian yang sudah kamu lewati yang tergambar' : sea ? 'Peta akuarium bawah laut · masuk dari barat, keluar di timur' : 'Peta kota & Pegunungan Salju · geser untuk melihat bagian lain, cubit atau roda tetikus untuk memperbesar'} · ▲ = kamu · ★ = tracked job · ● = pemain lain${under || !this.player.parkedAt() ? '' : ' · 🚗 = kendaraanmu'}</div></div><button class="ink-btn" data-close>Close ✕</button></div>
       <canvas id="map-canvas" class="w-full mt-2" style="border:2.5px solid #1d1a2b;border-radius:4px;aspect-ratio:${under ? '94/54' : sea ? '204/66' : '1/1'};max-height:70vh;background:${under ? '#1b1613' : sea ? '#0d3f5c' : '#5fb0cc'}"></canvas>`);
     const cv = document.getElementById('map-canvas') as HTMLCanvasElement;
     const m = this.s.tracked ? MISSION_BY_ID[this.s.tracked] : null;
@@ -997,7 +1008,7 @@ export class Game {
       requestAnimationFrame(() => drawSeaMap(cv, this.player.position, this.cameraYaw, star, others));
       return;
     }
-    requestAnimationFrame(() => drawMap(cv, this.city.map, this.player.position, this.cameraYaw, star, others, this.player.parkedAt()));
+    cityMapView(cv, this.player.position, (view) => drawMap(cv, this.city.map, this.player.position, this.cameraYaw, star, others, this.player.parkedAt(), view));
   }
 
   openSettings(onChange: () => void): void {

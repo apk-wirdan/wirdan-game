@@ -625,6 +625,85 @@ export const NPCS: NpcDef[] = [
     self: ['I wear a yellow apron. I sell souvenirs.', 'Aku memakai celemek kuning. Aku menjual suvenir.'],
     chatter: [['Every toy shark is ten thousand rupiah.', 'Setiap boneka hiu sepuluh ribu rupiah.'], ['The exit stairs are behind me, on the right.', 'Tangga keluar ada di dekat sini, di sebelah timur.']],
   },
+  // ----- Pegunungan Salju -----
+  {
+    id: 'salwa', name: 'Ranger Salwa', role: 'Mountain ranger', x: -166, z: -6, ry: S,
+    look: { skin: SK[1], hair: '#2b2024', hairStyle: 'bun', hijab: '#d8c9a3', top: '#2d6a4f', topStyle: 'coat', trim: '#ffd166', bottom: '#3d405b', shoes: '#3b2f2f' },
+    self: ['I am a ranger with a green coat.', 'Aku penjaga hutan bermantel hijau.'],
+    chatter: [['Wild animals are afraid of fire. If you are in danger, run to a campfire!', 'Binatang buas takut api. Kalau dalam bahaya, lari ke api unggun!'], ['Throw a snowball if a wolf comes too close.', 'Lempar bola salju kalau serigala terlalu dekat.']],
+  },
+  {
+    id: 'erik', name: 'Kak Erik', role: 'Ski instructor', x: -182, z: -5.6, ry: S,
+    look: { skin: SK[0], hair: '#b5803a', hairStyle: 'spiky', top: '#f4722b', topStyle: 'jacket', trim: '#ffffff', bottom: '#1d3557', shoes: '#2b2a33', scarf: '#1d3557' },
+    self: ['I teach skiing. I wear a dark blue scarf.', 'Aku mengajar ski. Aku memakai syal biru tua.'],
+    chatter: [['Bend your knees and look ahead!', 'Tekuk lututmu dan lihat ke depan!'], ['The slope is more than four hundred meters long.', 'Lintasannya lebih dari empat ratus meter.']],
+  },
+  {
+    id: 'frida', name: 'Bu Frida', role: 'Inn owner', x: -204, z: -6.4, ry: S,
+    look: { skin: SK[0], hair: '#a05a2c', hairStyle: 'bun', top: '#c1121f', topStyle: 'shirt', apron: '#f6f3ea', bottom: '#5c4a3d', shoes: '#3b2f2f', skirt: true },
+    self: ['I own the inn. I wear a red sweater and a white apron.', 'Aku pemilik penginapan. Aku memakai sweter merah dan celemek putih.'],
+    chatter: [['Every room has a fireplace.', 'Setiap kamar punya perapian.'], ['My apple cake is famous in this village.', 'Kue apelku terkenal di desa ini.']],
+  },
+  {
+    id: 'cici', name: 'Bu Cici', role: 'Cocoa seller', x: -182, z: 8.2, ry: N,
+    look: { skin: SK[1], hair: '#2b2024', hairStyle: 'bun', top: '#8a5a44', topStyle: 'shirt', apron: '#ffafcc', bottom: '#4a3f55', shoes: '#3b2f2f', skirt: true },
+    self: ['I sell cocoa. I wear a pink apron.', 'Aku menjual cokelat panas. Aku memakai celemek merah muda.'],
+    chatter: [['Hot cocoa with marshmallows! Who wants some?', 'Cokelat panas dengan marshmallow! Siapa mau?'], ['Be careful, the mug is hot.', 'Hati-hati, cangkirnya panas.']],
+  },
+  {
+    id: 'hanif', name: 'Dr. Hanif', role: 'Village doctor', x: -204.5, z: 8.4, ry: N,
+    look: { skin: SK[2], hair: '#1f1a1c', hairStyle: 'short', glasses: '#1d1a22', top: '#ffffff', topStyle: 'coat', trim: '#4ea8de', bottom: '#40688a', shoes: '#2b2a33' },
+    self: ['I am a doctor with a white coat and glasses.', 'Aku dokter berjas putih dan berkacamata.'],
+    chatter: [['Wear a hat. You lose heat through your head.', 'Pakai topi. Panas tubuh hilang lewat kepala.'], ['If an animal hurts you, the rangers will bring you here.', 'Kalau kamu terluka oleh binatang, penjaga hutan akan membawamu ke sini.']],
+  },
+  {
+    id: 'reno', name: 'Reno', role: 'New boy', x: -190, z: 9.5, ry: N,
+    look: { skin: SK[1], hair: '#3b2a20', hairStyle: 'spiky', top: '#7b2cbf', topStyle: 'hoodie', bottom: '#3d405b', shoes: '#f1ece0', scarf: '#2a9d8f', scale: 0.82 },
+    self: ['I am a boy with a purple hoodie. I am new here.', 'Aku anak laki-laki berhoodie ungu. Aku baru di sini.'],
+    chatter: [['My hands are cold, but making snowmen is fun!', 'Tanganku dingin, tapi membuat boneka salju itu seru!'], ['Did you hear that howl?', 'Kamu dengar lolongan itu?']],
+  },
+  {
+    id: 'burhan', name: 'Pak Burhan', role: 'Woodcutter', x: -296.5, z: -40.6, ry: S,
+    look: { skin: SK[3], hair: '#6c6c6c', hairStyle: 'short', beard: '#8d8d8d', top: '#9b2226', topStyle: 'shirt', pattern: { type: 'stripes', color: '#2b2d42' }, bottom: '#3d405b', shoes: '#3b2f2f', width: 1.12 },
+    self: ['I am an old woodcutter with a grey beard.', 'Aku tukang kayu tua berjenggot abu-abu.'],
+    chatter: [['I have lived in this forest for forty years.', 'Aku sudah empat puluh tahun tinggal di hutan ini.'], ['Stay near the fire at night.', 'Tetaplah dekat api saat malam.']],
+  },
+  {
+    id: 'seno', name: 'Pak Seno', role: 'Boatman', x: -218.4, z: 69.4, ry: W,
+    look: { skin: SK[3], hair: '#1f1a1c', hairStyle: 'short', beard: '#2b2024', top: '#1d4e89', topStyle: 'shirt', bottom: '#5c4a3d', shoes: '#2b2a33', scarf: '#ffd60a' },
+    self: ['I row the boats. I wear a blue sweater and a yellow scarf.', 'Aku mendayung perahu. Aku memakai sweter biru dan syal kuning.'],
+    chatter: [['The lake is very deep in the middle.', 'Danaunya sangat dalam di tengah.'], ['Sit still, please. The boat is small.', 'Duduk yang tenang, ya. Perahunya kecil.']],
+  },
+  {
+    id: 'zara', name: 'Kak Zara', role: 'Lantern keeper', x: -286.6, z: 75.4, ry: E,
+    look: { skin: SK[2], hair: '#1f1a1c', hairStyle: 'long', top: '#6a4c93', topStyle: 'coat', trim: '#ffd166', bottom: '#3d2c4a', shoes: '#3b2f2f', scarf: '#ff8fab' },
+    self: ['I keep the lantern. I wear a purple coat and a pink scarf.', 'Aku menjaga lentera. Aku memakai mantel ungu dan syal merah muda.'],
+    chatter: [['I light the lantern every evening.', 'Aku menyalakan lentera setiap sore.'], ['It is so quiet here. I love it.', 'Di sini tenang sekali. Aku suka.']],
+  },
+  {
+    id: 'eko', name: 'Mas Eko', role: 'Gondola operator', x: -254.5, z: 119, ry: S,
+    look: { skin: SK[2], hair: '#1f1a1c', hairStyle: 'short', top: '#5a189a', topStyle: 'jacket', trim: '#ffd166', bottom: '#2b2d42', shoes: '#2b2a33', hat: { type: 'cap', color: '#5a189a' } },
+    self: ['I work at the gondola. I wear a purple cap.', 'Aku bekerja di gondola. Aku memakai topi ungu.'],
+    chatter: [['The next gondola comes in less than a minute.', 'Gondola berikutnya datang kurang dari semenit lagi.'], ['It takes forty-four seconds to reach the summit.', 'Butuh empat puluh empat detik untuk sampai ke puncak.']],
+  },
+  {
+    id: 'galang', name: 'Mas Galang', role: 'Mountain photographer', x: -380, z: -107, ry: S,
+    look: { skin: SK[2], hair: '#2b2024', hairStyle: 'short', top: '#fb8500', topStyle: 'jacket', trim: '#023047', bottom: '#4a4e69', shoes: '#3b2f2f', hat: { type: 'beanie', color: '#2a9d8f' }, bag: { type: 'backpack', color: '#6b705c' } },
+    self: ['I am a photographer. I wear an orange jacket and a green hat.', 'Aku fotografer. Aku memakai jaket oranye dan topi hijau.'],
+    chatter: [['The view is best in the morning.', 'Pemandangannya paling bagus di pagi hari.'], ['You can see the whole city from up here!', 'Kamu bisa melihat seluruh kota dari sini!']],
+  },
+  {
+    id: 'wilda', name: 'Dr. Wilda', role: 'Wildlife researcher', x: -364.5, z: 110, ry: W,
+    look: { skin: SK[1], hair: '#2b2024', hairStyle: 'bun', hijab: '#577590', top: '#277da1', topStyle: 'coat', trim: '#f6f3ea', bottom: '#4a4e69', shoes: '#3b2f2f', held: 'binoculars' },
+    self: ['I study animals. I wear a blue coat and carry binoculars.', 'Aku meneliti hewan. Aku memakai mantel biru dan membawa teropong.'],
+    chatter: [['White tigers are very rare.', 'Harimau putih sangat langka.'], ['Bears are slow to get angry, but fast when they run.', 'Beruang tidak cepat marah, tapi cepat saat berlari.']],
+  },
+  {
+    id: 'lila', name: 'Lila', role: 'Little camper', x: -365.5, z: 103.4, ry: W,
+    look: { skin: SK[0], hair: '#3b2a20', hairStyle: 'ponytail', top: '#ffd60a', topStyle: 'jacket', trim: '#e76f51', bottom: '#e76f51', shoes: '#3b2f2f', scale: 0.74 },
+    self: ['I am a little girl with a yellow jacket and a ponytail.', 'Aku anak perempuan berjaket kuning dengan rambut dikuncir.'],
+    chatter: [['We sleep in a tent! It is an adventure.', 'Kami tidur di tenda! Ini petualangan.'], ['I am not afraid of the tigers. Well... a little.', 'Aku tidak takut harimau. Yah... sedikit.']],
+  },
 ];
 
 export const NPC_BY_ID: Record<string, NpcDef> = Object.fromEntries(NPCS.map((n) => [n.id, n]));

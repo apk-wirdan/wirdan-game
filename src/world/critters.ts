@@ -1,3 +1,4 @@
+import type { Surface } from '../engine/surfaces';
 import * as THREE from 'three';
 import { WorldBuilder } from '../engine/builder';
 import { sharedMaterials } from '../engine/materials';
@@ -15,7 +16,7 @@ export interface RigPart {
 export interface Rig { group: THREE.Group; bones: Record<string, THREE.Bone> }
 
 /** Satu hewan = satu mesh bertulang (bukan satu mesh per kaki), supaya ringan di HP. */
-export function buildRig(parts: RigPart[]): Rig {
+export function buildRig(parts: RigPart[], surf?: Surface): Rig {
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], onr: number[] = [], si: number[] = [], sw: number[] = [];
   const outlined: number[] = [], plain: number[] = [];
   const bones: Record<string, THREE.Bone> = {}, at: Record<string, THREE.Vector3> = {};
@@ -26,7 +27,7 @@ export function buildRig(parts: RigPart[]): Rig {
     bones[part.name] = o;
     at[part.name] = p;
     if (part.parent) { bones[part.parent].add(o); o.position.copy(p).sub(at[part.parent]); } else { roots.push(o); o.position.copy(p); }
-    const wb = new WorldBuilder();
+    const wb = new WorldBuilder(surf);
     part.build(wb);
     // anak pertama = bagian bergaris tepi, anak ketiga (bila ada) = bagian tanpa garis tepi
     const meshes = wb.build(sharedMaterials.world, sharedMaterials.outline).group.children as THREE.Mesh[];

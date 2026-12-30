@@ -1,6 +1,7 @@
 import type { ZoneId } from '../../world/city';
 import { ROOMS, type SecretId } from '../../world/tunnelMap';
 import { SEA_MISSIONS } from './seaMissions';
+import { SNOW_MISSIONS } from './snowMissions';
 import { spotIn } from '../../world/officeMap';
 
 /** [English, Indonesia, pembicara opsional ('wira' atau id NPC)] */
@@ -28,7 +29,10 @@ export type Step =
   | { type: 'puzzle'; kind: 'plates' | 'code' | 'candles'; opens: SecretId; clue: DLine[]; answer: number[]; solved: DLine; obj: string }
   /** datangi akuarium di Sea World lalu tekan tombol bicara: memotret, memberi makan, memeriksa, atau menyentuh (`tanks` = id di world/seaMap.ts) */
   | { type: 'tank'; act: 'photo' | 'feed' | 'check' | 'touch'; tanks: string[]; obj: string }
-  | { type: 'ride'; ride: 'ferris' | 'carousel' | 'swing' | 'slide' | 'trampoline' | 'boat' | 'cablecar' | 'tunnel' | 'aquarium'; npc: string; obj: string; after?: DLine[] };
+  | { type: 'ride'; ride: 'ferris' | 'carousel' | 'swing' | 'slide' | 'trampoline' | 'boat' | 'cablecar' | 'tunnel' | 'aquarium' | SnowRide; npc: string; obj: string; after?: DLine[] };
+
+/** kegiatan di Pegunungan Salju; 'slalom' = ski melewati minimal 10 gawang, 'scare…' = mengusir binatang buas dengan bola salju */
+export type SnowRide = 'ski' | 'slalom' | 'snowgondola' | 'snowboat' | 'scarewolf' | 'scarebear' | 'scaretiger';
 
 export interface Mission {
   id: string;
@@ -1176,6 +1180,8 @@ export const MISSIONS: Mission[] = [
   },
   // ======================= SEA WORLD (m49–m60) =======================
   ...SEA_MISSIONS,
+  // ======================= PEGUNUNGAN SALJU (m61–m78) =======================
+  ...SNOW_MISSIONS,
 ];
 
 /** misi & langkah yang membuka tiap ruangan rahasia */
@@ -1184,6 +1190,12 @@ export const MISSION_BY_ID: Record<string, Mission> = Object.fromEntries(MISSION
 
 /** Misi pembuka untuk pemain baru: yang tidak bergantung pada misi lain selain m1, dari yang termudah. */
 export const STARTERS: Mission[] = MISSIONS.filter((m) => m.requires.every((r) => r === 'm1')).sort((a, b) => a.level.localeCompare(b.level));
+
+const SNOW_HINT: Partial<Record<string, string>> = {
+  ski: 'Naik gondola ke puncak, lalu meluncur sampai garis akhir.', slalom: 'Meluncur dari puncak dan lewati minimal 10 gawang bendera.',
+  snowgondola: 'Naik gondola sampai stasiun seberang. Ikuti panah.', snowboat: 'Naik perahu kecil sampai dermaga seberang. Ikuti panah.',
+  scarewolf: 'Cari serigala di hutan, lalu lempar bola salju. Ikuti panah.', scarebear: 'Cari beruang, lalu lempar bola salju. Ikuti panah.', scaretiger: 'Cari harimau putih di lembah barat, lalu lempar bola salju. Ikuti panah.',
+};
 
 /** keterangan langkah dalam bahasa Indonesia; `who` = nama & tempat warga yang dituju */
 export function stepHintId(s: Step, who: string, left = 0): string {
@@ -1196,7 +1208,7 @@ export function stepHintId(s: Step, who: string, left = 0): string {
     case 'collect': return `Cari dan ambil barangnya (${left} lagi). Ikuti panah.`;
     case 'puzzle': return { plates: 'Injak batu bergambar sesuai urutan puisinya. Ikuti panah.', code: 'Hitung bendanya di tiap ruangan, lalu buka kunci angkanya. Ikuti panah.', candles: 'Nyalakan keenam lilin di dekat dinding. Ikuti panah.' }[s.kind];
     case 'tank': return `${{ photo: 'Potret', feed: 'Beri makan', check: 'Periksa', touch: 'Sentuh perlahan' }[s.act]} hewannya di akuarium (${left} lagi). Ikuti panah, lalu tekan tombol bicara.`;
-    case 'ride': return s.ride === 'aquarium' ? 'Lewati Sea World, lalu naik lewat tangga keluar di timur.' : s.ride === 'tunnel' ? 'Masuk trowongan, lalu keluar di gerbang seberang.' : 'Naik sampai selesai. Ikuti panah.';
+    case 'ride': return SNOW_HINT[s.ride] ?? (s.ride === 'aquarium' ? 'Lewati Sea World, lalu naik lewat tangga keluar di timur.' : s.ride === 'tunnel' ? 'Masuk trowongan, lalu keluar di gerbang seberang.' : 'Naik sampai selesai. Ikuti panah.');
     case 'quiz': return 'Jawab pertanyaan arti idiomnya.';
   }
 }

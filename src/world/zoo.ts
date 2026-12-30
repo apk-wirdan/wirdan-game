@@ -252,7 +252,7 @@ export function buildZoo(ctx: WestCtx): { update: (t: number) => void } {
   building({ x: -104.6, z: 10.2, w: 5, d: 3.6, h: 3.1, color: '#ffd166', face: 'n', sign: 'ZOO TICKETS', signBg: '#2d6a4f', awning: ['#2d6a4f', '#fdf6e3'], label: 'Zoo Tickets' });
   for (const [x, z, r] of [[-131, -22, Math.PI / 2], [-121, -22, -Math.PI / 2], [-131, 1.8, 0], [-116, 3.4, Math.PI]] as number[][]) bench(x, z, r);
   for (const [x, z] of [[-130.6, -5], [-121.4, -5], [-130.6, -30], [-121.4, -30], [-106, 4.6]]) lamp(x, z);
-  for (const [x, z] of [[-150.6, -41], [-150.6, -22], [-150.6, -2], [-101.8, -22], [-101.8, -40], [-131, 11.6]]) tree(x, z, 0.9);
+  for (const [x, z] of [[-150.6, -41], [-150.6, -22], [-150.6, -7], [-101.8, -22], [-101.8, -40], [-131, 11.6]]) tree(x, z, 0.9);
   spots.elephants = { id: 'elephants', x: -140.5, y: 0, z: -22, r: 3.2, label: 'Elephant House' };
 
   return {

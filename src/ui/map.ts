@@ -4,9 +4,32 @@ import { WORLD_BOUNDS, ZONES } from '../world/zones';
 import { ROOM_LIST, STANDS, TX, TZ, TILE, TUNNEL_X0, TUNNEL_Z0, cellOf, tileKind, tileX, tileZ } from '../world/tunnelMap';
 import { SEA_DOORS, SEA_ROOM_LIST, SHAFT, TANKS } from '../world/seaMap';
 import { FISH } from '../game/data/fish';
+import { SKI_HALF, SNOW, SNOW_WATER, pathDist, skiNear, snowGrid } from '../world/snowMap';
+import type { MapView } from './mapView';
+
+/** gambar Pegunungan Salju dari data tinggi tanahnya: lereng berbayang, hutan, sungai, danau, jalan, lintasan ski */
+let snowPic: HTMLCanvasElement | null = null;
+function snowImage(): HTMLCanvasElement {
+  if (snowPic) return snowPic;
+  const { h, nx, nz } = snowGrid(), c = document.createElement('canvas');
+  c.width = nx; c.height = nz;
+  const g = c.getContext('2d')!, img = g.createImageData(nx, nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const k = j * (nx + 1) + i, y = h[k], x = SNOW.x0 + (i + 0.5) * SNOW.step, z = SNOW.z0 + (j + 0.5) * SNOW.step;
+    const lit = Math.max(-1, Math.min(1, (h[k + 1] - y + h[k + nx + 1] - y) * 0.16)), ski = skiNear(x, z);
+    let p = [232 + lit * 22, 240 + lit * 14, 247 + lit * 8];
+    if (y > 12) p = p.map((q, n) => q - [34, 28, 18][n] + lit * 26);
+    if (y < SNOW_WATER) p = [120, 192, 218];
+    else if (ski.d < SKI_HALF) p = [255, 214, 214];
+    else if (pathDist(x, z) < 1.7) p = [201, 178, 150];
+    img.data.set([p[0], p[1], p[2], 255], (j * nx + i) * 4);
+  }
+  g.putImageData(img, 0, 0);
+  return (snowPic = c);
+}
 
 /** Peta 2D kota (kanvas) dari data tata letak yang sama dengan dunia 3D. */
-export function drawMap(cv: HTMLCanvasElement, rects: MapRect[], player: THREE.Vector3 | null, yaw: number, star: { x: number; z: number } | null, others: { x: number; z: number; name: string }[] = [], car: { x: number; z: number } | null = null): void {
+export function drawMap(cv: HTMLCanvasElement, rects: MapRect[], player: THREE.Vector3 | null, yaw: number, star: { x: number; z: number } | null, others: { x: number; z: number; name: string }[] = [], car: { x: number; z: number } | null = null, view?: MapView): void {
   const dpr = Math.min(2, devicePixelRatio || 1);
   const W = cv.clientWidth, H = cv.clientHeight;
   cv.width = W * dpr;
@@ -14,12 +37,14 @@ export function drawMap(cv: HTMLCanvasElement, rects: MapRect[], player: THREE.V
   const g = cv.getContext('2d')!;
   g.scale(dpr, dpr);
   const { x0, x1, z0, z1 } = WORLD_BOUNDS;
-  const s = Math.min(W / (x1 - x0), H / (z1 - z0));
-  const ox = (W - (x1 - x0) * s) / 2, oz = (H - (z1 - z0) * s) / 2;
+  const s = view?.s ?? Math.min(W / (x1 - x0), H / (z1 - z0));
+  const ox = view ? W / 2 - (view.x - x0) * s : (W - (x1 - x0) * s) / 2, oz = view ? H / 2 - (view.z - z0) * s : (H - (z1 - z0) * s) / 2;
   const X = (x: number) => ox + (x - x0) * s;
   const Z = (z: number) => oz + (z - z0) * s;
   g.fillStyle = '#5fb0cc';
   g.fillRect(0, 0, W, H);
+  g.imageSmoothingEnabled = true;
+  g.drawImage(snowImage(), X(SNOW.x0), Z(SNOW.z0), (SNOW.x1 - SNOW.x0) * s, (SNOW.z1 - SNOW.z0) * s);
   const order: MapRect['kind'][] = ['plaza', 'grass', 'water', 'road', 'pier', 'building'];
   for (const kind of order) {
     for (const r of rects.filter((q) => q.kind === kind)) {
@@ -47,6 +72,7 @@ export function drawMap(cv: HTMLCanvasElement, rects: MapRect[], player: THREE.V
   g.textBaseline = 'middle';
   const seen = new Set<string>();
   for (const r of rects) {
+    if (s < 1.25) break; // terlalu kecil: hanya nama area
     if (!r.label || ['House', 'Apartments', 'Office', 'Flats'].includes(r.label)) continue;
     const key = r.label + Math.round(r.x0);
     if (seen.has(key)) continue;
@@ -67,7 +93,7 @@ export function drawMap(cv: HTMLCanvasElement, rects: MapRect[], player: THREE.V
     g.strokeStyle = '#fffdf6';
     g.lineWidth = 4;
     const [cx, cz] = z.center;
-    const ty = Z(cz) + (cz > 40 ? 18 * s : cz < -40 ? -14 * s : -20 * s);
+    const ty = Z(cz) + (cz > 40 ? 18 * s : cz < -40 ? -14 * s : -20 * s) + (z === ZONES.snow ? -14 * s : 0);
     g.strokeText(z.nameId, X(cx), ty);
     g.fillText(z.nameId, X(cx), ty);
   }

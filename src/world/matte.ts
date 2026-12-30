@@ -10,6 +10,10 @@ import { TEX, only, picture } from '../engine/cine';
 export const PROJECTOR = new THREE.Vector3(0, 8, 0);
 const LOW = -0.16, HIGH = 0.34;
 
+/** geser lukisan ke barat saat pemain berada di Pegunungan Salju, supaya tidak pernah ditembus */
+const shift = { value: 0 };
+export const setMatteShift = (x: number) => { shift.value = x; };
+
 export function buildMatte(): THREE.Group {
   const group = new THREE.Group(), map = picture(TEX.matte);
   group.name = 'matte-painting';
@@ -38,8 +42,9 @@ export function buildMatte(): THREE.Group {
     g.setIndex(idx);
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
-      uniforms: { tMap: { value: map }, uProj: { value: proj }, uRow: { value: layer } },
-      vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }',
+      depthWrite: false, // selalu di belakang gunung & bangunan sungguhan
+      uniforms: { tMap: { value: map }, uProj: { value: proj }, uRow: { value: layer }, uShift: shift },
+      vertexShader: 'uniform float uShift; varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * viewMatrix * vec4( position + vec3( uShift, 0.0, 0.0 ), 1.0 ); }',
       fragmentShader: /* glsl */ `
         uniform sampler2D tMap; uniform mat4 uProj[4]; uniform float uRow; varying vec3 vP;
         void main() {
