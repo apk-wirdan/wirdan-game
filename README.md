@@ -4,6 +4,10 @@ Game petualangan 3D bergaya sinematik untuk belajar bahasa Inggris (A1–B1). To
 Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang siap di-deploy **100% lewat browser GitHub dan Cloudflare Dashboard** (tanpa PowerShell / CLI).
 
 **Baru di versi ini**
+- **Pegunungan Salju (baru):** arena besar di sebelah barat **Sekolah**, **Kebun Binatang**, dan **Taman Bunga**, masuk lewat tiga gerbang biru *SNOWY MOUNTAINS*. Gunung setinggi ±100 m, hutan pinus bersalju, sungai lebar, danau luas dengan pulau di tengahnya, dua jembatan melengkung, dan desa dengan 14 bangunan. Ada **ski** 420 m, **gondola** ke puncak, **perahu kecil** ke pulau, binatang buas, 13 warga baru, dan 18 misi (m61–m78). Lihat [Pegunungan Salju](#pegunungan-salju).
+- **Peta bisa digeser dan diperbesar:** seret untuk menggeser, cubit / roda tetikus / tombol ＋ － untuk memperbesar, ◎ kembali ke posisimu, ⛶ melihat seluruh peta.
+- **Database:** strukturnya tetap. Cukup jalankan `db/tambah_misi_m61_m78.sql` di Console D1 supaya nama misi baru tampil di laporan admin.
+- **Harga disesuaikan:** Koki cilik, Pelukis kota, Santri rapi, dan Hari di pantai kini 850 koin, karena misi baru menambah 190 koin.
 - **Gaya visual baru "Sinematik"** (bawaan), dirender ulang dengan 12 teknik; lihat [Gaya Sinematik](#gaya-sinematik). Gaya **Kartun** dan **Klasik** tetap ada di Pengaturan ⚙️ → Visual style. Misi, server, dan database tidak berubah.
 - **Karakter lebih realistis:** Wira, Bu Sari, dan Pak Budi memakai model `.glb` buatan Blender (3 file, total ±1,6 MB) yang dimuat **setelah** game tampil. Warga lain memakai rig prosedural yang sambungannya sudah dihaluskan.
 - **Wajah hidup:** berkedip, mulut bergerak saat bicara, dan tersenyum setelah menerima paket.
@@ -20,7 +24,7 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 - **Sea World (baru):** akuarium bawah laut di bawah pelabuhan. Turun lewat tangga di ujung barat pelabuhan (dekat **Taman Bunga**), keluar lewat tangga di ujung timur (dekat **Kampung Warga**). Kaca besar menghadap laut dengan lumba-lumba, hiu, dan paus; 13 ruangan, 34 jenis hewan, 12 misi (m49–m60).
 - **Trowongan Bawah Tanah:** arena yang gelap di bawah kota, masuk di sebelah **Stasiun** dan tembus ke samping **Museum**. Tiga aula besar yang seram (Aula Ritual, Balai Manekin, Aula Cermin), 10 ruangan misi, dan 3 ruangan rahasia berteka-teki, 10 jenis hantu, dan cahaya sebatang lilin. Ada 4 misi baru (m36–m39).
 - **Admin** bisa memblokir / menghapus pemain dan membersihkan chat dari panel `/admin`.
-- **Kostum lebih mahal:** gaya lengkap 750–1.400 koin dan baru bisa dibeli setelah semua misi tamat; item satuan 100–650 koin bisa dibeli kapan saja.
+- **Kostum lebih mahal:** gaya lengkap 850–1.400 koin dan baru bisa dibeli setelah semua misi tamat; item satuan 100–650 koin bisa dibeli kapan saja.
 - **Pilih gaya saat login:** 4 gaya gratis dan 10 gaya terkunci yang dibuka dengan koin hasil misi.
 - **Log admin** menampilkan email dan lokasi di kota pada setiap catatan; klik nama pemain untuk melihat biodatanya.
 
@@ -33,6 +37,8 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 ![Gaya sinematik](docs/gaya-sinematik.jpg)
 
 ![Jalan layang, kendaraan, dan gedung](docs/kendaraan-gedung.jpg)
+
+![Pegunungan Salju](docs/pegunungan-salju.jpg)
 
 ![Sea World bawah laut](docs/sea-world.jpg)
 
@@ -57,11 +63,20 @@ Struktur proyek standar Cloudflare Workers + Static Assets + D1 SQLite + R2 yang
 - `dev/lembar.html` — Lembar karakter Wira dari model game (depan, wajah, samping, belakang, lari): `npm run dev` lalu buka `/dev/lembar.html`. Tambahkan `?bag=bag_brown&hat=hat_cap_yellow` untuk mencoba barang
 - `dev/showcase.html` — Prototipe interaktif karakter (tidak ikut build). Jadikan satu file: `npx vite build -c dev/vite.showcase.ts`
 - `index.html`, `vite.config.ts`, `tsconfig.json` — Halaman utama dan konfigurasi build game
-- `db/schema_dan_seed_d1.sql` — 9 tabel + 2 view SQLite + data 60 misi idiom
+- `db/schema_dan_seed_d1.sql` — 9 tabel + 2 view SQLite + data 78 misi idiom
 - `db/tambah_misi_m40_m44.sql` — Untuk database yang sudah berjalan: hanya menambah 5 baris data misi baru
 - `db/tambah_misi_m45_m48.sql` — Sama, untuk 4 misi rahasia trowongan (m45–m48)
 - `db/tambah_misi_m49_m60.sql` — Sama, untuk 12 misi Sea World (m49–m60)
+- `db/tambah_misi_m61_m78.sql` — Sama, untuk 18 misi Pegunungan Salju (m61–m78)
 - `docs/` — Gambar pratinjau
+
+## Pegunungan Salju
+
+- **Berkas:** denah, tinggi tanah, dan panah misi di `src/world/snowMap.ts` (tanpa Three.js, diuji `worker/test/snow.test.ts`); bentuk 3D di `src/world/snow.ts`; ski di `src/game/ski.ts`; binatang buas di `src/game/predators.ts`; misi di `src/game/data/snowMissions.ts`; peta geser di `src/ui/mapView.ts`.
+- **Ski:** naik gondola di ujung selatan danau, lalu tekan tombol bicara di gerbang *SKI START*. Kiri/kanan = belok, atas = merunduk (cepat), bawah = rem, Spasi = lompat. Ada 16 gawang bendera. Pemain lain melihat papan skimu.
+- **Gondola & perahu:** memakai jadwal jam, jadi semua pemain melihatnya di tempat yang sama.
+- **Binatang buas:** 5 serigala, 3 beruang, dan 3 harimau putih (albino). Mereka mengejar pemain yang terlihat dan mencakar (5 hati di kiri atas). Lempar **bola salju** dengan tombol bicara, atau lari ke api unggun, desa, atau perkemahan. Hati pulih sendiri. Bila habis, pemain terbangun di klinik desa; misi dan koin tidak hilang. Setiap pemain melihat binatangnya sendiri, jadi tidak ada beban tambahan di server.
+- **Kendaraan** tidak bisa masuk; ia menunggu di luar gerbang.
 
 ## Gaya Sinematik
 | # | Teknik | Wujudnya di game | Kode |
@@ -171,7 +186,7 @@ Skema lama (**WASD** = jalan, **E** = bicara, kamera bebas 360° dengan mouse) b
 - **Mengemudi:** kendaraan muncul saat tombol 🚗 / **G** ditekan di tempat yang cukup lapang, dan tetap terparkir di layar pemiliknya setelah turun. Kendaraan tidak bisa masuk gedung atau trowongan. Harga dan kecepatannya di `src/game/data/vehicles.ts`.
 - **Gedung kantor:** masuk lewat pintu yang terbuka; tangga ada di dinding belakang, lift (Tech Hub & Grand Hotel) di samping. Kotak area di layar menampilkan nama gedung dan lantai, dan kompas memberi tahu **naik** atau **turun** bila tujuan ada di lantai lain.
 - **Jembatan penyeberangan** di atas Main Street dengan tangga di kedua ujung — Wira bisa naik, menyeberang, dan turun.
-- **60 misi idiom:** antar paket dengan membaca label, pilih jawaban dialog, kuis makna idiom, misi dengar (suara), koleksi barang, naik wahana.
+- **78 misi idiom:** antar paket dengan membaca label, pilih jawaban dialog, kuis makna idiom, misi dengar (suara), koleksi barang, naik wahana.
 - **Misi Kampung Warga (m17–m20):** *Home sweet home* (antar hadiah ke tetangga baru di teras atas), *Lend a hand* (cari 3 kemeja yang terbang dari jemuran), *Hit the sack* (minta kunci Mbah Darmo ke cucunya), *Many hands make light work* (kerja bakti: kumpulkan 4 kantong sampah lalu ikuti pesan suara ke tandon air).
 - **Misi Sekolah (m25):** *Practice makes perfect* (minta izin masuk ruang guru, antar soal latihan, cari 3 bola, beri saran dengan "should/must").
 - **Misi Stasiun (m26, m35):** *Better late than never* (antar dompet penumpang; dengarkan pengumuman untuk menemukan peron yang benar; menyebut jam "a quarter past four"), *The sky's the limit* (naik kereta gantung mengantar surat ke operator stasiun mini, lalu naik lagi untuk kembali).
@@ -230,7 +245,7 @@ DELETE FROM players WHERE id = (SELECT player_id FROM accounts WHERE email = 'pe
 | `progress` | Save lengkap (JSON) + ringkasan: XP, level, koin, misi selesai, jumlah kata, pengantaran benar/salah |
 | `mission_log` | Misi yang diselesaikan tiap pemain + jumlah kesalahan |
 | `vocab_progress` | Kata yang sudah dibuka di Notebook |
-| `missions` | Daftar 60 misi (idiom, zona, level CEFR) |
+| `missions` | Daftar 78 misi (idiom, zona, level CEFR) |
 | `accounts` | Biodata: email Google, alamat, umur, waktu daftar |
 | `sessions` | Sesi login (hanya hash token) dan tanda akun yang diblokir |
 | `player_status` | Lokasi & misi terakhir tiap pemain |

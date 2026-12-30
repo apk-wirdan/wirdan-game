@@ -30,13 +30,13 @@ test('gaya berbayar hanya bisa dibeli setelah semua misi tamat; gaya gratis sela
 });
 
 test('membeli gaya memotong koin sekali saja; koin kurang ditolak', () => {
-  const st = { missions: ALL_DONE, coins: 749, owned: [...FREE_ITEMS], equipped: { ...DEFAULT_EQUIP } };
+  const st = { missions: ALL_DONE, coins: 849, owned: [...FREE_ITEMS], equipped: { ...DEFAULT_EQUIP } };
   const chef = STYLES.find((s) => s.id === 'chef')!;
-  assert.equal(styleCost(st.owned, chef), 750);
+  assert.equal(styleCost(st.owned, chef), 850);
   assert.equal(wearStyle(st, chef), false);
-  assert.equal(st.coins, 749);
+  assert.equal(st.coins, 849);
   assert.deepEqual(st.equipped, DEFAULT_EQUIP);
-  st.coins = 800;
+  st.coins = 900;
   assert.equal(wearStyle(st, chef), true);
   assert.equal(st.coins, 50);
   assert.equal(wornStyle(st.equipped)?.id, 'chef');

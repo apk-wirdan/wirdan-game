@@ -31,7 +31,7 @@ geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
 const bvh = new MeshBVH(geo, { indirect: true } as never);
 const px = palette.canvas.getContext('2d')!.getImageData(0, 0, 512, 512).data, sf = palette.surface.image.data as Uint8Array;
 const lin = (c: number) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-const cell = (face: number) => { const x = Math.floor(uv[face * 6] * 512), y = Math.floor(uv[face * 6 + 1] * 512); return { i: (y * 512 + x) * 4, s: sf[(Math.floor(y / 16) * 32 + Math.floor(x / 16)) * 4] }; };
+const cell = (face: number) => { const x = Math.floor(uv[face * 6] * 512), y = Math.floor(uv[face * 6 + 1] * 512); return { i: (y * 512 + x) * 4, s: sf[(Math.floor(y / 8) * 64 + Math.floor(x / 8)) * 4] }; };
 
 const ray = new THREE.Ray(), sun = new THREE.Ray(new THREE.Vector3(), SUN_DIR.clone());
 const N = 40, dirs = Array.from({ length: N }, (_, i) => { const y = 1 - ((i + 0.5) / N) * 2, h = Math.sqrt(1 - y * y), a = i * 2.39996; return new THREE.Vector3(Math.cos(a) * h, y, Math.sin(a) * h); });

@@ -187,7 +187,7 @@ export class World extends DurableObject<Env> {
         break;
       }
       case 'claim': {
-        const ids = Array.isArray(m.ids) ? m.ids.filter((id) => typeof id === 'string' && MISSION_RE.test(id)).slice(0, 60) : [];
+        const ids = Array.isArray(m.ids) ? m.ids.filter((id) => typeof id === 'string' && MISSION_RE.test(id)).slice(0, 200) : [];
         const used = (id: string) => [...this.conns.values()].filter((o) => o !== c && o.ready && o.mission === id).length;
         let pick: string | null = null, least = Infinity;
         for (const id of ids) { const n = used(id); if (n < least) { least = n; pick = id; } }
